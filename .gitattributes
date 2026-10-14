@@ -1,0 +1,2 @@
+# Keep Apps Script sources compatible with the LF-only lint after Windows checkout.
+src/** text eol=lf

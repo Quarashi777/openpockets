@@ -1,0 +1,172 @@
+# 05. サーバー関数（API）仕様
+
+フロントからは `google.script.run.withSuccessHandler(...).関数名(引数)` で呼ぶ。
+全関数は成功時に下記の共通形で返す。例外は投げず、必ずこの形で返すこと。
+
+```js
+{ ok: true, data: <結果> }
+{ ok: false, error: { code: 'VALIDATION_ERROR', message: 'ข้อความภาษาไทย' } }
+```
+
+エラーコード：`UNAUTHORIZED` / `VALIDATION_ERROR` / `NOT_FOUND` / `CONFLICT` / `AI_FAILED` / `INTERNAL_ERROR`
+`message` はそのまま画面に出すため必ずタイ語で返す。
+
+## 5.1 getBootstrap()
+
+初回ロード時に1回だけ呼ぶ。
+
+```js
+data = {
+  user: { email, displayName, role },
+  businesses: [{ id, nameTh, nameEn, sortOrder }],
+  categories: [{ id, businessId, type, nameTh, sortOrder }],
+  settings: { currency, timezone, weekStart }
+}
+```
+
+`businesses` には実在する有効な事業だけを返す。フロントが先頭に `{ id: 'ALL', nameTh: 'ทั้งหมด' }` を仮想タブとして追加する。
+
+`users` に登録がない、または `active=FALSE` の場合は `{ ok:false, error:{ code:'UNAUTHORIZED', ... } }`。
+
+## 5.2 getDashboard(params)
+
+```js
+params = { businessId: string|'ALL', range: 'day'|'week'|'month', anchorDate: 'YYYY-MM-DD' }
+```
+
+`range` と `anchorDate` から対象期間を決める。
+
+| range | 期間 | グラフの粒度 |
+|---|---|---|
+| day | anchorDateを含む月 | 1日ごと |
+| week | anchorDateを含む週（月曜開始） | 曜日ごと |
+| month | anchorDateを含む年 | 月ごと |
+
+```js
+data = {
+  period: { from: 'YYYY-MM-DD', to: 'YYYY-MM-DD', label: 'กันยายน 2026' },
+  summary: { income: 184200, expense: 96400, net: 87800 },
+  series: [{ label: '1', income: 0, expense: 320 }, ...],
+  byCategory: [{ categoryId, businessId, businessNameTh, nameTh, amount, ratio }], // 支出のみ、金額降順
+  recent: [ <transaction>, ... ]                          // 最大10件
+}
+```
+
+`businessId='ALL'` の場合、事業で絞らず全取引を集計する。アーカイブ済み事業も、対象期間に取引があれば含める。`byCategory` はカテゴリIDごとに集計し、フロントは事業名を併記する。
+
+## 5.3 listTransactions(params)
+
+```js
+params = { businessId: string|'ALL', from, to, type?, categoryId?, limit=50, offset=0 }
+data = {
+  items: [ <transaction> ],
+  total: 123,
+  summary: { income, expense, net }
+}
+```
+
+`<transaction>` の形（フロントに渡す形。スプレッドシートのカラム名をキャメルケースに変換）：
+
+```js
+{ id, businessId, businessNameTh, type, date, amount, categoryId, categoryNameTh,
+  vendor, note, paymentMethod, inputMethod, receiptUrl,
+  createdBy, createdByName, createdAt, updatedAt, aiConfidence }
+```
+
+`businessId='ALL'` の場合、事業で絞らず、アーカイブ済み事業を含む全取引を対象にする。並び順・ページング・合計は、事業横断後の結果に対して適用する。
+
+## 5.4 createTransaction(payload)
+
+```js
+payload = {
+  requestId, businessId, type, date, amount, categoryId,
+  vendor?, note?, paymentMethod?, inputMethod,
+  image? : { base64, mimeType }     // photoの場合のみ
+}
+data = { id }
+```
+
+処理順：
+1. バリデーション（5.10参照）
+2. `image` があればDriveへ保存し、`receipt_file_id` / `receipt_url` を取得
+3. `transactions` に1行追記（`created_by` はログインユーザー、`created_at`/`updated_at` は現在時刻）
+
+`requestId` はクライアントで作成するUUIDで必須。同じ `requestId` が再送された場合は、新しい行や画像を作らず、最初に作成した `{ id }` を成功として返す。確認と書き込みは同じスクリプトロック内で行う。
+
+## 5.5 updateTransaction(id, patch)
+
+`patch` は変更する項目と `expectedUpdatedAt` を含む。`created_by` と `created_at` は変更しない。保存済みの `updated_at` と `expectedUpdatedAt` が一致するときだけ更新し、`updated_at` を更新する。
+`member` は自分が `created_by` の行のみ更新できる。違反時は `UNAUTHORIZED`。
+一致しない場合は `{ ok:false, error:{ code:'CONFLICT', message:'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่' } }` を返す。
+
+## 5.6 deleteTransaction(id, expectedUpdatedAt)
+
+`status='deleted'` に更新するのみ（行は消さない）。権限と競合検出は 5.5 と同じ。
+
+## 5.7 analyzeReceipt(params)
+
+```js
+params = { base64, mimeType, businessId }
+data = {
+  type: 'income' | 'expense',
+  date: 'YYYY-MM-DD' | null,
+  amount: number | null,
+  vendor: string | null,
+  categoryId: string | null,
+  confidence: number,          // 0〜1
+  model: string
+}
+```
+
+詳細は `06-receipt-ai.md`。失敗時は `{ ok:false, error:{ code:'AI_FAILED', message:'อ่านใบเสร็จไม่สำเร็จ กรุณากรอกเอง' } }`。
+
+## 5.8 getProfitLoss(params)
+
+```js
+params = { businessId: string | 'ALL', month: 'YYYY-MM' }
+data = {
+  period: { month: '2026-09', label: 'กันยายน 2026' },
+  columns: [{ businessId, nameTh }],       // businessId='ALL' のときは事業ごとに列
+  income: [{ categoryId, nameTh, amounts: [..列ごとの金額..] }],
+  expense: [{ categoryId, nameTh, amounts: [...] }],
+  totals: { income: [...], expense: [...], net: [...] }
+}
+```
+
+`businessId='ALL'` のとき、`columns` には有効な事業に加え、対象月に取引があるアーカイブ済み事業も含める。全事業合計表示では各配列の合計値を使い、比較トグルがONのときは事業ごとの列を表示する。
+
+## 5.9 マスタ操作（ownerのみ）
+
+| 関数 | 引数 | 説明 |
+|---|---|---|
+| createBusiness | `{ nameTh, nameEn }` | idを自動生成。Driveフォルダも作成 |
+| archiveBusiness | `{ id }` | `active=FALSE` |
+| createCategory | `{ businessId, type, nameTh, nameEn, keywords }` | |
+| updateCategory | `{ id, patch }` | 名称・keywords・sortOrder |
+| archiveCategory | `{ id }` | `active=FALSE` |
+| createUser | `{ email, displayName, role }` | |
+| updateUser | `{ email, patch }` | role / active |
+
+`owner` 以外が呼んだ場合は `UNAUTHORIZED`。
+
+## 5.10 バリデーション規則
+
+| 項目 | 規則 | 違反時メッセージ（タイ語） |
+|---|---|---|
+| type | `income`/`expense` のみ | ประเภทไม่ถูกต้อง |
+| date | `YYYY-MM-DD` 形式、未来日は今日+1日まで | วันที่ไม่ถูกต้อง |
+| amount | 数値、0より大きい、1,000,000,000未満 | จำนวนเงินไม่ถูกต้อง |
+| categoryId | 存在し、`business_id` と `type` が一致し `active=TRUE` | หมวดหมู่ไม่ถูกต้อง |
+| businessId | 存在し `active=TRUE` | ไม่พบธุรกิจนี้ |
+| image | 10MB以下、`image/jpeg` または `image/png` | ไฟล์รูปไม่ถูกต้อง |
+| requestId | UUID形式 | คำขอบันทึกไม่ถูกต้อง |
+
+`businessId='ALL'` は `getDashboard`、`listTransactions`、`getProfitLoss` の読み取り時のみ許可する。取引作成・更新およびマスタ操作では実在し `active=TRUE` の事業IDを必須とする。
+
+## 5.11 実装上の注意
+
+- シートアクセスは毎回 `getDataRange().getValues()` で全件読み、JS側でフィルタする（行数が数万件になるまではこれで十分）。1関数の中で同じシートを2回以上読まない。
+- 書き込みは `appendRow` または `setValues` で1回にまとめる。1セルずつ書かない。
+- 同時書き込み対策として、書き込み系関数は `LockService.getScriptLock()` を30秒で取得する。
+- 日付計算は必ず `settings.timezone`（Asia/Bangkok）基準で行う。`new Date()` の暗黙のタイムゾーンに依存しない。
+- Apps Scriptの実行時間上限は6分。AI呼び出しは1リクエスト1枚のみとし、複数枚の一括処理はしない。

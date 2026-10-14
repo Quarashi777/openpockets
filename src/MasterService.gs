@@ -1,0 +1,138 @@
+function initializeSheets_() {
+  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!email) throw new Error('Unable to identify active user');
+
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const names = Object.keys(SHEET_SCHEMAS);
+  const coreNames = names.filter((name) => ['receipt_items', 'receipts'].indexOf(name) < 0);
+  const existing = names.filter((name) => spreadsheet.getSheetByName(name));
+  if (existing.length === names.length) return;
+  if (coreNames.every((name) => spreadsheet.getSheetByName(name))) {
+    ensureSchema_();
+    return;
+  }
+  if (existing.length > 0) throw new Error('Spreadsheet schema is incomplete');
+
+  const createdAt = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const rowsBySheet = {
+    transactions: [],
+    businesses: INITIAL_BUSINESSES.map((row) => row.concat(createdAt)),
+    categories: INITIAL_CATEGORIES,
+    users: [[email, email, 'owner', true, createdAt]],
+    settings: INITIAL_SETTINGS,
+    receipt_items: [],
+    receipts: []
+  };
+
+  names.forEach((name) => {
+    const sheet = spreadsheet.insertSheet(name);
+    const rows = [SHEET_SCHEMAS[name]].concat(rowsBySheet[name]);
+    sheet.getRange(1, 1, rows.length, SHEET_SCHEMAS[name].length).setValues(rows);
+    sheet.getRange(1, 1, 1, SHEET_SCHEMAS[name].length).setFontWeight('bold');
+  });
+}
+
+function ensureSchema_() {
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  ['transactions', 'businesses', 'categories', 'users', 'settings'].forEach((name) => {
+    if (!spreadsheet.getSheetByName(name)) throw new Error('Spreadsheet schema is incomplete');
+  });
+
+  ['transactions', 'receipt_items', 'receipts'].forEach((name) => {
+    let sheet = spreadsheet.getSheetByName(name);
+    if (!sheet) {
+      sheet = spreadsheet.insertSheet(name);
+      sheet.getRange(1, 1, 1, SHEET_SCHEMAS[name].length).setValues([SHEET_SCHEMAS[name]]).setFontWeight('bold');
+      return;
+    }
+    const lastColumn = Math.max(sheet.getLastColumn(), 1);
+    const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map(String);
+    const missing = SHEET_SCHEMAS[name].filter((header) => headers.indexOf(header) === -1);
+    if (missing.length) sheet.getRange(1, lastColumn + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+  });
+  const settings = spreadsheet.getSheetByName('settings');
+  const keys = settings.getRange(1, 1, Math.max(settings.getLastRow(), 1), 1).getValues().flat().map(String);
+  if (keys.indexOf('anthropic_effort') < 0) settings.getRange(settings.getLastRow() + 1, 1, 1, 2).setValues([['anthropic_effort', 'low']]);
+}
+
+function getBootstrap() {
+  return apiCall_(function () {
+    const user = requireUser_();
+    const businesses = readAll_('businesses')
+      .filter((business) => isTrue_(business.active))
+      .sort((left, right) => Number(left.sortOrder) - Number(right.sortOrder))
+      .map((business) => ({ id: business.id, nameTh: business.nameTh, nameEn: business.nameEn, sortOrder: business.sortOrder }));
+    const categories = readAll_('categories')
+      .filter((category) => isTrue_(category.active))
+      .map((category) => ({ id: category.id, businessId: category.businessId, type: category.type,
+        nameTh: category.nameTh, nameEn: category.nameEn, keywords: category.keywords, sortOrder: category.sortOrder }));
+    const settings = readAll_('settings').reduce((result, setting) => {
+      result[snakeToCamel_(setting.key)] = setting.value;
+      return result;
+    }, {});
+    return { user: user, businesses: businesses, categories: categories, settings: settings };
+  });
+}
+
+function businessIdFromName_(name) {
+  return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+function createBusiness(payload) {
+  return apiCall_(function () {
+    requireOwner_(); payload = payload || {};
+    const nameTh = String(payload.nameTh || '').trim(); const nameEn = String(payload.nameEn || '').trim(); const baseId = businessIdFromName_(nameEn);
+    if (!nameTh || !nameEn || !baseId) throw appError_('VALIDATION_ERROR', 'ข้อมูลธุรกิจไม่ถูกต้อง');
+    const lock = LockService.getScriptLock(); lock.waitLock(30000); let folder = null;
+    try {
+      const businesses = readAll_('businesses'); let id = baseId; let suffix = 2;
+      while (businesses.some((item) => item.id === id)) id = baseId + '_' + suffix++;
+      const rootId = (readAll_('settings').find((item) => item.key === 'drive_root_folder_id') || {}).value;
+      if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
+      folder = DriveApp.getFolderById(rootId).createFolder(id);
+      appendRow_('businesses', { id:id,nameTh:nameTh,nameEn:nameEn,active:true,sortOrder:businesses.reduce((max,item)=>Math.max(max,Number(item.sortOrder)||0),0)+1,driveFolderId:folder.getId(),createdAt:Utilities.formatDate(new Date(),APP_TIMEZONE,"yyyy-MM-dd'T'HH:mm:ssXXX") });
+      return { id:id };
+    } catch (error) { if (folder) folder.setTrashed(true); throw error; }
+    finally { lock.releaseLock(); }
+  });
+}
+
+function withMasterLock_(operation) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { return operation(); } finally { lock.releaseLock(); }
+}
+
+function archiveBusiness(payload) {
+  return apiCall_(function () { return withMasterLock_(function () { requireOwner_(); const business=payload&&findById_('businesses',payload.id);if(!business)throw appError_('NOT_FOUND','ไม่พบธุรกิจนี้');updateRow_('businesses',business.id,{active:false});return{id:business.id}; }); });
+}
+
+function getAdminData() {
+  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),anthropicSettings:{model:settings.anthropic_model||'',effort:settings.anthropic_effort||''}};});
+}
+
+function updateAnthropicSettings(payload) {
+  return apiCall_(function(){requireOwner_();const config=receiptAnthropicConfig_({anthropic_model:payload&&payload.model,anthropic_effort:payload&&payload.effort});const key=PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');if(!key)throw receiptAnalysisFailed_();const tested=testAnthropicConnection_(config,key);return withMasterLock_(function () { requireOwner_();ensureSchema_();updateRow_('settings','anthropic_model',{value:config.model});updateRow_('settings','anthropic_effort',{value:config.effort});return tested;});});
+}
+
+function createCategory(payload) {
+  return apiCall_(function(){requireOwner_();payload=payload||{};const business=findById_('businesses',payload.businessId);const nameTh=String(payload.nameTh||'').trim();const nameEn=String(payload.nameEn||'').trim();const slug=businessIdFromName_(nameEn);if(!business||!isTrue_(business.active)||['income','expense'].indexOf(payload.type)<0||!nameTh||!slug)throw appError_('VALIDATION_ERROR','ข้อมูลหมวดหมู่ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{const rows=readAll_('categories');const base=payload.businessId+'_'+slug;let id=base,suffix=2;while(rows.some((item)=>item.id===id))id=base+'_'+suffix++;const same=rows.filter((item)=>item.businessId===payload.businessId&&item.type===payload.type);appendRow_('categories',{id:id,businessId:payload.businessId,type:payload.type,nameTh:nameTh,nameEn:nameEn,keywords:String(payload.keywords||'').trim(),sortOrder:same.reduce((max,item)=>Math.max(max,Number(item.sortOrder)||0),0)+1,active:true});return{id:id};}finally{lock.releaseLock();}});
+}
+
+function updateCategory(payload) {
+  return apiCall_(function () { return withMasterLock_(function () {requireOwner_();payload=payload||{};const category=findById_('categories',payload.id);const patch=payload.patch||{};const allowed=['nameTh','nameEn','keywords','sortOrder'];if(!category||Object.keys(patch).length===0||Object.keys(patch).some((key)=>allowed.indexOf(key)<0))throw appError_('VALIDATION_ERROR','ข้อมูลหมวดหมู่ไม่ถูกต้อง');const changes={};Object.keys(patch).forEach((key)=>{changes[key]=key==='sortOrder'?Number(patch[key]):String(patch[key]||'').trim();});if((Object.prototype.hasOwnProperty.call(changes,'nameTh')&&!changes.nameTh)||(Object.prototype.hasOwnProperty.call(changes,'sortOrder')&&(!Number.isInteger(changes.sortOrder)||changes.sortOrder<1)))throw appError_('VALIDATION_ERROR','ข้อมูลหมวดหมู่ไม่ถูกต้อง');updateRow_('categories',category.id,changes);return{id:category.id};}); });
+}
+
+function archiveCategory(payload) {
+  return apiCall_(function () { return withMasterLock_(function () {requireOwner_();const category=payload&&findById_('categories',payload.id);if(!category)throw appError_('NOT_FOUND','ไม่พบหมวดหมู่นี้');updateRow_('categories',category.id,{active:false});return{id:category.id};}); });
+}
+
+function normalizeEmail_(value) { return String(value || '').trim().toLowerCase(); }
+
+function createUser(payload) {
+  return apiCall_(function(){requireOwner_();payload=payload||{};const email=normalizeEmail_(payload.email);const displayName=String(payload.displayName||'').trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!displayName||['owner','member'].indexOf(payload.role)<0)throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{if(readAll_('users').some((item)=>normalizeEmail_(item.email)===email))throw appError_('CONFLICT','ผู้ใช้นี้มีอยู่แล้ว');appendRow_('users',{email:email,displayName:displayName,role:payload.role,active:true,createdAt:Utilities.formatDate(new Date(),APP_TIMEZONE,"yyyy-MM-dd'T'HH:mm:ssXXX")});return{email:email};}finally{lock.releaseLock();}});
+}
+
+function updateUser(payload) {
+  return apiCall_(function(){requireOwner_();payload=payload||{};const email=normalizeEmail_(payload.email);const patch=payload.patch||{};const keys=Object.keys(patch);if(!email||keys.length===0||keys.some((key)=>['role','active'].indexOf(key)<0)||(Object.prototype.hasOwnProperty.call(patch,'role')&&['owner','member'].indexOf(patch.role)<0)||(Object.prototype.hasOwnProperty.call(patch,'active')&&typeof patch.active!=='boolean'))throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{const user=findById_('users',email);if(!user)throw appError_('NOT_FOUND','ไม่พบผู้ใช้นี้');const remainsOwner=(patch.role===undefined?user.role:patch.role)==='owner'&&(patch.active===undefined?isTrue_(user.active):patch.active);if(user.role==='owner'&&isTrue_(user.active)&&!remainsOwner){const activeOwners=readAll_('users').filter((item)=>item.role==='owner'&&isTrue_(item.active));if(activeOwners.length<=1)throw appError_('LAST_OWNER','ต้องมีเจ้าของที่ใช้งานอย่างน้อยหนึ่งคน');}updateRow_('users',email,patch);return{email:email};}finally{lock.releaseLock();}});
+}

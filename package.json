@@ -1,0 +1,17 @@
+{
+  "name": "openpockets",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "lint": "node scripts/verify-source.js lint",
+    "build": "node scripts/verify-source.js build",
+    "clasp": "clasp"
+  },
+  "devDependencies": {
+    "@google/clasp": "3.0.6-alpha",
+    "chart.js": "4.4.7",
+    "playwright": "^1.63.0"
+  }
+}

@@ -1,0 +1,110 @@
+function committedTransaction_(transaction, committedReceipts) {
+  return transaction.status === 'active' && (!transaction.commitState || transaction.commitState === 'committed') &&
+    (!transaction.receiptId || !committedReceipts || committedReceipts[transaction.receiptId]);
+}
+
+function receiptItemsByTransactionId_(receiptItems) {
+  return (receiptItems || []).reduce((result, item) => {
+    if (item.status === 'active') (result[item.transactionId] || (result[item.transactionId] = [])).push(item);
+    return result;
+  }, {});
+}
+
+function categoryAmounts_(transactions, receiptItems) {
+  const itemsByTransactionId = receiptItemsByTransactionId_(receiptItems);
+  return transactions.reduce((rows, transaction) => {
+    const hasItems = transaction.hasLineItems === true || String(transaction.hasLineItems).toLowerCase() === 'true';
+    const items = hasItems ? (itemsByTransactionId[transaction.id] || []) : [];
+    if (items.length) items.forEach((item) => rows.push({ businessId: transaction.businessId, type: transaction.type, categoryId: item.categoryId, amount: Number(item.allocatedAmountSatang) / 100 }));
+    else rows.push({ businessId: transaction.businessId, type: transaction.type, categoryId: transaction.categoryId, amount: Number(transaction.amount) });
+    return rows;
+  }, []);
+}
+
+function aggregateDashboard_(transactions, period) {
+  const active = transactions.filter((transaction) => committedTransaction_(transaction) && transaction.date >= period.from && transaction.date <= period.to);
+  const summary = { income: 0, expense: 0 };
+  const bucketsByKey = period.buckets.reduce((result, bucket) => {
+    result[bucket.key] = { label: bucket.label, income: 0, expense: 0 }; return result;
+  }, {});
+  active.forEach((transaction) => {
+    const amount = Number(transaction.amount);
+    summary[transaction.type] += amount;
+    const key = period.range === 'month' ? transaction.date.slice(0, 7) : period.range === 'week' ? weekStartDateString_(transaction.date) : transaction.date;
+    if (bucketsByKey[key]) bucketsByKey[key][transaction.type] += amount;
+  });
+  const series = period.buckets.map((bucket) => bucketsByKey[bucket.key]);
+  return { summary: { income: summary.income, expense: summary.expense, net: summary.income - summary.expense }, series: series };
+}
+
+function committedReceiptIdsFrom_(receipts) {
+  return receipts.filter((receipt) => receipt.status === 'active' && receipt.commitState === 'committed')
+    .reduce((result, receipt) => { result[receipt.id] = true; return result; }, {});
+}
+
+function getDashboard(params) {
+  return apiCall_(function () {
+    const context = readDashboardContext_();
+    const users = context.users;
+    params = params || {};
+    if (!isValidDateString_(params.anchorDate) || ['day', 'week', 'month'].indexOf(params.range) === -1) {
+      throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
+    }
+    const businesses = context.businesses;
+    if (params.businessId !== 'ALL' && !businesses.some((business) => business.id === params.businessId)) {
+      throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+    }
+    const categories = context.categories;
+    const period = getPeriod_(params.range, params.anchorDate);
+    const committedReceipts = committedReceiptIdsFrom_(context.receipts);
+    const transactions = context.transactions.filter((transaction) =>
+      committedTransaction_(transaction, committedReceipts) && (params.businessId === 'ALL' || transaction.businessId === params.businessId));
+    const receiptItems = context.receiptItems;
+    const productNamesByTransactionId = productNamesByTransactionId_(receiptItems);
+    const aggregate = aggregateDashboard_(transactions, period);
+    const active = transactions.filter((transaction) => transaction.date >= period.from && transaction.date <= period.to);
+    const expenseTotal = aggregate.summary.expense;
+    const categoryTotals = categoryAmounts_(active, receiptItems).filter((entry) => entry.type === 'expense').reduce((result, entry) => {
+      const key = entry.businessId + '|' + entry.categoryId;
+      result[key] = (result[key] || 0) + entry.amount;
+      return result;
+    }, {});
+    const byCategory = Object.keys(categoryTotals).map((key) => {
+      const parts = key.split('|');
+      const business = businesses.find((item) => item.id === parts[0]) || {};
+      const category = categories.find((item) => item.id === parts[1]) || {};
+      return { categoryId: parts[1], businessId: parts[0], businessNameTh: business.nameTh || '', nameTh: category.nameTh || '', amount: categoryTotals[key], ratio: expenseTotal ? categoryTotals[key] / expenseTotal : 0 };
+    }).sort((left, right) => right.amount - left.amount);
+    const recent = active.slice().sort((left, right) => right.date.localeCompare(left.date) || String(right.createdAt).localeCompare(String(left.createdAt)))
+      .slice(0, 10).map((transaction) => transactionForClient_(transaction, businesses, categories, users, productNamesByTransactionId));
+    return {
+      period: { from: period.from, to: period.to, label: period.label, range: period.range },
+      summary: aggregate.summary,
+      series: aggregate.series,
+      byCategory: byCategory,
+      recent: recent
+    };
+  });
+}
+
+function getProfitLoss(params) {
+  return apiCall_(function () {
+    requireUser_(); params = params || {};
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(params.month || ''))) throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
+    const businesses = readAll_('businesses').sort((a,b)=>Number(a.sortOrder)-Number(b.sortOrder));
+    if (params.businessId !== 'ALL' && !businesses.some((item)=>item.id===params.businessId)) throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+    const committedReceipts = committedReceiptIds_();
+    const monthTransactions = readAll_('transactions').filter((item)=>committedTransaction_(item,committedReceipts)&&String(item.date).slice(0,7)===params.month);
+    const usedIds = monthTransactions.map((item)=>item.businessId);
+    const columns = businesses.filter((item)=>params.businessId==='ALL'?(isTrue_(item.active)||usedIds.indexOf(item.id)>=0):item.id===params.businessId).map((item)=>({businessId:item.id,nameTh:item.nameTh}));
+    const columnIds = columns.map((item)=>item.businessId);
+    const scoped = monthTransactions.filter((item)=>columnIds.indexOf(item.businessId)>=0);
+    const categoryEntries = categoryAmounts_(scoped, readAll_('receipt_items'));
+    const totals = { income: [], expense: [], net: [] };
+    columnIds.forEach((id)=>{const income=scoped.filter((x)=>x.businessId===id&&x.type==='income').reduce((s,x)=>s+Number(x.amount),0);const expense=scoped.filter((x)=>x.businessId===id&&x.type==='expense').reduce((s,x)=>s+Number(x.amount),0);totals.income.push(income);totals.expense.push(expense);totals.net.push(income-expense);});
+    const categories = readAll_('categories').filter((item)=>columnIds.indexOf(item.businessId)>=0);
+    function rows(type){return categories.filter((item)=>item.type===type).map((category)=>{const amounts=columnIds.map((id)=>id===category.businessId?categoryEntries.filter((x)=>x.businessId===id&&x.type===type&&x.categoryId===category.id).reduce((s,x)=>s+Number(x.amount),0):0);return{categoryId:category.id,businessId:category.businessId,nameTh:category.nameTh,amounts:amounts,ratios:amounts.map((amount,index)=>totals[type][index]?amount/totals[type][index]:0)};});}
+    const monthNames=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+    return { period:{month:params.month,label:monthNames[Number(params.month.slice(5))-1]+' '+params.month.slice(0,4)},columns:columns,income:rows('income'),expense:rows('expense'),totals:totals };
+  });
+}

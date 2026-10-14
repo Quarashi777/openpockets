@@ -1,0 +1,236 @@
+const RECEIPT_SYSTEM_PROMPT = 'You extract structured data from Thai retail receipts.\nReturn ONLY a JSON object, no markdown fences, no explanation.\nThe receipt may be in Thai or English. Amounts are in Thai Baht (THB).\nIf a value cannot be read with confidence, use null for that field.\nNever invent a value that is not visible on the receipt.';
+
+function receiptAnthropicConfig_(settings) {
+  const model = String(settings.anthropic_model || '').trim();
+  const effort = String(settings.anthropic_effort || '').trim();
+  if (['claude-sonnet-5', 'claude-sonnet-4-6'].indexOf(model) < 0 || ['low', 'medium', 'high'].indexOf(effort) < 0) throw appError_('CONFIG_ERROR', 'การตั้งค่า Claude ไม่ถูกต้อง กรุณาตรวจสอบการตั้งค่า');
+  return { model: model, effort: effort };
+}
+
+function receiptApiError_(status) {
+  const messages = { 400:['AI_REQUEST','คำขอวิเคราะห์ไม่ถูกต้อง กรุณาลองใหม่'], 401:['AI_AUTH','การยืนยันตัวตน Claude ไม่สำเร็จ กรุณาติดต่อผู้ดูแล'], 403:['AI_FORBIDDEN','ไม่มีสิทธิ์ใช้ Claude รุ่นที่ตั้งค่าไว้'], 404:['AI_NOT_FOUND','ไม่พบ Claude รุ่นที่ตั้งค่าไว้'], 429:['AI_RATE_LIMIT','Claude กำลังใช้งานมาก กรุณาลองใหม่ภายหลัง'], 529:['AI_OVERLOADED','Claude กำลังทำงานหนัก กรุณาลองใหม่ภายหลัง'] };
+  const value = messages[status] || ['AI_FAILED','ไม่สามารถวิเคราะห์ใบเสร็จได้ กรุณากรอกข้อมูลเอง'];
+  return appError_(value[0], value[1]);
+}
+
+function receiptDiagnostic_(response, envelope) {
+  const error = envelope && envelope.error || {};
+  if (console && console.log) console.log('Anthropic receipt diagnostic ' + JSON.stringify({ status: response.getResponseCode(), errorType: error.type || '', stopReason: envelope && envelope.stop_reason || '', model: envelope && envelope.model || '', usage: envelope && envelope.usage || {} }));
+}
+
+function receiptTextFromEnvelope_(envelope) { return (envelope.content || []).filter((block) => block && (!block.type || block.type === 'text') && typeof block.text === 'string').map((block) => block.text).join('').trim(); }
+
+function receiptRequestBody_(config, content) { return { model: config.model, max_tokens: 16384, thinking: { type: 'adaptive' }, output_config: { effort: config.effort }, system: RECEIPT_SYSTEM_PROMPT, messages: [{ role: 'user', content: content }] }; }
+
+function testAnthropicConnection_(config, key) {
+  const response = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(receiptRequestBody_(config, [{ type: 'text', text: 'Reply exactly OK.' }])), muteHttpExceptions: true });
+  let envelope = {};
+  try { envelope = JSON.parse(response.getContentText()); } catch (error) {}
+  receiptDiagnostic_(response, envelope);
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw receiptApiError_(response.getResponseCode());
+  return { model: config.model, effort: config.effort, usage: envelope.usage || {}, stopReason: envelope.stop_reason || '' };
+}
+
+function testAnthropicSettings(payload) {
+  return apiCall_(function () {
+    requireOwner_();
+    const config = receiptAnthropicConfig_({ anthropic_model: payload && payload.model, anthropic_effort: payload && payload.effort });
+    const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+    if (!key) throw receiptAnalysisFailed_();
+    return testAnthropicConnection_(config, key);
+  });
+}
+
+function receiptAnalysisFailed_() {
+  return appError_('AI_FAILED', 'ไม่สามารถวิเคราะห์ใบเสร็จได้ กรุณากรอกข้อมูลเอง');
+}
+
+function receiptToday_() {
+  return Utilities.formatDate(new Date(), typeof APP_TIMEZONE === 'undefined' ? 'Asia/Bangkok' : APP_TIMEZONE, 'yyyy-MM-dd');
+}
+
+function receiptUserPrompt_(categories, today, selectedBusinessId) {
+  const rows = categories.map((category) => '- ' + category.businessId + ' | ' + category.type + ' | ' + category.id + ' | ' + category.nameEn + ' | ' + (category.keywords || '')).join('\n');
+  return `Extract the following fields from this receipt image.
+
+Today's date is ${today} (Asia/Bangkok).
+
+The user selected business "${selectedBusinessId}" before analysis. Use only that business for the transaction and every item. Do not infer or switch to another business.
+
+Available categories (choose exactly one row and use its type and id):
+${rows}
+
+Return JSON containing the legacy fields and these detailed fields:
+{"type":"income or expense","date":"YYYY-MM-DD or null","amount":"number or null","vendor":"store name as printed, or null","category_id":"one id from the list above","confidence":"number between 0 and 1","receipt_summary":{"item_subtotal":"decimal string or null","order_discount":"decimal string or null","shipping_fee":"decimal string or null","shipping_discount":"decimal string or null","coupon_scope":"all_products, selected_products, unknown, or none","receipt_tax":"decimal string or null","receipt_tax_mode":"inclusive, exclusive, none, or unknown","receipt_tax_scope":"products_only, all_charges, unknown, or none","rounding":"signed decimal string or null","payment_total":"decimal string or null","payment_status":"confirmed, not_confirmed, or unknown"},"items":[{"name":"printed item name","quantity":"number or null","unit_price":"decimal string or null","base_amount":"decimal string or null","discount":"decimal string or null","tax":"decimal string or null","tax_mode":"inclusive, exclusive, none, or unknown","business_id":"business id belonging to category_id","category_id":"one id from the list above","final_amount":"decimal string or null","order_discount_eligible":"boolean","shipping_eligible":"boolean"}]}
+
+Rules:
+- "amount" must be the final transaction total, after discounts, as a plain number without separators or currency symbols.
+- A discount may be unsigned or negative in print. Return its magnitude once; never subtract a price that is already discount-adjusted again.
+- Do not add inclusive tax to the payment total. Add exclusive tax only where the receipt shows it is not already included.
+- Keep item-level and receipt-level discounts, taxes, and rounding separate. Never count the same adjustment twice.
+- For each item, quantity is the number of purchased units, unit_price is the price of one purchased unit, base_amount is quantity multiplied by unit_price before item discounts, and final_amount is the whole line total after item-level discounts and taxes but before order-level discounts, shipping, or receipt-level tax. Never divide final_amount by quantity to invent unit_price.
+- Distinguish package-size text in a product name (for example, pieces per pack) from the purchased quantity. Distinguish a crossed-out list price from the actual unit price.
+- Use printed labels and arithmetic consistency with item_subtotal to distinguish a unit price from a line total. If the role of a printed price is ambiguous, return null for the ambiguous field instead of guessing.
+- Distinguish รวมค่าสินค้า (item subtotal), ค่าจัดส่ง (shipping fee), ส่วนลดค่าจัดส่ง (shipping discount), ใช้โค้ด Shopee แล้ว (applied order coupon), and รวมคำสั่งซื้อ (order total) by label, position, and arithmetic.
+- A future delay coupon, unapplied promotion, delivery date, address number, or expected points is not a paid amount, discount, or purchase date.
+- If coupon scope, tax scope, payment status, or a printed amount is unclear, return unknown or null; never guess. An order total alone does not prove payment.
+- Never invent items, discounts, taxes, or rounding to force totals to match. Preserve null for unreadable values.
+- "type" and "category_id" must come from the same category row.
+- For each item, return the business_id and category_id from the same available category row. Different items may belong to different businesses.
+- If the receipt shows no year, assume the current year. If the printed year looks like a Buddhist Era year (2560-2600), convert it to the Gregorian year by subtracting 543.
+- If no category clearly matches, use the id ending in "_other".
+- "confidence" is your overall confidence in the extracted date, amount and category together.`;
+}
+
+function normalizeReceiptResult_(parsed, categories, today, defaultBusinessId) {
+  if (!parsed || parsed.amount === null || !Number.isFinite(Number(parsed.amount))) throw receiptAnalysisFailed_();
+  if (['income', 'expense'].indexOf(parsed.type) < 0) throw receiptAnalysisFailed_();
+  let category = categories.find((item) => item.id === parsed.category_id && item.type === parsed.type && item.businessId === defaultBusinessId);
+  let confidence = Math.max(0, Math.min(1, Number(parsed.confidence) || 0));
+  if (!category) {
+    category = categories.find((item) => item.type === parsed.type && item.businessId === defaultBusinessId && /_other$/.test(item.id));
+    if (!category) throw receiptAnalysisFailed_();
+    confidence = 0.3;
+  }
+  let date = parsed.date;
+  if (typeof date === 'string' && /^25(?:6\d|[7-9]\d)-\d{2}-\d{2}$/.test(date)) date = String(Number(date.slice(0, 4)) - 543) + date.slice(4);
+  if (date !== null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) date = null;
+  if (date && date > today) date = null;
+  return Object.assign({ type: parsed.type, date: date, amount: Number(parsed.amount), vendor: parsed.vendor || '', categoryId: category.id, confidence: confidence }, normalizeReceiptDetails_(parsed, categories, parsed.type, defaultBusinessId));
+}
+
+function receiptSatangOrNull_(value, discount) {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = parseSatang_(value);
+  return discount ? Math.abs(parsed) : parsed;
+}
+
+// The AI sometimes reports the same tax on both the line items (already inside final_amount) and the receipt.
+function receiptTaxAlreadyInItems_(items, receiptTax) {
+  let itemTax = 0;
+  const included = items.length > 0 && items.every((item) => {
+    const base = receiptSatangOrNull_(item.base_amount, false);
+    const discount = receiptSatangOrNull_(item.discount, true);
+    const tax = receiptSatangOrNull_(item.tax, true);
+    const final = receiptSatangOrNull_(item.final_amount, false);
+    if (base === null || tax === null || final === null) return false;
+    itemTax += tax;
+    return final === base - (discount || 0) + tax;
+  });
+  return included && itemTax === receiptTax;
+}
+
+function normalizeReceiptDetails_(parsed, categories, type, defaultBusinessId) {
+  if (!parsed.receipt_summary || !Array.isArray(parsed.items)) return {};
+  const fallback = categories.find((item) => item.businessId === defaultBusinessId && item.type === type && /_other$/.test(item.id));
+  const modes = ['inclusive', 'exclusive', 'none', 'unknown'];
+  const mode = (value) => modes.indexOf(value) >= 0 ? value : 'unknown';
+  const summary = parsed.receipt_summary;
+  const couponScopes = ['all_products', 'selected_products', 'unknown', 'none'];
+  const taxScopes = ['products_only', 'all_charges', 'unknown', 'none'];
+  const paymentStatuses = ['confirmed', 'not_confirmed', 'unknown'];
+  const orderDiscount = receiptSatangOrNull_(summary.order_discount !== undefined ? summary.order_discount : summary.receipt_discount, true);
+  const receiptTax = receiptSatangOrNull_(summary.receipt_tax, true);
+  let receiptTaxMode = mode(summary.receipt_tax_mode);
+  if (receiptTaxMode === 'exclusive' && receiptTax > 0 && receiptTaxAlreadyInItems_(parsed.items, receiptTax)) receiptTaxMode = 'inclusive';
+  return {
+    receiptSummary: {
+      itemSubtotalSatang: receiptSatangOrNull_(summary.item_subtotal, false),
+      orderDiscountSatang: orderDiscount,
+      receiptDiscountSatang: orderDiscount,
+      shippingFeeSatang: receiptSatangOrNull_(summary.shipping_fee, true),
+      shippingDiscountSatang: receiptSatangOrNull_(summary.shipping_discount, true),
+      couponScope: couponScopes.indexOf(summary.coupon_scope) >= 0 ? summary.coupon_scope : 'unknown',
+      receiptTaxSatang: receiptTax,
+      receiptTaxMode: receiptTaxMode,
+      receiptTaxScope: taxScopes.indexOf(summary.receipt_tax_scope) >= 0 ? summary.receipt_tax_scope : 'unknown',
+      roundingSatang: receiptSatangOrNull_(summary.rounding, false),
+      paymentTotalSatang: receiptSatangOrNull_(summary.payment_total, false),
+      paymentStatus: paymentStatuses.indexOf(summary.payment_status) >= 0 ? summary.payment_status : 'unknown'
+    },
+    items: parsed.items.map((item, index) => {
+      const category = categories.find((candidate) => candidate.id === item.category_id && candidate.businessId === defaultBusinessId && candidate.type === type) || fallback;
+      return {
+        lineNo: index + 1, name: String(item.name || '').trim(), quantity: item.quantity === null ? null : Number(item.quantity),
+        unitPriceSatang: receiptSatangOrNull_(item.unit_price, false), baseAmountSatang: receiptSatangOrNull_(item.base_amount, false),
+        discountSatang: receiptSatangOrNull_(item.discount, true), taxSatang: receiptSatangOrNull_(item.tax, true),
+        taxMode: mode(item.tax_mode), businessId: defaultBusinessId, categoryId: category ? category.id : '',
+        finalAmountSatang: receiptSatangOrNull_(item.final_amount, false),
+        orderDiscountEligible: item.order_discount_eligible === true,
+        shippingEligible: item.shipping_eligible === true,
+        source: 'ai'
+      };
+    })
+  };
+}
+
+function analyzeReceipt(payload) {
+  return apiCall_(function () {
+    requireUser_();
+    if (!payload || typeof payload.base64 !== 'string' || !payload.base64 ||
+        Math.floor(payload.base64.length * 3 / 4) - (payload.base64.endsWith('==') ? 2 : payload.base64.endsWith('=') ? 1 : 0) > 10 * 1024 * 1024 ||
+        payload.mimeType !== 'image/jpeg') throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
+    const activeBusinesses = readAll_('businesses').filter((item) => isTrue_(item.active));
+    const business = activeBusinesses.find((item) => item.id === payload.businessId);
+    if (!business) throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+    const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
+    const settings = readAll_('settings').reduce((result, item) => { result[item.key] = item.value; return result; }, {});
+    const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+    if (!key || !categories.length) throw receiptAnalysisFailed_();
+    const config = receiptAnthropicConfig_(settings);
+    const today = receiptToday_();
+    const body = receiptRequestBody_(config, [{ type: 'image', source: { type: 'base64', media_type: payload.mimeType, data: payload.base64 } }, { type: 'text', text: receiptUserPrompt_(categories, today, business.id) }]);
+    try {
+      const response = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(body), muteHttpExceptions: true });
+      const envelope = JSON.parse(response.getContentText());
+      receiptDiagnostic_(response, envelope);
+      if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw receiptApiError_(response.getResponseCode());
+      if (envelope.stop_reason === 'max_tokens') throw appError_('AI_TRUNCATED', 'ผลวิเคราะห์ยาวเกินกำหนด กรุณาลองใหม่หรือกรอกข้อมูลเอง');
+      const text = receiptTextFromEnvelope_(envelope);
+      const parsed = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+      const normalized = normalizeReceiptResult_(parsed, categories, today, business.id);
+      normalized.model = config.model;
+      return normalized;
+    } catch (error) {
+      if (error && error.code) throw error;
+      console.error('Receipt analysis failed safely');
+      throw receiptAnalysisFailed_();
+    }
+  });
+}
+
+function getOrCreateFolder_(parent, name) {
+  const matches = parent.getFoldersByName(name);
+  return matches.hasNext() ? matches.next() : parent.createFolder(name);
+}
+
+function saveReceiptImage_(payload, transactionId) {
+  const rootId = (readAll_('settings').find((item) => item.key === 'drive_root_folder_id') || {}).value;
+  if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
+  let stage = 'business_folder';
+  try {
+    const business = findById_('businesses', payload.businessId);
+    let businessFolder;
+    if (business.driveFolderId) businessFolder = DriveApp.getFolderById(business.driveFolderId);
+    else {
+      stage = 'root_folder';
+      const root = DriveApp.getFolderById(rootId);
+      stage = 'business_folder';
+      businessFolder = getOrCreateFolder_(root, payload.businessId);
+      updateRow_('businesses', payload.businessId, { driveFolderId: businessFolder.getId ? businessFolder.getId() : businessFolder.id });
+    }
+    stage = 'month_folder';
+    const monthFolder = getOrCreateFolder_(businessFolder, payload.date.slice(0, 7));
+    const filename = payload.date + '_' + transactionId + '.jpg';
+    stage = 'image_decode';
+    const blob = Utilities.newBlob(Utilities.base64Decode(payload.image.base64), 'image/jpeg', filename);
+    stage = 'file_create';
+    const file = monthFolder.createFile(blob);
+    stage = 'file_metadata';
+    return { file: file, fileId: file.getId(), url: file.getUrl() };
+  } catch (error) {
+    if (error && error.code) throw error;
+    console.error('Receipt image storage failed at ' + stage);
+    throw appError_('RECEIPT_STORAGE_ACCESS', 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
+  }
+}

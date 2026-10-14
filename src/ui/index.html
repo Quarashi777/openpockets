@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <?!= include_('ui/chartjs'); ?>
+  <?!= include_('ui/styles'); ?>
+</head>
+<body>
+  <main class="app-shell" id="app" data-screen="dashboard" aria-live="polite">
+    <header class="topbar">
+      <div><p class="brand">บัญชีรายรับรายจ่าย</p></div>
+      <div class="user-chip" id="user-name"></div>
+    </header>
+    <div class="dashboard-toolbar dashboard-chrome surface-group">
+      <nav class="business-tabs" id="business-tabs" aria-label="ธุรกิจ"></nav>
+      <section class="period-controls period-context" aria-label="ช่วงเวลา">
+        <div class="range-tabs period-switcher" id="range-tabs">
+          <button data-range="day">รายวัน</button><button data-range="week">รายสัปดาห์</button><button data-range="month">รายเดือน</button>
+        </div>
+        <div class="period-navigation"><button id="period-prev" aria-label="ช่วงก่อนหน้า">‹</button><p class="period-label" id="period-label">—</p><button id="period-next" aria-label="ช่วงถัดไป">›</button></div>
+      </section>
+    </div>
+    <section id="status" class="status" aria-live="polite" hidden></section>
+    <section id="dashboard" aria-busy="true">
+      <div class="dashboard-skeleton" aria-hidden="true"><div class="skeleton-summary"></div><div class="skeleton-panel"></div><div class="skeleton-panel"></div><div class="skeleton-panel skeleton-recent"></div></div>
+      <div class="dashboard-content">
+      <div class="summary-strip dashboard-summary">
+        <article><span>รายรับ</span><strong id="summary-income">฿0</strong></article>
+        <article><span>รายจ่าย</span><strong id="summary-expense">฿0</strong></article>
+        <article><span>กำไรสุทธิ</span><strong id="summary-net">฿0</strong></article>
+      </div>
+      <section class="panel"><h1 class="screen-heading">รายรับ-รายจ่าย</h1><div class="chart-frame"><canvas id="cashflow-chart"></canvas></div></section>
+      <section class="panel"><h2 id="category-chart-title">สัดส่วนรายจ่ายตามหมวดหมู่</h2><div class="chart-frame chart-frame-small"><canvas id="category-chart"></canvas><p id="category-empty" class="chart-empty" hidden>ไม่มีข้อมูลรายจ่ายในช่วงนี้</p></div></section>
+      <section class="panel"><h2>รายการล่าสุด</h2><div id="recent-list"></div><p id="recent-empty" class="recent-empty" hidden>ยังไม่มีรายการในช่วงนี้</p></section>
+      </div>
+    </section>
+    <section id="transactions-screen" hidden>
+      <div class="panel filters"><label>วันที่เริ่มต้น<input id="filter-from" type="date"></label><label>วันที่สิ้นสุด<input id="filter-to" type="date"></label><label>ประเภท<select id="filter-type"><option value="">ทั้งหมด</option><option value="income">รายรับ</option><option value="expense">รายจ่าย</option></select></label><label>หมวดหมู่<select id="filter-category"><option value="">ทั้งหมด</option></select></label><button id="apply-filters">ค้นหา</button></div>
+      <div class="summary-strip"><article><span>รวมรายรับ</span><strong id="list-income">฿0</strong></article><article><span>รวมรายจ่าย</span><strong id="list-expense">฿0</strong></article><article><span>กำไรสุทธิ</span><strong id="list-net">฿0</strong></article></div>
+      <section class="panel"><h1 class="screen-heading">รายการ</h1><div id="transaction-list"></div><div id="transaction-pager" class="form-actions"></div></section>
+    </section>
+    <section id="transaction-form-screen" hidden>
+      <form class="panel transaction-form" id="transaction-form" novalidate>
+        <h1 id="form-title">เพิ่มรายการ</h1><div id="form-errors" class="form-errors" hidden></div>
+        <label>ประเภท<select id="form-type"><option value="expense">รายจ่าย</option><option value="income">รายรับ</option></select></label>
+        <label>ธุรกิจ<select id="form-business"></select></label><label>วันที่<input id="form-date" type="date"></label>
+        <label>จำนวนเงิน (บาท)<input id="form-amount" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
+        <label>หมวดหมู่<select id="form-category"></select></label><label>ร้านค้า / ผู้รับเงิน<input id="form-vendor" type="text"></label>
+        <label>วิธีชำระเงิน<select id="form-payment"><option value="">—</option><option value="cash">เงินสด</option><option value="transfer">โอน</option><option value="card">บัตร</option><option value="other">อื่นๆ</option></select></label>
+        <label>หมายเหตุ<textarea id="form-note"></textarea></label>
+        <div class="receipt-box"><button type="button" id="receipt-select">เลือกรูปใบเสร็จ</button><button type="button" id="receipt-capture">ถ่ายรูปใบเสร็จ</button><input id="receipt-file" type="file" accept="image/*" hidden><input id="receipt-camera-file" type="file" accept="image/*" capture="environment" hidden><img id="receipt-preview" alt="รูปใบเสร็จ" hidden><button type="button" id="receipt-analyze" hidden>วิเคราะห์ใบเสร็จ</button><button type="button" id="receipt-remove" hidden>ลบรูป</button></div>
+        <section id="receipt-details" class="receipt-details" hidden>
+          <h2>ตรวจสอบรายการสินค้า</h2><p class="muted">กรุณาตรวจสอบข้อมูลจากรูปก่อนบันทึก ระบบจะไม่เดาข้อมูลที่อ่านไม่ชัด</p>
+          <div id="receipt-summary-fields" class="receipt-summary-fields"></div>
+          <details id="receipt-advanced" class="receipt-advanced"><summary>เปลี่ยนรายละเอียด</summary><div id="receipt-advanced-fields" class="receipt-summary-fields"></div><div id="receipt-shipping-allocation" class="receipt-summary-fields receipt-shipping-allocation"></div></details>
+          <div id="receipt-items"></div><button type="button" id="receipt-add-item">+ เพิ่มสินค้า</button>
+          <div id="receipt-reconciliation" class="receipt-reconciliation"></div>
+          <label id="receipt-confirm-mismatch" hidden><input type="checkbox"> ยืนยันว่าต้องการบันทึกแม้ยอดรวมไม่ตรงกัน</label>
+        </section>
+        <div id="form-save-error" class="form-save-error" role="alert" aria-live="assertive" hidden></div>
+        <div class="form-actions"><button type="button" class="danger" id="form-delete" hidden>ลบรายการ</button><button type="button" id="form-cancel">ยกเลิก</button><button type="submit" class="primary" id="form-save">บันทึก</button></div>
+      </form>
+    </section>
+    <section id="transaction-saved-screen" hidden>
+      <div class="panel saved-transaction">
+        <h1>บันทึกรายการเรียบร้อยแล้ว</h1>
+        <p id="saved-transaction-summary"></p>
+        <div class="form-actions"><button type="button" id="saved-add-another">เพิ่มรายการใหม่</button><button type="button" class="primary" id="saved-view-transaction">ดูรายการนี้</button></div>
+      </div>
+    </section>
+    <section id="profit-screen" hidden><div class="panel"><div class="period-navigation profit-period-navigation"><button id="profit-prev" type="button" aria-label="เดือนก่อนหน้า">‹</button><h1 id="profit-month-label">—</h1><button id="profit-next" type="button" aria-label="เดือนถัดไป">›</button></div><div class="profit-view-toggle" id="profit-view-toggle" role="tablist" aria-label="รูปแบบการแสดงผล"><button id="profit-view-summary" type="button" role="tab" data-profit-view="summary" aria-selected="true">รวม</button><button id="profit-view-businesses" type="button" role="tab" data-profit-view="businesses" aria-selected="false">แยกตามธุรกิจ</button></div><div id="profit-table"></div></div></section>
+    <section id="settings-screen" class="settings-screen" hidden>
+      <header class="settings-heading"><h1>ตั้งค่า</h1><p>จัดการธุรกิจ หมวดหมู่ ผู้ใช้ และการเชื่อมต่อ AI</p></header>
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="ส่วนการตั้งค่า">
+          <button type="button" data-settings-target="businesses" aria-selected="true">ธุรกิจ</button>
+          <button type="button" data-settings-target="categories" aria-selected="false">หมวดหมู่</button>
+          <button type="button" data-settings-target="users" aria-selected="false">ผู้ใช้</button>
+          <button type="button" data-settings-target="ai" aria-selected="false">การตั้งค่า AI</button>
+        </nav>
+        <div class="settings-content">
+          <section class="panel" data-settings-section="businesses"><div class="settings-section-heading"><div><h2>ธุรกิจ</h2><p>จัดการบัญชีสำหรับรายรับและรายจ่ายแต่ละส่วน</p></div><button type="button" class="primary-action" id="business-add-toggle">+ เพิ่มธุรกิจ</button></div><form id="business-editor" class="settings-editor" hidden novalidate><div class="settings-form-grid"><label>ชื่อภาษาไทย <span aria-hidden="true">*</span><input id="business-name-th" required></label><label>ชื่อภาษาอังกฤษ <span aria-hidden="true">*</span><input id="business-name-en" required></label></div><div id="business-form-status" class="settings-form-status" aria-live="polite"></div><div class="form-actions"><button type="button" id="business-editor-cancel">ยกเลิก</button><button type="submit" class="primary" id="business-editor-save">บันทึก</button></div></form><div id="business-settings-list" class="settings-list"></div></section>
+          <section class="panel" id="category-settings" data-settings-section="categories" hidden>
+            <div class="settings-section-heading"><div><h2>หมวดหมู่</h2><p>เลือกธุรกิจเพื่อดูและจัดการหมวดหมู่ของบัญชีนั้น</p></div><button type="button" class="primary-action" id="category-add-toggle">+ เพิ่มหมวดหมู่</button></div>
+            <div class="settings-filters">
+              <label>ธุรกิจ<select id="category-filter-business"></select></label>
+              <label>ประเภท<select id="category-filter-type"><option value="">ทั้งหมด</option><option value="income">รายรับ</option><option value="expense">รายจ่าย</option></select></label>
+              <label>สถานะ<select id="category-filter-status"><option value="active">ใช้งาน</option><option value="archived">เก็บถาวร</option><option value="all">ทั้งหมด</option></select></label>
+              <label>จำนวนที่แสดง<select id="category-filter-limit"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label>
+            </div>
+            <form id="category-editor" class="settings-editor" hidden novalidate>
+              <input id="category-editor-id" type="hidden">
+              <div class="settings-form-grid">
+                <label>ธุรกิจ <span aria-hidden="true">*</span><select id="category-business" required></select></label>
+                <label>ประเภท <span aria-hidden="true">*</span><select id="category-type" required><option value="expense">รายจ่าย</option><option value="income">รายรับ</option></select></label>
+                <label>ชื่อภาษาไทย <span aria-hidden="true">*</span><input id="category-editor-name-th" required></label>
+                <label>ชื่อภาษาอังกฤษ <span class="optional">ไม่บังคับ</span><input id="category-editor-name-en"></label>
+                <label class="settings-field-wide">คำสำคัญ <span class="optional">ไม่บังคับ</span><input id="category-editor-keywords" aria-describedby="category-keywords-help"><small id="category-keywords-help">รูปแบบ: คั่นคำด้วยเครื่องหมายจุลภาค เช่น ร้านค้า, shop, bulk</small></label>
+              </div>
+              <div id="category-editor-status" class="settings-form-status" aria-live="polite"></div>
+              <div class="form-actions"><button type="button" id="category-editor-cancel">ยกเลิก</button><button type="submit" class="primary" id="category-editor-save">บันทึก</button></div>
+            </form>
+            <p id="category-result-count" class="settings-result-count"></p><div id="category-settings-list" class="settings-list"></div>
+          </section>
+          <section class="panel" id="user-settings" data-settings-section="users" hidden><div class="settings-section-heading"><div><h2>ผู้ใช้</h2><p>กำหนดสิทธิ์และสถานะการเข้าใช้งาน</p></div><button type="button" class="primary-action" id="user-add-toggle">+ เพิ่มผู้ใช้</button></div><form id="user-editor" class="settings-editor" hidden novalidate><div class="settings-form-grid"><label>อีเมล <span aria-hidden="true">*</span><input id="user-email" type="email" required></label><label>ชื่อที่แสดง <span aria-hidden="true">*</span><input id="user-display-name" required></label><label>บทบาท <span aria-hidden="true">*</span><select id="user-role"><option value="member">สมาชิก</option><option value="owner">เจ้าของ</option></select></label></div><div id="user-form-status" class="settings-form-status" aria-live="polite"></div><div class="form-actions"><button type="button" id="user-editor-cancel">ยกเลิก</button><button type="submit" class="primary" id="user-editor-save">บันทึก</button></div></form><div id="user-settings-list" class="settings-list"></div></section>
+          <section class="panel" data-settings-section="ai" hidden><div class="settings-section-heading"><div><h2>การตั้งค่า AI</h2><p>ทดสอบการเชื่อมต่อก่อนใช้ค่าใหม่</p></div></div><div class="ai-current"><div><span>โมเดลที่ใช้งาน</span><strong id="anthropic-current-model">—</strong></div><div><span>ระดับการคิดที่ใช้งาน</span><strong id="anthropic-current-effort">—</strong></div></div><form id="anthropic-settings-form" class="settings-editor ai-editor"><div class="settings-form-grid"><label>โมเดลที่ต้องการใช้<select id="anthropic-model"><option value="claude-sonnet-5">claude-sonnet-5</option><option value="claude-sonnet-4-6">claude-sonnet-4-6</option></select></label><label>ระดับการคิดที่ต้องการใช้<select id="anthropic-effort"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label></div><div id="anthropic-settings-status" class="settings-form-status" aria-live="polite"></div><div class="form-actions"><button type="submit" class="primary" id="anthropic-settings-save">ทดสอบและบันทึก</button></div></form></section>
+        </div>
+      </div>
+    </section>
+    <button class="fab" id="add-transaction" hidden>+ เพิ่มรายการ</button>
+    <nav class="bottom-nav" id="bottom-nav" aria-label="เมนูหลัก"></nav>
+  </main>
+  <?!= include_('ui/app'); ?>
+  <?!= include_('ui/charts'); ?>
+  <?!= include_('ui/receipt'); ?>
+  <?!= include_('ui/profit-loss'); ?>
+  <?!= include_('ui/settings'); ?>
+</body>
+</html>

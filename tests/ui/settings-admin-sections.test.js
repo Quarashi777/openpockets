@@ -1,0 +1,35 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+function subject() {
+  const source = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'ui', 'settings.html'), 'utf8').replace(/<\/?script>/g, '');
+  const context = vm.createContext({ console });
+  vm.runInContext(source, context);
+  return context;
+}
+
+test('user roles and states have Thai labels', () => {
+  const context = subject();
+  assert.equal(context.userRoleLabel('owner'), 'เจ้าของ');
+  assert.equal(context.userRoleLabel('member'), 'สมาชิก');
+  assert.equal(context.userStatusLabel(true), 'ใช้งาน');
+  assert.equal(context.userStatusLabel(false), 'ปิดใช้งาน');
+});
+
+test('business user and AI sections use labeled expandable forms', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'ui', 'index.html'), 'utf8');
+  for (const id of ['business-add-toggle','business-editor','business-form-status','user-add-toggle','user-editor','user-form-status','anthropic-current-model','anthropic-current-effort','anthropic-model','anthropic-effort','anthropic-settings-status']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.match(html, /โมเดลที่ใช้งาน/);
+  assert.match(html, /ระดับการคิดที่ใช้งาน/);
+  assert.doesNotMatch(html, /type="password"/);
+  assert.doesNotMatch(html, /api[-_ ]?key/i);
+});
+
+test('settings CSS protects long emails and aligns action groups', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'ui', 'styles.html'), 'utf8');
+  assert.match(css, /\.settings-email[^}]*overflow-wrap:anywhere/);
+  assert.match(css, /\.settings-actions/);
+});
