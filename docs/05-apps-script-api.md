@@ -19,12 +19,15 @@
 data = {
   user: { email, displayName, role },
   businesses: [{ id, nameTh, nameEn, sortOrder }],
+  businessOrder: [id],
   categories: [{ id, businessId, type, nameTh, sortOrder }],
   settings: { currency, timezone, weekStart }
 }
 ```
 
 `businesses` には実在する有効な事業だけを返す。フロントが先頭に `{ id: 'ALL', nameTh: 'ทั้งหมด' }` を仮想タブとして追加する。
+
+`businessOrder` はアーカイブ済みを含む全事業のIDを、シートの行順（作成順）で返す。事業ごとのグラフ色の割り当てに使い、アーカイブしても他の事業の色が変わらないようにする。
 
 `users` に登録がない、または `active=FALSE` の場合は `{ ok:false, error:{ code:'UNAUTHORIZED', ... } }`。
 

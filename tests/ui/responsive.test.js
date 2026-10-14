@@ -105,7 +105,7 @@ test('category empty state follows expense category data and stays inside its ch
       assert.equal(await page.locator('#category-chart').isVisible(), false, `${width}px initial zero state must hide chart`);
       assert.equal(await page.locator('#recent-empty').isVisible(), true, `${width}px initial zero state must show recent empty text`);
       await page.evaluate(() => {
-        renderDashboard({ period:{range:'day',label:'วันนี้'},summary:{income:0,expense:3189,net:-3189},series:[],byCategory:[{nameTh:'สินค้า',amount:3189}],recent:[{date:'2026-09-15',type:'expense',amount:3189,productName:'สินค้ากรอบ',categoryNameTh:'สินค้า',vendor:'ร้านค้า',businessNameTh:'ร้านค้า'}] });
+        renderDashboard({ period:{range:'day',label:'วันนี้'},summary:{income:0,expense:2750,net:-2750},series:[],byCategory:[{nameTh:'สินค้า',amount:2750}],recent:[{date:'2026-09-15',type:'expense',amount:2750,productName:'สินค้ากรอบ',categoryNameTh:'สินค้า',vendor:'ร้านค้า',businessNameTh:'ร้านค้า'}] });
       });
       const dataState = await page.evaluate(() => {
         const empty = document.getElementById('category-empty');
@@ -129,7 +129,7 @@ test('category empty state follows expense category data and stays inside its ch
       });
       assert.ok(boxes.empty.top >= boxes.frame.top && boxes.empty.bottom <= boxes.frame.bottom, `${width}px empty state escapes chart frame`);
       assert.ok(boxes.empty.bottom <= boxes.recent.top, `${width}px empty state overlaps recent transactions`);
-      await page.evaluate(() => renderDashboard({ period:{range:'day',label:'วันนี้'},summary:{income:0,expense:3189,net:-3189},series:[],byCategory:[{nameTh:'สินค้า',amount:3189}],recent:[] }));
+      await page.evaluate(() => renderDashboard({ period:{range:'day',label:'วันนี้'},summary:{income:0,expense:2750,net:-2750},series:[],byCategory:[{nameTh:'สินค้า',amount:2750}],recent:[] }));
       assert.equal(await page.locator('#category-empty').isVisible(), false, `${width}px empty-to-data transition must hide category empty text`);
       assert.equal(await page.locator('#recent-empty').isVisible(), true, `${width}px empty recent list must show only its own empty state`);
       await page.close();
@@ -149,11 +149,11 @@ test('dashboard failure hides zero placeholders and retry success restores confi
     assert.equal(await page.locator('#dashboard .dashboard-content').evaluate(node => getComputedStyle(node).visibility), 'hidden');
     assert.equal(await page.locator('#summary-expense').isVisible(), false);
     await page.evaluate(() => {
-      renderDashboard({ period:{range:'day',label:'สิงหาคม 2026'}, summary:{income:0,expense:3189,net:-3189},
-        series:[], byCategory:[{businessId:'household',categoryId:'hh_food',nameTh:'อาหาร',amount:3189}], recent:[] });
+      renderDashboard({ period:{range:'day',label:'สิงหาคม 2026'}, summary:{income:0,expense:2750,net:-2750},
+        series:[], byCategory:[{businessId:'household',categoryId:'hh_food',nameTh:'อาหาร',amount:2750}], recent:[] });
     });
     assert.equal(await page.locator('#dashboard .dashboard-content').evaluate(node => getComputedStyle(node).visibility), 'visible');
-    assert.match(await page.locator('#summary-expense').textContent(), /3,189/);
+    assert.match(await page.locator('#summary-expense').textContent(), /2,750/);
     assert.equal(await page.locator('#status').isVisible(), false);
   } finally { await browser.close(); }
 });

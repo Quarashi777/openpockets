@@ -48,18 +48,24 @@ test('weekly and monthly axes ignore the business', () => {
   }
 });
 
-test('business colours follow the tab order, are distinct and defined for ids outside the list', () => {
+test('business colours follow creation order, archived businesses included, so archiving keeps every colour', () => {
   const context = subject();
   const { businessColor, BUSINESS_PALETTE } = context;
   const palette = json(BUSINESS_PALETTE);
-  context.bootstrapData = { businesses: ['household', 'workshop', 'shop', 'studio'].map((id) => ({ id })) };
-  const known = ['household', 'workshop', 'shop', 'studio'].map(businessColor);
-  assert.equal(new Set(known).size, 4);
-  assert.deepEqual(known, palette.slice(0, 4));
+  const order = ['household', 'workshop', 'shop', 'studio'];
+  context.bootstrapData = { businessOrder: order, businesses: order.map((id) => ({ id })) };
+  const before = order.map(businessColor);
+  assert.equal(new Set(before).size, 4);
+  assert.deepEqual(before, palette.slice(0, 4));
   assert.equal(businessColor('household'), businessColor('household'));
-  context.bootstrapData = { businesses: [{ id: 'studio' }, { id: 'household' }] };
-  assert.equal(businessColor('studio'), palette[0], 'the colour comes from the position, not the id');
-  assert.equal(businessColor('household'), palette[1]);
+
+  context.bootstrapData = { businessOrder: order, businesses: ['household', 'shop', 'studio'].map((id) => ({ id })) };
+  assert.deepEqual(order.map(businessColor), before, 'archiving workshop changes no colour, its own included');
+
+  context.bootstrapData = { businessOrder: order.concat('kiosk'), businesses: order.concat('kiosk').map((id) => ({ id })) };
+  assert.deepEqual(order.map(businessColor), before, 'a new business changes no existing colour');
+  assert.equal(businessColor('kiosk'), palette[4]);
+
   assert.match(businessColor('some_new_business'), /^#[0-9a-f]{6}$/i);
   assert.equal(businessColor('some_new_business'), businessColor('some_new_business'));
 });

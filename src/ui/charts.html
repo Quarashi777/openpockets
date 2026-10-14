@@ -15,7 +15,7 @@ var DOUGHNUT_LEGEND_ROW_HEIGHT = 25;
 // Daily bars always use this axis top; taller bars are cut and labelled. Change it here only.
 var DAILY_AXIS_MAX = 10000;
 var DAILY_AXIS_STEP = 2000;
-// Business colours, shared by the by-business doughnut and the business tabs. Each business takes the next colour in tab order.
+// Business colours, shared by the by-business doughnut and the business tabs. Each business takes the next colour in creation order (bootstrapData.businessOrder, archived businesses included), so archiving never recolours the others.
 var BUSINESS_PALETTE = ['#123c3a', '#e3a11a', '#c9709a', '#6f6ca8', '#3f9ac9', '#a26945', '#5e8091', '#16866b'];
 var CATEGORY_CHART_TITLE = 'สัดส่วนรายจ่ายตามหมวดหมู่';
 var BUSINESS_CHART_TITLE = 'สัดส่วนรายจ่ายตามธุรกิจ';
@@ -27,12 +27,11 @@ function businessesInOrder_() {
   return typeof bootstrapData === 'undefined' || !bootstrapData || !bootstrapData.businesses ? [] : bootstrapData.businesses;
 }
 
-// Ids that are not in the business tab list get a stable fallback colour.
+// Ids that are not in the creation order get a stable fallback colour.
 function businessColor(id) {
-  const businesses = businessesInOrder_();
-  for (let index = 0; index < businesses.length; index += 1) {
-    if (businesses[index].id === id) return BUSINESS_PALETTE[index % BUSINESS_PALETTE.length];
-  }
+  const order = typeof bootstrapData === 'undefined' || !bootstrapData || !bootstrapData.businessOrder ? [] : bootstrapData.businessOrder;
+  const index = order.indexOf(id);
+  if (index >= 0) return BUSINESS_PALETTE[index % BUSINESS_PALETTE.length];
   let hash = 0;
   String(id).split('').forEach(function (character) { hash += character.charCodeAt(0); });
   return BUSINESS_PALETTE[hash % BUSINESS_PALETTE.length];

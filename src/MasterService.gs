@@ -58,7 +58,8 @@ function ensureSchema_() {
 function getBootstrap() {
   return apiCall_(function () {
     const user = requireUser_();
-    const businesses = readAll_('businesses')
+    const allBusinesses = readAll_('businesses');
+    const businesses = allBusinesses
       .filter((business) => isTrue_(business.active))
       .sort((left, right) => Number(left.sortOrder) - Number(right.sortOrder))
       .map((business) => ({ id: business.id, nameTh: business.nameTh, nameEn: business.nameEn, sortOrder: business.sortOrder }));
@@ -70,7 +71,7 @@ function getBootstrap() {
       result[snakeToCamel_(setting.key)] = setting.value;
       return result;
     }, {});
-    return { user: user, businesses: businesses, categories: categories, settings: settings };
+    return { user: user, businesses: businesses, businessOrder: allBusinesses.map((business) => business.id), categories: categories, settings: settings };
   });
 }
 

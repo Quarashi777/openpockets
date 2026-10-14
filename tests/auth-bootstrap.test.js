@@ -41,6 +41,17 @@ test('getBootstrap returns normalized owner data and active masters', () => {
   assert.deepEqual(result.data.settings, { currency: 'THB', timezone: 'Asia/Bangkok', driveRootFolderId: '', anthropicModel: 'claude-sonnet-5', anthropicEffort: 'low', weekStart: 'monday' });
 });
 
+test('getBootstrap lists every business in creation order, archived ones included, for stable colours', () => {
+  const context = load('owner@example.com');
+  context.appendRow_('businesses', { id: 'shop', nameTh: 'ร้านค้า', nameEn: 'Shop', active: true, sortOrder: 3, driveFolderId: '', createdAt: 'now' });
+  const before = JSON.parse(JSON.stringify(context.getBootstrap())).data;
+  assert.deepEqual(before.businessOrder, ['household', 'workshop', 'shop']);
+  context.updateRow_('businesses', 'workshop', { active: false });
+  const after = JSON.parse(JSON.stringify(context.getBootstrap())).data;
+  assert.deepEqual(after.businesses.map((item) => item.id), ['household', 'shop'], 'the tab list drops the archived business');
+  assert.deepEqual(after.businessOrder, ['household', 'workshop', 'shop'], 'the order keeps it');
+});
+
 test('getBootstrap authorizes an active member', () => {
   const result = load('member@example.com').getBootstrap();
   assert.equal(result.ok, true);
