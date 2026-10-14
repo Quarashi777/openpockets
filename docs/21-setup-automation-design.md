@@ -1,0 +1,318 @@
+# 21. セットアップ自動化 設計書
+
+最終更新：2026-10-14（設計のみ。コードは未実装）
+
+後で英語化する前提で、日本語で書く。コードの識別子・関数名・設定キーは英語のまま。
+
+## 21.1 目的と範囲
+
+配布方式を「テンプレートのコピー」とし、利用者が次を最小の操作で終えられるようにする設計を示す。
+
+- スプレッドシートをコピーして開く
+- メニューから Setup を実行する（Drive の `Finance/receipts` フォルダ作成、実行者を owner に登録、言語選択）
+- Web アプリをデプロイして URL を得る
+- owner が設定画面からメンバーを追加すると、スプレッドシートと `receipts` フォルダが自動で共有される
+
+**範囲外（後のステップ）：** 多言語化の実装、AI プロバイダー対応、`drive.file` スコープへの縮小。これらとの関係は 21.9 に書く。
+
+**根拠の区分。** 本書の事実には次の区分を付ける。
+
+| 区分 | 意味 |
+|---|---|
+| 公式 | Google の公式ドキュメントに記載がある（URL を 21.14 に示す） |
+| 実績 | 本リポジトリの実装・運用記録、または `node_modules/@google/clasp` のコードで確認できる |
+| コミュニティ | 公式ではない投稿・記事。参考情報として扱う |
+| 要検証 | 公式ドキュメントで確認できなかった。実際の Google アカウントで試すまで断定しない（21.12 に集約） |
+
+## 21.2 現状（事実）
+
+| 項目 | 内容 | 区分 |
+|---|---|---|
+| スクリプトの種類 | **スプレッドシートにバインドされたスクリプト**。`SpreadsheetApp.getActiveSpreadsheet()` を `initializeSheets_`・`ensureSchema_`・`SheetRepo.gs` が使い、`SpreadsheetApp.openById` は使わない。Web アプリ（`doGet`）からも同じ呼び出しで動いている | 実績 |
+| データの場所 | バインド先のスプレッドシート自身。ID は保存せず、実行時に決まる | 実績 |
+| receipts フォルダの場所 | `settings` シートの `drive_root_folder_id`（初期値は空文字）。保存時に `DriveApp.getFolderById` で開く。未設定なら `CONFIG_ERROR`（`ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ`） | 実績（`src/Config.gs`、`src/ReceiptService.gs`、`src/MasterService.gs`） |
+| 事業フォルダ | `receipts/<事業ID>/<年月>/` を保存時に自動作成。`businesses.drive_folder_id` に事業フォルダの ID を保持 | 実績 |
+| Script Properties | `ANTHROPIC_API_KEY` だけ（手動設定、`docs/08-setup-guide.md`）。ほかの設定は `settings` シート | 実績 |
+| `initializeSheets_()` | `onOpen` やメニューからは呼ばれず、エディタから手動実行する想定。末尾 `_` の内部関数。`Session.getActiveUser()` のメールが取れなければ失敗。`transactions`・`businesses`・`categories`・`users`・`settings`・`receipt_items`・`receipts` の7シートを作り、`businesses`（household）・`categories`（household 11件）・`users`（実行者を owner で1行）・`settings`（`currency`、`timezone`、`drive_root_folder_id`、`anthropic_model`、`anthropic_effort`、`week_start`）に初期値を入れる。既に全シートがあれば何もしない。一部だけある場合は `ensureSchema_` か `Spreadsheet schema is incomplete` で失敗する | 実績 |
+| 現在のマニフェスト | `webapp: { access: "ANYONE", executeAs: "USER_ACCESSING" }`。`oauthScopes` は `drive`、`script.external_request`、`spreadsheets`、`userinfo.email`。Advanced Service は Sheets v4 | 実績（`src/appsscript.json`） |
+| 利用者の認可 | `USER_ACCESSING` のため、users 登録だけでは Google 側の権限は付かない。owner がスプレッドシートの編集権限と `receipts` フォルダの権限を手動で共有している（`docs/08-setup-guide.md` §4） | 実績 |
+| 公開関数の制約 | クライアントから呼べる関数は `tests/public-api-boundary.test.js` の許可リストに限る。それ以外の関数は末尾 `_` を付ける | 実績 |
+
+## 21.3 調査結果（B の要約）
+
+### B-2. テンプレートコピーで何がコピーされるか
+
+| 対象 | 結果 | 区分 |
+|---|---|---|
+| バインドスクリプト本体 | コピーされる。コピーした人がスプレッドシートとスクリプトの owner になる（「`they become the owner of the copy and can see and run a copy of the script`」） | 公式 |
+| スクリプトの編集権限 | コンテナ（スプレッドシート）の共有設定に従う。「`Only users who have permission to edit a container can run its bound script`」「`All container-bound scripts use the same owner, viewer, and editor access list defined for the container file`」 | 公式 |
+| Script Properties | コピーされない。「`The data in Properties Service will never get copied`」（Script・Document・User のすべて） | コミュニティ（Google Apps Script Community の投稿）。公式の記載は見つからず、**要検証** |
+| インストール型トリガー | コピーされない（作成者のアカウントに紐付くため）。単純トリガー（`onOpen`）はコードの一部なので動く | コミュニティ。**要検証** |
+| Web アプリのデプロイ | コピーされるかどうかの記載は見つからなかった。コピー先は新しい独立したプロジェクトなので、デプロイは新規に作る必要があると想定する | **要検証** |
+| 承認（OAuth） | 各コピーは別プロジェクトとして新たに承認が必要 | コミュニティ。**要検証** |
+| `settings` シートの値 | シートのデータなのでコピーされる。**テンプレートの `settings.drive_root_folder_id` と `users` に作成者の値を入れたまま配布してはならない** | 実績（シートはデータ） |
+
+**帰結：** テンプレートは、7シートを持たない（または全7シートが無い）空のスプレッドシート＋スクリプトにする。部分的にシートがあると `initializeSheets_` が失敗する（21.2）。`ANTHROPIC_API_KEY` は各利用者が設定する。
+
+### B-3. onOpen のカスタムメニューから1クリックで実行できるか
+
+| 項目 | 結果 | 区分 |
+|---|---|---|
+| メニューの作成 | バインドスクリプトの `onOpen` で `SpreadsheetApp.getUi().createMenu(...).addItem(...).addToUi()` により作る。メニュー項目は関数名に結び付く。「`Only bound scripts can create menus`」 | 公式 |
+| `onOpen` の権限 | 単純トリガーは認可が必要なサービスにアクセスできない（「`They can't access services that require authorization`」）。バインド先のファイルは変更できるが他のファイルには触れない。30秒の制限、閲覧専用で開いた場合は動かない。通常 `AuthMode.LIMITED` で実行される | 公式 |
+| `onOpen` で呼べない処理 | `DriveApp`・`UrlFetchApp`・`ScriptApp` のトークン取得は `onOpen` では使わない。`onOpen` はメニュー作成だけにする | 公式（上記からの設計判断） |
+| メニュー項目の実行時の権限 | メニュー項目から実行される関数は、承認後は通常の（`FULL`）権限で動く。初回は承認画面が出る | 公式（Editor アドオンの文書にあり）。**バインドスクリプトにそのまま当てはまるかは要検証** |
+| 承認画面の警告 | 未検証のスクリプトでは「`unverified`」の警告画面が出ることがある。「`Web apps and other scripts that use sensitive scopes are subject to review by Google`」 | 公式 |
+| `1クリック` | メニューから Setup を選ぶ → 承認画面（初回のみ）→ 実行、までは自動化できる。承認画面そのものは利用者の操作が必要で、省略できない | 公式（承認は利用者が行う） |
+| 実行者のメール | メニュー実行時に `Session.getActiveUser().getEmail()` が取れるかは、アカウント種別（個人の gmail.com など）で差が出る可能性がある | **要検証** |
+
+**Setup に必要なスコープ（現行の範囲で足りるもの）：** `drive`（フォルダ作成・スプレッドシートの移動・共有）、`spreadsheets`（シート作成）、`userinfo.email`（実行者の特定）。**現行マニフェストで追加不要。**
+
+### B-4. Web アプリのデプロイを Apps Script API で自動化できるか
+
+| 項目 | 結果 | 区分 |
+|---|---|---|
+| バージョン作成 | `POST https://script.googleapis.com/v1/projects/{scriptId}/versions`（本文は任意の `description`）。スコープは `https://www.googleapis.com/auth/script.projects` | 公式 |
+| デプロイ作成 | `POST https://script.googleapis.com/v1/projects/{scriptId}/deployments`（本文は `versionNumber`・`manifestFileName`・`description`）。スコープは `https://www.googleapis.com/auth/script.deployments` | 公式 |
+| 応答 | `Deployment`（`deploymentId`、`entryPoints[]`）。Web アプリの場合は `entryPoints[].webApp.url` に URL が入る。`webApp.entryPointConfig.access`（`MYSELF`・`DOMAIN`・`ANYONE`・`ANYONE_ANONYMOUS`）と `executeAs`（`USER_ACCESSING`・`USER_DEPLOYING`）が応答の値として定義されている | 公式 |
+| `access`・`executeAs` を API で指定できるか | **リクエスト本文のフィールドには無い**（`versionNumber`・`manifestFileName`・`description` のみ）。設定は **マニフェスト（`appsscript.json` の `webapp`）が決める** と考えられる | 公式（本文に無い）＋実績（`clasp` は `manifestFileName: 'appsscript'` だけを渡し、本リポジトリは `clasp deploy` で `USER_ACCESSING`／`ANYONE` のデプロイを運用している）。公式文書に「マニフェストから決まる」という明記は無いので**要検証** |
+| 利用者側の事前操作 | **「Google Apps Script API」の個人設定をオンにする**（https://script.google.com/home/usersettings）。オフだと「`User has not enabled the Apps Script API. Enable it by visiting https://script.google.com/home/usersettings`」で失敗する。公式の概念ページは「`the Apps Script API cannot access your script projects by default`」と述べ、プロジェクトやデプロイを作る呼び出しは付与なしでは失敗するとしている | 公式（付与が必要）＋コミュニティ（具体的なエラー文、反映に数分かかる場合がある） |
+| スクリプト内から呼べるか | `UrlFetchApp.fetch` に `Authorization: Bearer ` ＋ `ScriptApp.getOAuthToken()` を付ける方式。トークンには「現在スクリプトが必要としているスコープ」だけが含まれるため、`appsscript.json` の `oauthScopes` に `script.projects` と `script.deployments` を追加する必要がある。`script.external_request` は既に宣言済み | 公式（トークンの範囲・マニフェストでのスコープ宣言）。**スクリプトの既定の Cloud プロジェクトのトークンで `script.googleapis.com` の `projects.versions/deployments` が通るかは、公式に記載が見つからず要検証** |
+| Cloud プロジェクトの要件 | 公式は「アプリ内で API を使う場合は、アプリの Google Cloud プロジェクトで Apps Script API を有効にする」と述べる。バインドスクリプトの既定プロジェクトでこの有効化が必要か・可能かは不明 | **要検証（最大のリスク）** |
+| 失敗時の典型エラー | ① 403 `User has not enabled the Apps Script API`（個人設定が未設定）。② 403/401（トークンのスコープ不足＝マニフェスト未宣言）。③ 403 Cloud プロジェクトで API が無効（既定プロジェクトの場合に起こり得る）。④ 429/クォータ。⑤ 上限超過（バージョンは1プロジェクト200まで） | ①コミュニティ ②公式（トークンの範囲）③推測のため**要検証** ④⑤公式（クォータ表：バージョン 200／スクリプト） |
+| 制限 | バージョンは 1 スクリプトあたり 200（個人・Workspace 共通）。Apps Script API はサービスアカウントでは動かない | 公式 |
+| 承認画面への影響 | `script.projects`（「`Create and update Google Apps Script projects`」）と `script.deployments`（「`Create and update Google Apps Script deployments`」）が承認画面に追加される。**マニフェストのスコープは1つのリストなので、owner だけでなく Web アプリを開く全メンバーの承認画面にも出る**（アプリがスコープを使うのは owner 専用の関数だけでも） | 公式（スコープの説明）。同意画面の表示のされ方・「機密」分類のラベルは**要検証** |
+
+### B-5. メンバー追加時の自動共有
+
+| 項目 | 結果 | 区分 |
+|---|---|---|
+| 編集者の追加 | `DriveApp.getFileById(id).addEditor(email)`／`DriveApp.getFolderById(id).addEditor(email)`。スコープは `https://www.googleapis.com/auth/drive`（現行マニフェストにある） | 公式 |
+| 共有できる人 | ファイルの owner、または編集者に共有を許している場合の編集者。`setShareableByEditors(false)` で編集者による共有・権限変更を禁止できる（owner が設定） | 公式（メソッドの記載。`setShareableByEditors` の細部は**要検証**） |
+| `USER_ACCESSING` で実行されるのが owner 本人であることの保証 | ① アプリ側：`requireOwner_()`（`users` シートの `role=owner` と `Session.getActiveUser()` の突き合わせ）。`USER_ACCESSING` では `Session.getActiveUser()` はアクセスしている本人なので、なりすましはできない。② Drive 側：共有の実行自体が実行者の Drive 権限で行われるため、権限の無い人が実行しても失敗する。③ 追加の防御：Setup で `setShareableByEditors(false)` を設定し、共有実行時に `file.getOwner().getEmail()` と実行者を比較する | 実績（`requireOwner_`）＋公式（Drive の権限は実行者のもの） |
+| 通知メール | `DriveApp.addEditor` で通知メールが送られるか・止められるかは、公式のリファレンスに記載が見つからなかった。Drive API v3 の `permissions.create` には `sendNotificationEmail`（既定 `true`）と `emailMessage` があり、Advanced Drive Service の公式サンプルでは `sendNotificationEmail: false` で通知なしに編集者を追加している。スコープは `drive` または `drive.file` | `DriveApp` は**要検証**。Drive API は公式 |
+| 通知の扱い（設計上の選択肢） | Advanced Drive Service（Drive v3）を有効にして `permissions.create` を使えば、通知の有無と本文（Web アプリの URL を載せる等）を制御できる。2つの共有対象（スプレッドシート・フォルダ）それぞれに通知が出るので、通知ありなら2通届く | 公式（API）。メールの見え方は**要検証** |
+| 重要な前提 | バインドスクリプトの編集権限は「コンテナの編集権限」と同じ（B-2）。つまり、メンバーにスプレッドシートの編集権限を与えると、**メンバーはスクリプトのコードと Script Properties（`ANTHROPIC_API_KEY`）を見られる・書き換えられる可能性がある**。`docs/08-setup-guide.md` §4 にも同じ制約が書かれている。自動共有はこの状態を自動で作る | 公式（編集者の定義）＋実績（既存ドキュメント）。**信頼できる共同利用者に限る前提を維持する** |
+
+### B-6. `drive.file` への縮小（ステップ6）との両立
+
+| 項目 | 結果 | 区分 |
+|---|---|---|
+| `drive.file` の性質 | 「`Create new Drive files, or modify existing files, that you open with an app`」、ユーザーが Picker などで明示的にアプリへ共有したファイルにも及ぶ。機密でない（non-sensitive）スコープ。`drive` は restricted | 公式 |
+| `DriveApp` との関係 | `DriveApp` は `drive` スコープを要求する（`addEditor` の記載は `drive`）。`drive.file` で動かすには Advanced Drive Service（Drive API v3）への置き換えが必要になる可能性が高い | 公式（`addEditor` のスコープ）。置き換えの必要性は**要検証** |
+| 自動共有との両立 | `permissions.create` は `drive.file` でも呼べるが、対象は「アプリが作った／開いたファイル」に限られるはず。**コピーされたスプレッドシート本体は、スクリプトが作ったファイルではない**ので、`drive.file` で共有できるか不明 | **要検証** |
+| メンバーのレシート保存との両立 | `USER_ACCESSING` では、メンバーは自分の認可でスクリプトを動かす。owner の実行で作られた `receipts` フォルダは、メンバーの `drive.file` では「アプリが作ったファイル」に当たらない可能性が高い。そうだとメンバーが画像を保存できなくなる | **要検証（ステップ6の設計で最重要）** |
+| 結論 | **自動共有は `drive` スコープを前提とする設計にし、`drive.file` へ縮小するなら、自動共有を無くして手動共有の案内に戻すか、アーキテクチャ（誰の認可で Drive を触るか）を見直す必要がある可能性が高い。** ステップ6で改めて検証・決定する | 設計判断 |
+
+## 21.4 利用者の初回体験の流れ
+
+自動＝コードが行う、手動＝利用者の操作が必要。
+
+| # | 手順 | 自動／手動 | 備考 |
+|---|---|---|---|
+| 1 | テンプレートのコピー用リンク（URL の末尾を `/copy` にする）を開き、「コピーを作成」を押す | 手動 | コピーした人がスプレッドシートとスクリプトの owner になる（公式）。リンクの作り方はヘルプに記載あり（Google Workspace Learning Center） |
+| 2 | コピーを開く | 手動 | `onOpen` がメニュー `OpenPockets` を作る（自動、`LIMITED` で動く範囲のみ） |
+| 3 | `OpenPockets > Setup` を選ぶ | 手動 | 1クリック |
+| 4 | Google の承認画面（未検証アプリの警告を含む）で許可 | **手動（省略不可）** | 警告から「詳細 → 安全ではないページに移動」の操作が必要になる場合がある（公式は「`unverified`」の警告が出ることがあると述べる） |
+| 5 | 言語（th／en／ja）を選ぶダイアログ | 手動（選択のみ） | 既定は `th`。`settings.language` に保存 |
+| 6 | シート作成（`initializeSheets_` 相当）、実行者を owner に登録 | 自動 | 既存データがあれば何もしない（冪等） |
+| 7 | `Finance` フォルダ（マイドライブ直下）と `Finance/receipts` を作成、スプレッドシートを `Finance` へ移動、`settings.drive_root_folder_id` に `receipts` の ID を書く | 自動 | `DriveApp`（`drive` スコープ）。既に同名のフォルダがある場合の扱いは 21.5 |
+| 8 | Anthropic の API キーを入力（任意） | 手動 | Script Properties に保存。コピーで引き継がれないため各利用者が設定する。入力方法（ダイアログ／エディタ）は決定事項（21.13） |
+| 9 | Apps Script API の個人設定をオンにする（https://script.google.com/home/usersettings） | **手動（事前操作）** | 自動デプロイを使う場合のみ。ダイアログに案内と確認ボタンを出す |
+| 10 | `OpenPockets > Deploy web app` を選ぶ | 手動 | 1クリック。追加スコープの承認画面が出る（初回のみ） |
+| 11 | バージョン作成＋デプロイ作成、URL を取得 | 自動（要検証：21.3 B-4） | 成功したらダイアログに URL を表示し、`settings.web_app_url` に保存 |
+| 12 | URL をブラウザで開き、承認画面で許可（Web アプリとしての初回承認） | **手動（省略不可）** | `USER_ACCESSING` なので、アクセスする各利用者が自分で承認する |
+| 13 | ホーム画面に追加（スマホ） | 手動 | `docs/08-setup-guide.md` §5 |
+
+## 21.5 Setup の動作（詳細）
+
+### 冪等性と再実行
+
+- Setup は何度実行しても壊れない。既に全シートがあれば何もしない（`initializeSheets_` の既存動作を維持）。
+- `settings.drive_root_folder_id` が既に設定されている場合は上書きしない。フォルダ作成の手順は飛ばす。
+- マイドライブ直下に既に `Finance` があった場合は、新規作成せず利用するかを確認ダイアログで尋ねる（`getFoldersByName`）。複数あれば自動選択せず、手動手順（21.6）へ案内する。
+- 実行は `LockService.getScriptLock()` で直列化する（既存の書き込み系と同じ）。
+
+### 誰が実行できるか
+
+- 初回（`users` シートがまだ無い）：**スプレッドシートの owner 本人だけ**が実行できる。判定は `DriveApp.getFileById(id).getOwner().getEmail()` と実行者のメールの一致。共有ドライブ上のファイルなど `getOwner()` が使えない場合の扱いは**要検証**。
+- 2回目以降：`requireOwner_()`（`users` の owner）。
+- メニューは編集者全員に見える（`onOpen` はコンテナの共有設定に従う）。見えても実行時に上記で拒否する。
+
+### 言語の保存
+
+- `settings` に `language`（`th`／`en`／`ja`、既定 `th`）を追加する。値の利用（UI 文言の切替）は多言語化のステップで行う。今回の設計の範囲はキーの追加と保存まで。
+- 既存のスプレッドシートには `ensureSchema_` が `language` 行を足す（`anthropic_effort` を足している既存の方法と同じ）。
+
+## 21.6 自動デプロイが失敗した場合の手動手順への切り替え
+
+自動デプロイは「できれば便利」な部分で、失敗しても Setup 全体は失敗にしない（Setup と Deploy は別メニュー項目）。
+
+1. `Deploy web app` の実行でエラーを捕捉し、HTTP ステータスと応答本文の `error.status`／`error.message` を種類に分類する（次の表）。**応答本文は秘密を含まないが、そのままログへ出さず種類だけを記録する**。
+2. ダイアログに、原因別の案内と**手動手順**を表示する。
+
+| 失敗の種類 | 判定 | 案内 |
+|---|---|---|
+| Apps Script API の個人設定がオフ | 403＋本文に `usersettings` を含む | 設定ページのリンクを表示し、オンにしてから数分後に再実行 |
+| スコープ不足・承認不足 | 401／403（スコープ関連） | Deploy をもう一度実行して承認する |
+| 既定 Cloud プロジェクトの制約・その他 | 上記以外の 403／404／400 | 「自動デプロイを使えません」と表示し、手動手順へ |
+| 上限・クォータ | 429、バージョン 200 超過 | 手動手順（既存バージョンの整理を案内） |
+| 通信エラー | 例外 | 再実行を案内 |
+
+3. **手動手順（常に表示できる固定の案内）：** スクリプトエディタ（`拡張機能 → Apps Script`）→ `デプロイ → 新しいデプロイ` → 種類「ウェブアプリ」→ 実行ユーザー「ウェブアプリケーションにアクセスしているユーザー」→ アクセスできるユーザー「Google アカウントを持つ全員」→ デプロイ → 表示された URL を控える。`docs/08-setup-guide.md` §4 の「配置手順」と同じ内容なので、Setup ダイアログからそのドキュメントへもリンクする。
+4. 手動で作った URL は、`settings.web_app_url` を設定画面（owner のみ）から貼り付けて保存できるようにするか、保存しない運用にするかを決める（21.13）。
+
+## 21.7 メンバー追加時の自動共有の仕組み
+
+### 流れ
+
+`createUser`（owner のみ）が `users` に行を追加した直後に、`shareWithMember_(email)` を呼ぶ。
+
+1. `requireOwner_()` は `createUser` の先頭で実行済み。
+2. `shareWithMember_` の先頭で再度、実行者が **スプレッドシートの Drive 上の owner**（またはドキュメントで許可した共有権限者）であることを確認する。
+3. スプレッドシートに `addEditor(email)`（または Drive API の `permissions.create`、`role: writer`）。
+4. `settings.drive_root_folder_id` の `receipts` フォルダにも `addEditor(email)`（フォルダに付けた権限は配下の事業フォルダ・月フォルダ・画像にも継承される）。
+5. `Finance` フォルダ自体は共有しない（メンバーに他のファイルを見せない）。
+
+### owner 以外が実行できないようにする方法
+
+- 入口：`requireOwner_()`。`USER_ACCESSING` では `Session.getActiveUser()` はアクセスしている本人のメール。
+- Drive の権限：共有の実行は実行者の Drive 権限で行われるため、owner（または共有権限を持つ編集者）以外の実行は Drive 側でも失敗する。
+- 追加の防御：Setup で、スプレッドシートと `receipts` フォルダに `setShareableByEditors(false)` を設定し、編集者による共有の追加・変更を禁止する。
+- 公開関数：新しい公開関数（メニュー項目の関数、`onOpen`）は `tests/public-api-boundary.test.js` の許可リストに「メニュー用」として分けて追加し、各関数の先頭で上記の認可を行う。クライアント（`google.script.run`）から直接呼ばれても拒否される。
+- 複数の owner：`createUser` は `role: 'owner'` も許す。Drive 上の owner でない owner が共有を試みた場合は Drive 側で失敗するので、`SHARE_FAILED` として扱う（下記）。
+
+### 失敗時
+
+- `users` への追加と共有は別の処理。共有に失敗しても `users` の行は残し、`createUser` の応答に `shareStatus: 'failed'` と、手動で共有する手順（`docs/08-setup-guide.md` §4）を返す。共有のやり直しは `retryShareUser`（owner のみ）で行えるようにするかを決める（21.13）。
+- 既に共有済みのメールの場合は成功扱い（冪等）。
+- Google アカウントでないメールは、共有は成功してもメンバーがアクセスできない。事前のチェックはできないため、エラーは「共有先が Google アカウントか確認」の案内にとどめる。
+
+### 無効化・解除（要決定）
+
+- `updateUser` で `active: false` にしたとき、スプレッドシートとフォルダの編集権限を外すか。**外さないと、無効化されたメンバーが Google 側の権限でデータを直接見られる**。外す場合は `removeEditor(email)`。
+
+### 通知メール（要決定）
+
+- Advanced Drive Service（Drive v3）を有効にして `permissions.create` を使えば、`sendNotificationEmail` と `emailMessage` を指定できる（公式）。Web アプリの URL を `emailMessage` に入れて通知ありにする方法も取れる。
+- `DriveApp.addEditor` の通知の有無は公式に記載が見つからない（要検証）。確実に制御したいなら Advanced Drive Service を使う。
+
+## 21.8 追加・変更が必要なスコープと影響
+
+| スコープ | 用途 | 現状 | 追加時の影響 |
+|---|---|---|---|
+| `https://www.googleapis.com/auth/script.projects` | バージョン作成（`projects.versions.create`） | 無し | 承認画面に「`Create and update Google Apps Script projects`」が追加される |
+| `https://www.googleapis.com/auth/script.deployments` | デプロイ作成（`projects.deployments.create`） | 無し | 承認画面に「`Create and update Google Apps Script deployments`」が追加される |
+| `https://www.googleapis.com/auth/drive` | フォルダ作成・移動・共有 | 有り | 変更なし（ステップ6で縮小を検討） |
+| `https://www.googleapis.com/auth/script.external_request` | `UrlFetchApp`（Apps Script API 呼び出し） | 有り | 変更なし |
+| Advanced Drive Service（Drive v3） | 通知を制御した共有 | 無し | 通知を制御する場合のみ。`drive` スコープは既存のものを使うので、スコープの追加は無いと想定（**要検証**） |
+
+### 影響
+
+- **承認画面：** スコープは1つのリストなので、`script.projects`・`script.deployments` は **owner だけでなく Web アプリを開くすべてのメンバー** の承認画面に出る。メンバーが「Apps Script プロジェクトの作成・更新」を許可するのは心理的な負担が大きく、実際にはコード上は owner 専用の関数でしか使わない。
+- **Google の検証：** 利用者が自分のコピーを自分で使う限り、スクリプトは各利用者の既定の Cloud プロジェクトで動き、未検証の警告が出る（公式：未検証の警告が出ることがある）。**公開アドオンとして審査を受ける場合の要否は、スコープの分類（sensitive／restricted）に依存し、ここでは断定しない（要検証）。** `drive` は restricted（公式の Drive スコープ表）。
+- **既存の利用者：** スコープが増えると、次回アクセス時に再承認が求められる。データへの影響は無い。
+
+## 21.9 `drive.file` 縮小（ステップ6）、多言語化との関係
+
+- 自動共有（21.7）と Setup のフォルダ作成・移動（21.4 #7）は、現状 `drive` スコープに依存する。`drive.file` では、スクリプトが作っていないファイル（コピーされたスプレッドシート本体）や、他のユーザーの実行で作られたフォルダに触れない可能性が高い（B-6）。
+- ステップ6では次のどちらかを選ぶことになる見込み：① 自動共有をやめて手動共有の案内に戻す（`drive.file` で足りる範囲に絞る）、② Drive を触る処理の認可の持ち方を見直す（例：Drive 操作を owner の認可で行う構成）。②は「誰が Session.getActiveUser() で特定できるか」と衝突する可能性があるため、別途設計が必要。
+- 言語（`settings.language`）は保存だけ行い、画面文言の切替は多言語化のステップに任せる。Setup ダイアログ自体の言語（`th`／`en`／`ja`）は決定事項（下記）。
+
+## 21.10 実装するファイルと関数の一覧
+
+実装は次のステップで行う。ここは設計のみ。
+
+| ファイル | 追加・変更 | 内容 |
+|---|---|---|
+| `src/SetupService.gs`（新規） | 追加 | `onOpen()`（メニュー作成だけ）、`openPocketsSetup()`（メニュー用、Setup 本体を呼ぶ）、`openPocketsDeploy()`（メニュー用）、`runSetup_(options)`、`createFinanceFolders_()`、`registerOwner_()`、`createWebAppDeployment_()`、`callScriptApi_(method, path, body)`、`classifyDeployError_(response)`、`requireSetupOperator_()`、`shareWithMember_(email)`、`unshareMember_(email)`（要決定） |
+| `src/ui/setup-dialog.html`（新規） | 追加 | 言語選択・進捗・URL 表示・失敗時の手動手順（`HtmlService.createHtmlOutputFromFile` で出す） |
+| `src/MasterService.gs` | 変更 | `createUser` から `shareWithMember_` を呼ぶ。`updateUser`（`active: false`）から `unshareMember_` を呼ぶか（要決定）。`ensureSchema_` に `settings.language` 行を追加 |
+| `src/Config.gs` | 変更 | `INITIAL_SETTINGS` に `language`（`th`）と `web_app_url`（空）を追加（要決定） |
+| `src/appsscript.json` | 変更 | `oauthScopes` に `script.projects`・`script.deployments` を追加。Drive v3 を使うなら `enabledAdvancedServices` に追加 |
+| `tests/public-api-boundary.test.js` | 変更 | メニュー用の公開関数（`onOpen`・`openPocketsSetup`・`openPocketsDeploy`）を許可リストに別枠で追加 |
+| `docs/08-setup-guide.md` | 変更 | 手動手順を維持したまま、メニュー手順を追加 |
+
+メニュー項目の関数名に末尾 `_` を付けられるか（非公開関数をメニューから呼べるか）は公式ドキュメントで確認できていない（要検証）。付けられるなら公開関数を増やさずに済む。
+
+### テスト方針
+
+- Apps Script のサービス（`DriveApp`、`UrlFetchApp`、`ScriptApp`、`Session`、`SpreadsheetApp`、`LockService`、`HtmlService`、`PropertiesService`）は、既存の `tests/helpers/apps-script-env.js` と `fake-spreadsheet.js` の流儀で偽物に差し替え、`runSetup_` などの内部関数を直接テストする。
+- 確認する項目：
+  - Setup の冪等性（2回実行して重複・上書きが無い）。部分的なシートがある場合の失敗。
+  - フォルダ作成（`Finance`／`receipts`）、スプレッドシートの移動、`drive_root_folder_id` の設定。既に `drive_root_folder_id` がある場合は上書きしない。同名フォルダが複数ある場合は自動選択しない。
+  - 初回の実行者は Drive 上の owner のみ。owner 以外は拒否される。
+  - `callScriptApi_`：URL・メソッド・`Authorization` ヘッダ・本文が仕様どおり。`muteHttpExceptions: true`。応答を種類へ分類（個人設定オフ、スコープ不足、その他、上限、通信エラー）。応答本文・トークンがログに出ない。
+  - `shareWithMember_`：owner 以外は拒否される。スプレッドシートと `receipts` の両方に共有する。`Finance` は共有しない。既に共有済みでも成功。失敗しても `users` の行は残り `shareStatus: 'failed'` が返る。
+  - マニフェスト：`oauthScopes` の内容、`webapp` の `executeAs`／`access` が変わっていないこと。
+  - 公開関数の境界：許可リスト以外が増えていないこと。
+- **実際の Google への呼び出しは自動テストでは行えない。** 21.12 の「要検証」は手動検証の手順書として別に残す。
+
+## 21.11 既存の利用者データ・動作への影響
+
+| 項目 | 影響 |
+|---|---|
+| データ（`transactions` ほか） | 変更なし。`settings` に `language`（と `web_app_url`）の行が増えるだけ（`ensureSchema_` が行を足す、既存の方法と同じ） |
+| `initializeSheets_` | 既存の動作を保つ。呼び出し元が増えるだけ（Setup から） |
+| 既存の Web アプリ | URL・動作は変わらない。ただし `oauthScopes` が増えるため、次回デプロイ後の初回アクセスで再承認が求められる |
+| 既存のスプレッドシートのメニュー | `onOpen` が加わり、編集者全員にメニュー `OpenPockets` が見える。メンバーが選んでも拒否される |
+| 既に手動で共有している利用者 | 変更なし。共有の追加は新規メンバーの追加時のみ |
+| テンプレートからのアップグレード | コピーしたスクリプトは独立しており、元のテンプレートの更新は自動では届かない。新バージョンへの移行手順（再コピーとデータ移行、または手動のコード更新）は別途決める必要がある |
+
+## 21.12 要検証事項（実際の Google アカウントで試す）
+
+優先度の高い順。テスト用の個人 Google アカウント（gmail.com）と、可能なら Workspace アカウントの両方で、テンプレートのコピーを使って確認する。
+
+1. **（最重要）スクリプト内から、既定の Cloud プロジェクトのトークン（`ScriptApp.getOAuthToken()`）で `projects.versions.create`／`projects.deployments.create` が成功するか。** 失敗する場合のエラー文（Cloud プロジェクトで API が無効、等）と、個人設定をオンにしただけで通るか。
+2. API 経由で作ったデプロイが、マニフェストの `webapp`（`executeAs: USER_ACCESSING`、`access: ANYONE`）どおりになるか（応答の `entryPoints[].webApp.entryPointConfig` を確認）。
+3. テンプレートのコピーで、Script Properties・インストール型トリガー・デプロイが実際にコピーされないか。コピー直後に `onOpen` のメニューが出るか。
+4. メニュー項目の初回実行時に承認画面が出て、その後 `DriveApp`・`UrlFetchApp`・`ScriptApp.getOAuthToken()` が使えるか。承認画面の警告の見え方と、スコープ追加後の見え方（`script.projects`・`script.deployments`）。
+5. `Session.getActiveUser().getEmail()` がメニュー実行時に個人の gmail.com アカウントで取れるか。
+6. 初回 Setup の owner 判定（`DriveApp.getFileById(...).getOwner()`）が、コピーしたスプレッドシートで owner 本人と一致するか。
+7. `DriveApp.addEditor` で通知メールが送られるか。Advanced Drive Service の `sendNotificationEmail: false` で止められるか。`emailMessage` に URL を入れた場合の見え方。
+8. `setShareableByEditors(false)` を設定した状態で、編集者が共有を試みて失敗するか。
+9. メンバーのアカウントで、スプレッドシート編集権限と `receipts` フォルダ編集権限だけで、Web アプリの利用（読み取り・保存・画像保存）ができるか。メンバーがスクリプトエディタと Script Properties を見られるか。
+10. メニュー項目に末尾 `_` の関数名を指定できるか。
+11. 共有ドライブ上のコピー、Workspace の管理者ポリシー（外部共有の制限、Apps Script API の制限）での動作。
+12. `drive.file` に縮小した場合（ステップ6）：スプレッドシートの共有、`receipts` フォルダの作成・メンバーによる画像保存が成立するか。
+
+## 21.13 決定が必要な点
+
+| # | 決定事項 | 選択肢 | 推奨 |
+|---|---|---|---|
+| 1 | 自動デプロイを採用するか | A. 自動（`script.projects`・`script.deployments` を全員の承認画面に追加）／B. 手動デプロイの案内のみ（スコープ追加なし） | 要検証 #1 の結果が出るまで B を既定とし、A は検証後に判断。承認画面の変化（全メンバー）が大きいため |
+| 2 | メンバーの自動共有を採用するか | A. 自動／B. 手動案内 | 自動共有は `drive` スコープ前提で、ステップ6と衝突し得る（21.9）。編集者＝スクリプト編集権限（API キーが見える）という制約があるため、信頼できる利用者に限る前提を README に明記する |
+| 3 | 共有の通知メール | 通知なし／通知あり（URL を本文に入れる）／`DriveApp` 任せ | Advanced Drive Service を使い通知ありで URL を送る方法を検討 |
+| 4 | メンバー無効化時に共有を解除するか | 解除する／しない | 解除する（無効化後もデータを直接見られるため） |
+| 5 | Setup ダイアログの言語 | `th`／`en`／`ja`／選択後に切替 | 英語を既定にして、選択した言語を以降に反映 |
+| 6 | API キーの入力方法 | Setup ダイアログ／エディタで手動 | ダイアログ（Script Properties へ保存するだけでスコープは不要）。ただしメンバーが編集者になるとキーが見える点を注意書きにする |
+| 7 | `web_app_url` を保存するか | 保存する（設定画面に表示）／しない | 保存する（メンバーへの案内に使う） |
+| 8 | テンプレートのアップグレード方法 | 再コピー＋移行／手動のコード更新 | 別途設計 |
+
+## 21.14 根拠 URL
+
+| 内容 | URL |
+|---|---|
+| バインドスクリプトとコンテナの共有・コピー | https://developers.google.com/apps-script/guides/bound |
+| 単純トリガーの制限 | https://developers.google.com/apps-script/guides/triggers |
+| カスタムメニュー | https://developers.google.com/apps-script/guides/menus |
+| 承認・未検証の警告 | https://developers.google.com/apps-script/guides/services/authorization |
+| `AuthMode`（`onOpen` は通常 `LIMITED`） | https://developers.google.com/apps-script/reference/script/auth-mode |
+| `onOpen` とメニュー項目の認可（Editor アドオン） | https://developers.google.com/apps-script/add-ons/concepts/editor-auth-lifecycle |
+| `projects.versions.create` | https://developers.google.com/apps-script/api/reference/rest/v1/projects.versions/create |
+| `projects.deployments.create` | https://developers.google.com/apps-script/api/reference/rest/v1/projects.deployments/create |
+| `Deployment`・`WebAppConfig` | https://developers.google.com/apps-script/api/reference/rest/v1/projects.deployments |
+| Apps Script API の有効化（アクセスの付与） | https://developers.google.com/apps-script/api/how-tos/enable |
+| Apps Script API の概念 | https://developers.google.com/apps-script/api/concepts |
+| `ScriptApp.getOAuthToken` | https://developers.google.com/apps-script/reference/script/script-app |
+| クォータ（バージョン 200 ほか） | https://developers.google.com/apps-script/guides/services/quotas |
+| Web アプリのデプロイ | https://developers.google.com/apps-script/guides/web |
+| `DriveApp` の `Folder`・`File`（`addEditor`、`moveTo`、`setShareableByEditors`） | https://developers.google.com/apps-script/reference/drive/folder 、 https://developers.google.com/apps-script/reference/drive/file |
+| Drive API `permissions.create`（`sendNotificationEmail`） | https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create |
+| Advanced Drive Service（通知なしの共有サンプル） | https://developers.google.com/apps-script/advanced/drive |
+| Drive スコープの分類（`drive.file` ほか） | https://developers.google.com/workspace/drive/api/guides/api-specific-auth |
+| OAuth スコープ一覧（`script.projects`・`script.deployments`） | https://developers.google.com/identity/protocols/oauth2/scopes |
+| コピー用リンクの作り方 | https://support.google.com/a/users/answer/13004165 |
+| Properties がコピーされない（コミュニティ） | https://groups.google.com/g/google-apps-script-community/c/PjXqSOb3Ttg |
+| `usersettings` のエラー例（コミュニティ） | https://www.zidooka.com/archives/429 |
+| `clasp` のデプロイ実装（`manifestFileName: 'appsscript'`） | 本リポジトリの `node_modules/@google/clasp/build/src/core/project.js` |
