@@ -54,6 +54,31 @@ input,select,textarea{min-height:44px!important;border-radius:var(--radius-sm)!i
 .receipt-box .danger-button,.receipt-item .danger-button{border:1px solid var(--line);background:var(--surface);color:var(--negative)}
 .receipt-item .danger-button{justify-self:start;width:auto}
 #receipt-add-item{margin-top:8px}
+/* Transaction form: one top-to-bottom column; from 900px the receipt preview takes its own column on the left. */
+.transaction-form{grid-template-columns:minmax(0,1fr)}
+.transaction-form select[hidden]{display:none}
+.transaction-form .receipt-box{grid-column:auto;align-self:start}
+.form-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;align-content:start}
+.form-field{min-width:0}
+.form-field-label{display:block;margin-bottom:5px;font-size:.82rem;color:var(--muted)}
+.choice-chips{display:flex;flex-wrap:wrap;gap:8px}
+.choice-chip{min-height:var(--control-height);border:1px solid var(--line);border-radius:999px;padding:0 14px;background:var(--surface);color:var(--ink);font:inherit;font-size:.92rem;cursor:pointer}
+.choice-chip[aria-pressed=true]{border-color:var(--brand);background:var(--brand);color:#fff;font-weight:700}
+.choice-chip.ai-picked::after{content:"AI";margin-left:6px;padding:0 5px;border:1px solid currentColor;border-radius:999px;font-size:.66rem;font-weight:700;vertical-align:middle}
+.choice-segment{display:grid;grid-template-columns:1fr 1fr;width:min(100%,360px);gap:0}
+.choice-segment .choice-chip:first-child{border-radius:var(--control-radius) 0 0 var(--control-radius)}
+.choice-segment .choice-chip:last-child{border-radius:0 var(--control-radius) var(--control-radius) 0}
+.date-choice{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.date-choice .choice-chips{flex:none}
+.transaction-form .date-choice input{flex:1 1 150px;width:auto;margin-top:0}
+.form-date-source{display:block;margin-top:4px;color:var(--muted);font-size:.78rem}
+.form-footer{grid-column:1/-1;position:sticky;z-index:1;bottom:calc(72px + env(safe-area-inset-bottom));display:grid;gap:8px;margin:0 -4px;padding:10px 4px;border-top:1px solid var(--line);background:var(--surface)}
+.form-footer .form-actions{flex-wrap:wrap;padding-bottom:0}
+.choice-chip:disabled{cursor:default;opacity:.55}
+@media(min-width:521px){.form-footer{bottom:calc(52px + env(safe-area-inset-bottom))}}
+.form-footer .form-save-error{margin-bottom:0}
+@media(max-width:899px){.transaction-form .receipt-box img{max-height:160px}}
+@media(min-width:900px){.transaction-form{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.transaction-form h1,.transaction-form .form-errors{grid-column:1/-1}.transaction-form .receipt-box{position:sticky;top:16px}.transaction-form .receipt-box img{max-height:calc(100vh - 360px)}}
 /* Transaction line (home and transactions screen): explicit cells so the amount always sits at the right edge and
    the receipt link under the detail, whatever the text length. The transactions screen hides the date column. */
 .transaction-row{grid-template-columns:auto minmax(0,1fr) auto;align-items:start}

@@ -11,7 +11,7 @@ test('the installment fields appear only for card expenses, save every month and
     await page.waitForFunction(() => typeof dashboardDataLoaded !== 'undefined' && dashboardDataLoaded);
     await page.evaluate(() => { crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000'; showManualForm(null); });
     assert.equal(await page.isVisible('#form-installment'), false);
-    await page.selectOption('#form-payment', 'card');
+    await page.click('#form-payment-chips [data-value=card]');
     assert.equal(await page.isVisible('#form-installment'), true);
     assert.equal(await page.inputValue('#form-installment'), 'no');
     assert.equal(await page.isVisible('#form-installment-months'), false);
@@ -19,11 +19,11 @@ test('the installment fields appear only for card expenses, save every month and
     await page.fill('#form-installment-months', '');
     await page.type('#form-installment-months', 'a3b');
     assert.equal(await page.inputValue('#form-installment-months'), '3');
-    await page.selectOption('#form-type', 'income');
+    await page.click('#form-type-chips [data-value=income]');
     assert.equal(await page.isVisible('#form-installment'), false);
-    await page.selectOption('#form-type', 'expense');
+    await page.click('#form-type-chips [data-value=expense]');
     await page.fill('#form-amount', '3000');
-    await page.selectOption('#form-category', { index: 1 });
+    await page.locator('#form-category-chips button').first().click();
     await page.click('#form-save');
     await page.waitForSelector('#saved-add-another', { state: 'visible' });
     const rows = server.readAll_('transactions').filter((row) => row.status === 'active' && /ผ่อนจ่าย/.test(row.note));
@@ -33,7 +33,7 @@ test('the installment fields appear only for card expenses, save every month and
       ['2026-12-13', 1000, '03/03 ผ่อนจ่าย3เดือน 3,000/3,000']
     ]);
     await page.click('#saved-add-another');
-    await page.selectOption('#form-payment', 'card');
+    await page.click('#form-payment-chips [data-value=card]');
     assert.equal(await page.inputValue('#form-installment'), 'no');
     assert.equal(await page.isVisible('#form-installment-months'), false);
     const item = await page.evaluate(async () => (await apiRequest('listTransactions', [{ from: '2026-11-01', to: '2026-11-30', businessId: 'ALL' }])).data.items[0]);
