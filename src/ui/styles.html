@@ -45,7 +45,7 @@ input,select,textarea{min-height:44px!important;border-radius:var(--radius-sm)!i
 /* Screens that do not use the dashboard period: the form and saved screens hide the whole bar, profit keeps only the business tabs. */
 .app-shell[data-screen=form] .dashboard-chrome,.app-shell[data-screen=saved] .dashboard-chrome,.app-shell[data-screen=profit] .period-controls{display:none}
 .business-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;vertical-align:middle}
-#transaction-pager[hidden]{display:none}
+.transaction-pager[hidden]{display:none}.transactions-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}.transactions-heading .screen-heading{margin:0;white-space:nowrap}.transactions-heading .transaction-pager{flex-wrap:nowrap;padding-bottom:0}.transactions-heading .transaction-pager button{white-space:nowrap}
 /* Receipt: the photo gets its own row above the actions; item and add buttons use the shared button family. */
 .receipt-box img{order:-1;flex:1 0 100%;width:auto;max-width:100%;max-height:min(52vh,420px);object-fit:contain;align-self:flex-start;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--surface)}
 .receipt-reference:not([hidden]){order:-1;flex:1 0 100%;display:flex;flex-direction:column;gap:6px;color:var(--muted)}

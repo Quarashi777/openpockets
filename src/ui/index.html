@@ -39,7 +39,7 @@
     <section id="transactions-screen" hidden>
       <div class="panel filters"><label>วันที่เริ่มต้น<input id="filter-from" type="date"></label><label>วันที่สิ้นสุด<input id="filter-to" type="date"></label><label>ประเภท<select id="filter-type"><option value="">ทั้งหมด</option><option value="income">รายรับ</option><option value="expense">รายจ่าย</option></select></label><label>หมวดหมู่<select id="filter-category"><option value="">ทั้งหมด</option></select></label><button id="apply-filters">ค้นหา</button></div>
       <div class="summary-strip"><article><span>รวมรายรับ</span><strong id="list-income">—</strong></article><article><span>รวมรายจ่าย</span><strong id="list-expense">—</strong></article><article><span>กำไรสุทธิ</span><strong id="list-net">—</strong></article></div>
-      <section class="panel"><h1 class="screen-heading">รายการ</h1><div id="transaction-list"></div><div id="transaction-pager" class="form-actions"></div></section>
+      <section class="panel"><div class="transactions-heading" id="transactions-heading"><h1 class="screen-heading">รายการ</h1><div id="transaction-pager-top" class="form-actions transaction-pager"></div></div><div id="transaction-list"></div><div id="transaction-pager" class="form-actions transaction-pager"></div></section>
     </section>
     <section id="transaction-form-screen" hidden>
       <form class="panel transaction-form" id="transaction-form" novalidate>
