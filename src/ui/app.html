@@ -98,7 +98,7 @@ function apiRequest(name, args, timeoutMs) {
     google.script.run.withSuccessHandler(function (result) { resolve(result == null ? emptyResponseFailure() : result); }).withFailureHandler(function (error) { resolve(apiFailureResponse(error)); })[name].apply(null, args || []);
   }).catch(function (error) { return apiFailureResponse(error); });
   // Any settled write drops the stored lists, even a failed one: a lost response may still have changed the sheet.
-  if (transactionWriteApis.indexOf(name) >= 0) call.then(function () { transactionCache.clear(); });
+  if (transactionWriteApis.indexOf(name) >= 0) call.then(function () { transactionCache.clear(); dashboardCache.clear(); });
   if (!timeoutMs) return call;
   return new Promise(function (resolve) {
     const timer = setTimeout(function () { resolve({ ok: false, error: { code: 'TIMEOUT', message: 'ใช้เวลานานเกินไป' } }); }, timeoutMs);
@@ -130,6 +130,11 @@ function createDashboardRequestScheduler(request, setTimer, clearTimer) {
     schedule: function (params) {
       if (timer !== null) clearTimer(timer);
       timer = setTimer(function () { timer = null; request(params); }, 100);
+    },
+    // Returns true when a scheduled request was dropped.
+    cancel: function () {
+      if (timer === null) return false;
+      clearTimer(timer); timer = null; return true;
     }
   };
 }
@@ -190,6 +195,11 @@ var dashboardStale = false;
 function setStatus(kind, message) {
   const element = document.getElementById('status');
   element.hidden = !message; element.dataset.kind = kind; element.textContent = message || '';
+  element.dataset.owner = '';
+}
+// Clears the loading message only while it is still the one home put up, so another screen's message stays.
+function clearDashboardStatus() {
+  if (document.getElementById('status').dataset.owner === 'dashboard') setStatus('', '');
 }
 
 function setDashboardVisualState(state) {
@@ -204,6 +214,7 @@ function beginDashboardLoading(isRefresh) {
   const state = dashboardLoadingMode(dashboardDataLoaded, isRefresh);
   setDashboardVisualState(state);
   setStatus('loading', state === 'refreshing' ? 'กำลังอัปเดตข้อมูล…' : 'กำลังโหลดข้อมูล…');
+  document.getElementById('status').dataset.owner = 'dashboard';
 }
 
 function showDashboardError(message) {
@@ -251,6 +262,8 @@ function showScreen(screen) {
   document.getElementById('settings-screen').hidden = screen !== 'settings';
   updateNavigationState_();
   renderPeriodLabel();
+  // A home request still waiting for its short delay would put its loading message on this screen; home reloads on return.
+  if (screen !== 'dashboard' && dashboardRequestScheduler.cancel()) { dashboardStale = true; clearDashboardStatus(); }
   if (screen === 'dashboard' && dashboardStale) { dashboardStale = false; loadDashboard(); }
   if (screen === 'transactions') loadTransactions();
   if (screen === 'profit') loadProfitLoss();
@@ -276,6 +289,9 @@ function createTransactionCache(ttlMs, now) {
   };
 }
 var transactionCache = createTransactionCache(TRANSACTION_CACHE_TTL_MS, function () { return Date.now(); });
+// Home data by business and period, kept like the lists so a return to home shows at once.
+var dashboardCache = createTransactionCache(TRANSACTION_CACHE_TTL_MS, function () { return Date.now(); });
+function dashboardCacheKey(params) { return JSON.stringify([bootstrapData.user.email, params.businessId, params.range, params.anchorDate]); }
 
 var transactionRequestVersion = 0;
 var transactionItemsById = {};
@@ -472,20 +488,29 @@ function renderDashboard(data) {
 var dashboardRequestController = createDashboardRequestController(function (params) {
   return apiRequest('getDashboard', [params]);
 }, function (result) {
-  if (!canApplyDashboardResponse(appState.screen)) { dashboardStale = true; return; }
+  if (!canApplyDashboardResponse(appState.screen)) { dashboardStale = true; clearDashboardStatus(); return; }
   appState.loading = false;
   if (!result.ok) { appState.error = result.error.message; showDashboardError(result.error.message); return; }
   appState.error = null; renderDashboard(result.data);
 }, function () {
-  if (!canApplyDashboardResponse(appState.screen)) { dashboardStale = true; return; }
+  if (!canApplyDashboardResponse(appState.screen)) { dashboardStale = true; clearDashboardStatus(); return; }
   appState.loading = false;
   appState.error = 'ไม่สามารถโหลดข้อมูลได้ กรุณาลองอีกครั้ง';
   showDashboardError(appState.error);
 });
 
+// With stored data for the same business and period, home shows it at once and the request only replaces it when it arrives.
 function loadDashboard(isRefresh) {
-  appState.loading = true; beginDashboardLoading(isRefresh === true);
-  return dashboardRequestController.request({ businessId: appState.businessId, range: appState.range, anchorDate: appState.anchorDate });
+  const params = { businessId: appState.businessId, range: appState.range, anchorDate: appState.anchorDate };
+  const key = dashboardCacheKey(params);
+  const generation = dashboardCache.generation();
+  const cached = isRefresh === true ? null : dashboardCache.get(key);
+  if (cached) { appState.loading = false; renderDashboard(cached); }
+  else { appState.loading = true; beginDashboardLoading(isRefresh === true); }
+  return dashboardRequestController.request(params).then(function (result) {
+    if (result && result.ok) dashboardCache.set(key, result.data, generation);
+    return result;
+  });
 }
 
 // Hand-typed list dates ({from, to}) that differ from the period; null while the list follows the period.
