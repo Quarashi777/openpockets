@@ -431,8 +431,10 @@ test('version 36 form payload for selected-product coupon saves through the serv
 });
 
 test('Drive folder lookup failure is returned as a safe image-storage stage error before any data row', () => {
-  const { context } = subject();
+  const { context } = subject({ log() {}, warn() {}, error() {} });
   context.updateRow_('businesses', 'household', { driveFolderId: 'unreadable-folder' });
+  // Neither the stored business folder nor the receipt root can be opened.
+  context.DriveApp.getFolderById = () => { throw new Error('Access denied: DriveApp.'); };
 
   const result = context.createTransaction(detailedPhoto);
 
@@ -485,7 +487,8 @@ test('file creation failure records its storage stage without exposing Drive det
   const result = context.createTransaction(detailedPhoto);
 
   assert.equal(result.error?.code, 'RECEIPT_STORAGE_ACCESS');
-  assert.deepEqual(logs, ['Receipt image storage failed at file_create']);
+  assert.deepEqual(logs, ['Receipt image storage issue at file_create: Error: Drive file write failed']);
+  assert.equal(result.error.message, 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
   assert.equal(context.readAll_('receipts').length, 0);
 });
 
@@ -828,4 +831,66 @@ test('members cannot run the duplicate receipt item report', () => {
   context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true });
   context.Session.getActiveUser = () => ({ getEmail: () => 'member@example.com' });
   assert.equal(context.findDuplicateReceiptItems().error.code, 'UNAUTHORIZED');
+});
+
+// Member (Drive Editor) cases: the web app runs as the signed-in user, so Drive and Sheets calls use the member's rights.
+function memberSubject(logs) {
+  const s = subject({ log() {}, warn: (...args) => logs.push(args.join(' ')), error: (...args) => logs.push(args.join(' ')) });
+  s.context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true });
+  s.context.Session.getActiveUser = () => ({ getEmail: () => 'member@example.com' });
+  return s;
+}
+
+test('member: a stored business folder id the member cannot open falls back to the shared root/business folder', () => {
+  const logs = [];
+  const { context, root } = memberSubject(logs);
+  // The id stored on the business row points at a folder only the owner can open (e.g. an older folder outside the shared root).
+  context.updateRow_('businesses', 'household', { driveFolderId: 'owner-only' });
+  const shared = root.createFolder('household');
+  const drive = context.DriveApp.getFolderById;
+  context.DriveApp.getFolderById = (id) => { if (id === 'owner-only') throw new Error('Exception: No item with the given ID could be found. Access denied: DriveApp.'); return drive(id); };
+  const result = context.createTransaction(photo);
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.equal(shared.folders.find((folder) => folder.name === '2026-09').files.length, 1);
+  // The stored id is not rewritten by a member, and the original Drive error is logged with its stage.
+  assert.equal(context.findById_('businesses', 'household').driveFolderId, 'owner-only');
+  assert.ok(logs.some((line) => /business_folder/.test(line) && /Access denied/.test(line)), logs.join('\n'));
+});
+
+test('member: a business row the member cannot write (protected sheet) does not stop the save', () => {
+  const logs = [];
+  const { context, root } = memberSubject(logs);
+  context.updateRow_('businesses', 'household', { driveFolderId: '' });
+  const update = context.updateRow_;
+  context.updateRow_ = (sheet, ...args) => { if (sheet === 'businesses') throw new Error('You are trying to edit a protected cell or object.'); return update(sheet, ...args); };
+  const result = context.createTransaction(photo);
+  assert.equal(result.ok, true, JSON.stringify(result.error));
+  assert.equal(root.folders.find((folder) => folder.name === 'household').folders[0].files.length, 1);
+  assert.ok(logs.some((line) => /protected/.test(line)), logs.join('\n'));
+});
+
+test('member: a missing year-month folder is created under the shared business folder', () => {
+  const { context, root } = memberSubject([]);
+  const business = root.createFolder('household');
+  context.updateRow_('businesses', 'household', { driveFolderId: business.id });
+  assert.equal(context.createTransaction(photo).ok, true);
+  assert.deepEqual(business.folders.map((folder) => folder.name), ['2026-09']);
+  assert.equal(business.folders[0].files.length, 1);
+});
+
+test('owner: the business folder id is remembered on first save', () => {
+  const { context, root } = subject({ log() {}, warn() {}, error() {} });
+  context.updateRow_('businesses', 'household', { driveFolderId: '' });
+  assert.equal(context.createTransaction(photo).ok, true);
+  const folder = root.folders.find((item) => item.name === 'household');
+  assert.equal(context.findById_('businesses', 'household').driveFolderId, folder.id);
+});
+
+test('a real storage failure still reports RECEIPT_STORAGE_ACCESS and logs the stage with the original error', () => {
+  const logs = [];
+  const { context } = memberSubject(logs);
+  context.DriveApp.getFolderById = () => { throw new Error('Access denied: DriveApp.'); };
+  const result = context.createTransaction(photo);
+  assert.equal(result.error.code, 'RECEIPT_STORAGE_ACCESS');
+  assert.ok(logs.some((line) => /root_folder/.test(line) && /Access denied: DriveApp/.test(line)), logs.join('\n'));
 });

@@ -199,3 +199,8 @@ data = {
 - 同時書き込み対策として、書き込み系関数は `LockService.getScriptLock()` を30秒で取得する。
 - 日付計算は必ず `settings.timezone`（Asia/Bangkok）基準で行う。`new Date()` の暗黙のタイムゾーンに依存しない。
 - Apps Scriptの実行時間上限は6分。AI呼び出しは1リクエスト1枚のみとし、複数枚の一括処理はしない。
+
+## レシート画像の保存（2026-10 追記）
+
+- 保存先は `drive_root_folder_id` / 事業フォルダ / `YYYY-MM`（取引の `date` の年月）。年月のフォルダが無ければ作る
+- 画像の保存に失敗したときは `RECEIPT_STORAGE_ACCESS`（`ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ`）を返し、取引の行は書かない。画面には段階名やDriveのエラーを出さず、実行ログに `Receipt image storage issue at <段階>: <Driveのエラー>` を残す（段階: root_folder / business_folder / month_folder / image_decode / file_create / file_metadata。保存を止めない問題は business_folder_id など）

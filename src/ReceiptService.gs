@@ -209,6 +209,11 @@ function compareReceiptModels(payload) {
   });
 }
 
+// The stage and Drive's own error text (no image data, keys or ids from the request) for the execution log.
+function logReceiptStorageIssue_(stage, error) {
+  console.error('Receipt image storage issue at ' + stage + ': ' + String(error && (error.name ? error.name + ': ' : '') + (error && error.message || error)).slice(0, 300));
+}
+
 function getOrCreateFolder_(parent, name) {
   const matches = parent.getFoldersByName(name);
   return matches.hasNext() ? matches.next() : parent.createFolder(name);
@@ -220,14 +225,21 @@ function saveReceiptImage_(payload, transactionId) {
   let stage = 'business_folder';
   try {
     const business = findById_('businesses', payload.businessId);
-    let businessFolder;
-    if (business.driveFolderId) businessFolder = DriveApp.getFolderById(business.driveFolderId);
-    else {
+    let businessFolder = null;
+    // The web app runs as the signed-in user. A stored folder id may point at a folder only the owner can open,
+    // so a member falls back to the shared root/<business id> folder instead of failing.
+    if (business.driveFolderId) {
+      try { businessFolder = DriveApp.getFolderById(business.driveFolderId); } catch (error) { logReceiptStorageIssue_('business_folder', error); }
+    }
+    if (!businessFolder) {
       stage = 'root_folder';
       const root = DriveApp.getFolderById(rootId);
       stage = 'business_folder';
       businessFolder = getOrCreateFolder_(root, payload.businessId);
-      updateRow_('businesses', payload.businessId, { driveFolderId: businessFolder.getId ? businessFolder.getId() : businessFolder.id });
+      // Remembering the id only saves a lookup next time; a member who cannot write the businesses sheet still saves.
+      if (!business.driveFolderId) {
+        try { updateRow_('businesses', payload.businessId, { driveFolderId: businessFolder.getId ? businessFolder.getId() : businessFolder.id }); } catch (error) { logReceiptStorageIssue_('business_folder_id', error); }
+      }
     }
     stage = 'month_folder';
     const monthFolder = getOrCreateFolder_(businessFolder, payload.date.slice(0, 7));
@@ -240,7 +252,7 @@ function saveReceiptImage_(payload, transactionId) {
     return { file: file, fileId: file.getId(), url: file.getUrl() };
   } catch (error) {
     if (error && error.code) throw error;
-    console.error('Receipt image storage failed at ' + stage);
+    logReceiptStorageIssue_(stage, error);
     throw appError_('RECEIPT_STORAGE_ACCESS', 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
   }
 }

@@ -47,7 +47,7 @@
 | C | name_en | string | 英語名 |
 | D | active | boolean | FALSE ならアーカイブ済み |
 | E | sort_order | number | タブの並び順 |
-| F | drive_folder_id | string | この事業のレシート保管フォルダID |
+| F | drive_folder_id | string | この事業のレシート保管フォルダID。空なら保存時に `drive_root_folder_id` の下の事業IDの名前のフォルダを使い（無ければ作る）、そのIDを書き込む。アプリは使う人の権限で動くので、member がこのIDのフォルダを開けないときは同じく共有のルート/事業IDのフォルダに保存し、IDは書き換えない。事業シートに書き込めない（保護されているなど）ときも、書き込みだけ飛ばして保存は続ける（2026-10） |
 | G | created_at | string | ISO8601 |
 
 初期データ：
