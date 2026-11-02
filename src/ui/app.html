@@ -579,8 +579,8 @@ async function startApp() {
   if (!result.ok) { showStartupError(result.error); return; }
   document.getElementById('dashboard').hidden = false;
   document.getElementById('add-transaction').hidden = false;
-  if (typeof setLanguage === 'function') setLanguage(result.data.language);
   bootstrapData = result.data; document.getElementById('user-name').textContent = result.data.user.displayName;
+  if (typeof setLanguage === 'function') setLanguage(result.data.language);
   // The page started on the default timezone's today; start again on the owner's.
   appState.anchorDate = todayInAppTimezone(); syncListDatesToPeriod(); applyCurrencyToForm();
   renderNavigation(); renderTabs(); await loadDashboard();

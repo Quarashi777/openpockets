@@ -20,12 +20,14 @@ function translator(dictionaries) {
   return context;
 }
 
-// Every t('key'), data-i18n="key" and data-i18n-attr="attr:key" in the UI, dictionaries excluded.
+// Every t('key'), t("key"), t(`key`), data-i18n="key" and data-i18n-attr="attr:key" in the UI, dictionaries excluded.
+// A template key with interpolation, such as t(`a.${x}`), cannot be checked here (docs/23).
 function usedKeys() {
   const keys = new Set();
   for (const file of fs.readdirSync(UI).filter((name) => name.endsWith('.html') && !/^i18n/.test(name) && name !== 'chartjs.html')) {
     const source = fs.readFileSync(path.join(UI, file), 'utf8');
-    for (const match of source.matchAll(/\bt\('([^']+)'/g)) keys.add(match[1]);
+    for (const match of source.matchAll(/\bt\((['"])([^'"\n]+)\1/g)) keys.add(match[2]);
+    for (const match of source.matchAll(/\bt\(`([^`$\n]+)`/g)) keys.add(match[1]);
     for (const match of source.matchAll(/data-i18n="([^"]+)"/g)) keys.add(match[1]);
     for (const match of source.matchAll(/data-i18n-attr="([^"]+)"/g)) match[1].split(';').forEach((pair) => keys.add(pair.slice(pair.indexOf(':') + 1).trim()));
   }
@@ -123,4 +125,12 @@ test('the saved language is stored once in settings and returned by getBootstrap
   assert.deepEqual(context.readAll_('settings').filter((row) => row.key === 'language').map((row) => row.value), ['en']);
   assert.equal(context.getBootstrap().data.language, 'en');
   assert.throws(() => context.saveAppLanguage_('fr'), (error) => error.code === 'VALIDATION_ERROR');
+});
+
+test('saving does not trim the language, while reading does', () => {
+  const context = server();
+  assert.throws(() => context.saveAppLanguage_(' ja '), (error) => error.code === 'VALIDATION_ERROR');
+  assert.equal(context.readAll_('settings').some((row) => row.key === 'language'), false);
+  context.upsertSetting_('language', ' ja ');
+  assert.equal(context.getBootstrap().data.language, 'ja');
 });
