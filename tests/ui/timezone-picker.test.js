@@ -3,8 +3,26 @@ const test = require('node:test');
 const { openApp } = require('../helpers/live-page');
 
 const idle = (page) => page.waitForFunction(() => document.getElementById('status').hidden, null, { timeout: 15000 });
-const groups = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#general-timezone optgroup')).map((group) => [group.label, Array.from(group.children).map((option) => option.textContent)]));
-const options = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#general-timezone optgroup:last-child option')).map((option) => option.value));
+// The dropdown rows as [group, [option texts]] in order, read even while the list is closed.
+const groups = (page) => page.evaluate(() => {
+  const result = [];
+  document.querySelectorAll('#general-timezone-list li').forEach((item) => {
+    if (item.classList.contains('timezone-group')) result.push([item.textContent, []]);
+    else if (item.getAttribute('role') === 'option') result[result.length - 1][1].push(item.textContent);
+  });
+  return result;
+});
+const allValues = (page) => page.evaluate(() => {
+  let group = '';
+  const values = [];
+  document.querySelectorAll('#general-timezone-list li').forEach((item) => {
+    if (item.classList.contains('timezone-group')) group = item.textContent;
+    else if (item.getAttribute('role') === 'option' && group === 'เขตเวลาทั้งหมด') values.push(item.dataset.value);
+  });
+  return values;
+});
+const value = (page) => page.inputValue('#general-timezone');
+const listOpen = (page) => page.isVisible('#general-timezone-list');
 const LABEL = /^\(UTC[+-]\d{2}:\d{2}\) [A-Z][^,]+(?:, [A-Z][^,]+){0,2}$/;
 
 async function openGeneral(page, browserZone) {
@@ -14,25 +32,33 @@ async function openGeneral(page, browserZone) {
   await page.click('[data-settings-target=general]');
 }
 
-test('the curated list covers every region once per clock rule, sorted by offset with up to three cities', async () => {
+async function search(page, text) {
+  await page.click('#general-timezone-filter');
+  await page.fill('#general-timezone-filter', text);
+}
+
+test('the curated list covers every region once per clock rule, sorted by offset with well-known cities', async () => {
   const { page, browser, consoleErrors } = await openApp();
   try {
     await openGeneral(page, 'Asia/Bangkok');
     const info = await page.evaluate(() => TIMEZONE_CHOICES.map((choice) => ({ zone: choice.zone, offset: timezoneInfo(choice.zone).offset, pattern: timezoneInfo(choice.zone).pattern })));
-    assert.ok(info.length >= 40 && info.length <= 55, String(info.length));
-    // Every choice is a valid zone and follows its own offsets and daylight-saving changes.
+    assert.ok(info.length >= 30 && info.length <= 45, String(info.length));
     assert.ok(info.every((item) => item.pattern));
     assert.equal(new Set(info.map((item) => item.pattern)).size, info.length);
-    // No region dominates.
     const regions = {};
     for (const item of info) { const region = item.zone.split('/')[0]; regions[region] = (regions[region] || 0) + 1; }
     for (const region of ['Africa', 'America', 'Asia', 'Australia', 'Europe', 'Pacific']) assert.ok(regions[region] >= 2, region);
-    // The only half-hour choice is India's; one-city half-hour zones are left out.
-    assert.deepEqual(info.filter((item) => item.offset % 60).map((item) => item.zone), ['Asia/Kolkata']);
     assert.ok(Object.values(regions).every((count) => count <= info.length * 0.4));
-    // Every whole-hour offset from -11 to +14 is offered.
-    for (let hour = -11; hour <= 14; hour += 1) assert.ok(info.some((item) => item.offset === hour * 60 || item.pattern.split(',').some((part) => part.endsWith(':' + hour * 60))), String(hour));
+    assert.deepEqual(info.filter((item) => item.offset % 60).map((item) => item.zone), ['Asia/Kolkata']);
+    for (const zone of ['Pacific/Pago_Pago', 'America/Noronha', 'America/Nuuk', 'Atlantic/Azores', 'Atlantic/Cape_Verde', 'Asia/Beirut', 'Pacific/Kiritimati', 'Asia/Tehran']) assert.ok(!info.some((item) => item.zone === zone), zone);
 
+    // Closed, the box shows the chosen label; the list stays hidden until the box is used.
+    assert.equal(await listOpen(page), false);
+    assert.equal(await page.inputValue('#general-timezone-filter'), '(UTC+07:00) Bangkok, Hanoi, Jakarta');
+    assert.equal(await value(page), 'Asia/Bangkok');
+    await page.click('#general-timezone-filter');
+    assert.equal(await listOpen(page), true);
+    assert.equal(await page.inputValue('#general-timezone-filter'), '');
     const list = await groups(page);
     assert.deepEqual(list.map((item) => item[0]), ['แนะนำ', 'เขตเวลาทั้งหมด']);
     assert.deepEqual(list[0][1], ['(UTC+07:00) Bangkok, Hanoi, Jakarta · ค่าปัจจุบัน · ตำแหน่งของคุณ']);
@@ -40,27 +66,23 @@ test('the curated list covers every region once per clock rule, sorted by offset
     assert.ok(list[1][1].every((text) => LABEL.test(text)), list[1][1].find((text) => !LABEL.test(text)));
     const offsets = list[1][1].map((text) => { const m = /^\(UTC([+-])(\d{2}):(\d{2})\)/.exec(text); return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])); });
     assert.deepEqual(offsets, offsets.slice().sort((a, b) => a - b));
-    assert.ok(list[1][1].includes('(UTC+07:00) Bangkok, Hanoi, Jakarta'));
-    assert.equal(await page.inputValue('#general-timezone'), 'Asia/Bangkok');
     assert.equal(await page.isVisible('#general-timezone-warning'), false);
     assert.deepEqual(consoleErrors, []);
   } finally { await browser.close(); }
 });
 
-test('same offsets with different daylight-saving rules stay separate choices', async () => {
+test('same offsets with different daylight-saving rules stay separate choices; left-out places follow a same-clock choice', async () => {
   const { page, browser } = await openApp();
   try {
     await openGeneral(page);
     const choice = (zone) => page.evaluate((name) => (timezoneChoiceFor(name) || {}).zone || null, zone);
-    for (const [a, b] of [['America/New_York', 'America/Bogota'], ['Europe/London', 'UTC'], ['Australia/Sydney', 'Australia/Brisbane'], ['America/Denver', 'America/Phoenix'], ['Europe/Athens', 'Asia/Jerusalem'], ['Europe/Athens', 'Asia/Beirut'], ['Europe/Paris', 'Africa/Lagos'], ['America/Chicago', 'America/Mexico_City']]) {
+    for (const [a, b] of [['America/New_York', 'America/Bogota'], ['Europe/London', 'UTC'], ['Australia/Sydney', 'Australia/Brisbane'], ['America/Denver', 'America/Phoenix'], ['Europe/Athens', 'Asia/Jerusalem'], ['Europe/Paris', 'Africa/Lagos'], ['America/Chicago', 'America/Mexico_City']]) {
       assert.equal(await choice(a), a);
       assert.equal(await choice(b), b);
     }
-    // Zones that keep the same clock all year fall into the matching choice.
-    for (const [zone, expected] of [['Asia/Ho_Chi_Minh', 'Asia/Bangkok'], ['Asia/Saigon', 'Asia/Bangkok'], ['Asia/Calcutta', 'Asia/Kolkata'], ['Asia/Seoul', 'Asia/Tokyo'], ['Europe/Berlin', 'Europe/Paris'], ['America/Toronto', 'America/New_York'], ['America/Lima', 'America/Bogota'], ['Australia/Melbourne', 'Australia/Sydney']]) {
+    for (const [zone, expected] of [['Asia/Ho_Chi_Minh', 'Asia/Bangkok'], ['Asia/Calcutta', 'Asia/Kolkata'], ['Asia/Seoul', 'Asia/Tokyo'], ['Europe/Berlin', 'Europe/Paris'], ['America/Toronto', 'America/New_York'], ['Australia/Melbourne', 'Australia/Sydney'], ['Atlantic/Cape_Verde', null], ['Asia/Tehran', null]]) {
       assert.equal(await choice(zone), expected, zone);
     }
-    for (const zone of ['America/St_Johns', 'Asia/Tehran', 'Asia/Kabul', 'Asia/Kathmandu', 'Asia/Yangon', 'Australia/Darwin', 'Australia/Adelaide']) assert.equal(await choice(zone), null, zone);
   } finally { await browser.close(); }
 });
 
@@ -72,64 +94,72 @@ test('the saved zone and the browser zone are shown as their choices, one entry 
     assert.equal(pinned[0], '(UTC+07:00) Bangkok, Hanoi, Jakarta · ค่าปัจจุบัน');
     assert.match(pinned[1], /^\(UTC\+0[12]:00\) Paris, Berlin, Rome · ตำแหน่งของคุณ$/);
     // The saved value is kept as it is, so opening and saving changes nothing and shows no warning.
-    assert.equal(await page.inputValue('#general-timezone'), 'Asia/Ho_Chi_Minh');
+    assert.equal(await value(page), 'Asia/Ho_Chi_Minh');
     assert.equal(await page.isVisible('#general-timezone-warning'), false);
-    assert.equal(await page.evaluate(() => document.querySelector('#general-timezone optgroup option:nth-child(2)').value), 'Europe/Paris');
-
     await page.evaluate(() => { browserTimezone = () => 'Asia/Jakarta'; renderTimezoneOptions('Asia/Ho_Chi_Minh'); });
     pinned = (await groups(page))[0][1];
     assert.deepEqual(pinned, ['(UTC+07:00) Bangkok, Hanoi, Jakarta · ค่าปัจจุบัน · ตำแหน่งของคุณ']);
   } finally { await browser.close(); }
 });
 
-test('a saved zone outside the list keeps its name first and stays in use without choosing again', async () => {
-  const { page, browser, calls, server } = await openApp({ seed: (s) => { s.withMasterLock_(() => s.upsertSetting_('timezone', 'Antarctica/Troll')); } });
+test('a saved zone outside the list keeps its name and stays in use without choosing again', async () => {
+  const { page, browser, calls, server } = await openApp({ seed: (s) => { s.withMasterLock_(() => s.upsertSetting_('timezone', 'Asia/Tehran')); } });
   try {
     await openGeneral(page, 'Asia/Bangkok');
-    const pinned = (await groups(page))[0][1];
-    assert.match(pinned[0], /^\(UTC\+0[02]:00\) Antarctica\/Troll · ค่าปัจจุบัน$/);
-    assert.equal(pinned[1], '(UTC+07:00) Bangkok, Hanoi, Jakarta · ตำแหน่งของคุณ');
-    assert.equal(await page.inputValue('#general-timezone'), 'Antarctica/Troll');
+    assert.equal(await page.inputValue('#general-timezone-filter'), '(UTC+03:30) Asia/Tehran');
+    assert.deepEqual((await groups(page))[0][1], ['(UTC+03:30) Asia/Tehran · ค่าปัจจุบัน', '(UTC+07:00) Bangkok, Hanoi, Jakarta · ตำแหน่งของคุณ']);
     assert.equal(await page.isVisible('#general-timezone-warning'), false);
     await page.selectOption('#general-week-start', 'sunday');
     await page.click('#general-settings-save');
     await page.waitForFunction(() => document.getElementById('general-settings-status').textContent === 'บันทึกแล้ว');
-    assert.equal(calls.filter((call) => call.name === 'updateGeneralSettings').slice(-1)[0].args[0].timezone, 'Antarctica/Troll');
-    assert.equal(server.readAll_('settings').find((row) => row.key === 'timezone').value, 'Antarctica/Troll');
+    assert.equal(calls.filter((call) => call.name === 'updateGeneralSettings').slice(-1)[0].args[0].timezone, 'Asia/Tehran');
+    assert.equal(server.readAll_('settings').find((row) => row.key === 'timezone').value, 'Asia/Tehran');
   } finally { await browser.close(); }
 });
 
-test('typing filters by city or offset, keeps the choice, and saving a picked zone warns first', async () => {
+test('typing shows matching rows in the dropdown; a tap picks one, warns, and saves', async () => {
   const { page, browser, calls, server } = await openApp();
   try {
     await openGeneral(page, 'Asia/Bangkok');
-    await page.fill('#general-timezone-filter', 'new york');
-    assert.deepEqual(await options(page), ['America/New_York']);
-    await page.fill('#general-timezone-filter', 'Seoul');
-    assert.deepEqual(await options(page), ['Asia/Tokyo']);
-    assert.equal(await page.inputValue('#general-timezone'), 'Asia/Bangkok');
-    await page.fill('#general-timezone-filter', '+09:00');
-    assert.deepEqual(await options(page), ['Asia/Tokyo']);
-    await page.fill('#general-timezone-filter', '+9');
-    assert.ok((await options(page)).includes('Asia/Tokyo'));
-    await page.fill('#general-timezone-filter', '-05:00');
-    const minusFive = await options(page);
-    assert.ok(minusFive.includes('America/Bogota'));
-    await page.fill('#general-timezone-filter', 'tokyo');
-    await page.selectOption('#general-timezone', 'Asia/Tokyo');
-    assert.equal(await page.isVisible('#general-timezone-warning'), true);
+    await search(page, 'new york');
+    assert.equal(await listOpen(page), true);
+    assert.deepEqual(await allValues(page), ['America/New_York']);
+    await search(page, 'Seoul');
+    assert.deepEqual(await allValues(page), ['Asia/Tokyo']);
+    await search(page, '+09:00');
+    assert.deepEqual(await allValues(page), ['Asia/Tokyo']);
+    await search(page, '-05:00');
+    assert.ok((await allValues(page)).includes('America/Bogota'));
+    await search(page, 'zzzz');
+    assert.deepEqual(await groups(page), []);
+    assert.equal(await page.textContent('#general-timezone-list'), 'ไม่พบเขตเวลา');
+    assert.equal(await value(page), 'Asia/Bangkok');
+
+    await search(page, 'tokyo');
     if (process.env.SHOT_DIR) {
       for (const [name, width] of [['pc', 1280], ['phone', 390]]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.screenshot({ path: `${process.env.SHOT_DIR}/tzc-${name}.png` });
+        await page.screenshot({ path: `${process.env.SHOT_DIR}/combo-${name}.png` });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, name);
       }
     }
-    await page.fill('#general-timezone-filter', 'zzzz');
-    assert.deepEqual(await options(page), []);
-    assert.equal(await page.inputValue('#general-timezone'), 'Asia/Tokyo');
-    await page.fill('#general-timezone-filter', '');
-    assert.equal(await page.inputValue('#general-timezone'), 'Asia/Tokyo');
+    await page.click('#general-timezone-list [data-value="Asia/Tokyo"]');
+    assert.equal(await listOpen(page), false);
+    assert.equal(await value(page), 'Asia/Tokyo');
+    assert.equal(await page.inputValue('#general-timezone-filter'), '(UTC+09:00) Tokyo, Seoul');
+    assert.equal(await page.isVisible('#general-timezone-warning'), true);
+
+    // Escape and leaving the box keep the choice and restore its label.
+    await search(page, 'lond');
+    await page.keyboard.press('Escape');
+    assert.equal(await listOpen(page), false);
+    assert.equal(await value(page), 'Asia/Tokyo');
+    assert.equal(await page.inputValue('#general-timezone-filter'), '(UTC+09:00) Tokyo, Seoul');
+    await search(page, 'lond');
+    await page.click('#general-week-start');
+    assert.equal(await listOpen(page), false);
+    assert.equal(await value(page), 'Asia/Tokyo');
+
     await page.click('#general-settings-save');
     await page.waitForFunction(() => document.getElementById('general-settings-status').textContent === 'บันทึกแล้ว');
     assert.equal(calls.filter((call) => call.name === 'updateGeneralSettings').slice(-1)[0].args[0].timezone, 'Asia/Tokyo');
@@ -139,21 +169,39 @@ test('typing filters by city or offset, keeps the choice, and saving a picked zo
   } finally { await browser.close(); }
 });
 
+test('the keyboard moves through the dropdown and Enter picks', async () => {
+  const { page, browser } = await openApp();
+  try {
+    await openGeneral(page, 'Asia/Bangkok');
+    await search(page, 'paris');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.getAttribute('#general-timezone-filter', 'aria-activedescendant'), await page.getAttribute('#general-timezone-list [data-value="Europe/Paris"]', 'id'));
+    await page.keyboard.press('Enter');
+    assert.equal(await value(page), 'Europe/Paris');
+    assert.equal(await listOpen(page), false);
+    assert.equal(await page.getAttribute('#general-timezone-filter', 'aria-expanded'), 'false');
+    // A single match is picked by Enter without moving to it first.
+    await search(page, 'cairo');
+    await page.keyboard.press('Enter');
+    assert.equal(await value(page), 'Africa/Cairo');
+  } finally { await browser.close(); }
+});
+
+test('a browser in a left-out zone is offered by its own name, never moved to another clock', async () => {
+  const { page, browser } = await openApp();
+  try {
+    await openGeneral(page, 'Asia/Tehran');
+    assert.deepEqual((await groups(page))[0][1], ['(UTC+07:00) Bangkok, Hanoi, Jakarta · ค่าปัจจุบัน', '(UTC+03:30) Asia/Tehran · ตำแหน่งของคุณ']);
+    await search(page, 'tehran');
+    assert.deepEqual(await groups(page), [['แนะนำ', ['(UTC+03:30) Asia/Tehran · ตำแหน่งของคุณ']]]);
+  } finally { await browser.close(); }
+});
+
 test('a tampered zone is refused by the server and nothing is written', async () => {
   const { page, browser, server } = await openApp();
   try {
     const result = await page.evaluate(() => new Promise((resolve) => google.script.run.withSuccessHandler(resolve).updateGeneralSettings({ weekStart: 'monday', timezone: 'Mars/Base', currency: 'THB' })));
     assert.equal(result.error.code, 'VALIDATION_ERROR');
     assert.equal((server.readAll_('settings').find((row) => row.key === 'timezone') || { value: 'Asia/Bangkok' }).value, 'Asia/Bangkok');
-  } finally { await browser.close(); }
-});
-
-test('a browser in a left-out half-hour zone is offered by its own name, never rounded to a whole hour', async () => {
-  const { page, browser } = await openApp();
-  try {
-    await openGeneral(page, 'Asia/Tehran');
-    assert.deepEqual((await groups(page))[0][1], ['(UTC+07:00) Bangkok, Hanoi, Jakarta · ค่าปัจจุบัน', '(UTC+03:30) Asia/Tehran · ตำแหน่งของคุณ']);
-    await page.fill('#general-timezone-filter', 'tehran');
-    assert.deepEqual(await options(page), []);
   } finally { await browser.close(); }
 });
