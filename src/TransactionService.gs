@@ -469,18 +469,6 @@ function isInstallment_(transaction) {
   return Number(transaction.installmentMonths) > 0;
 }
 
-// Saving a receipt recalculates its transactions from the line items; installment rows keep their split amounts,
-// and rows other than the edited one also keep their own installment note.
-function restoreInstallmentAmounts_(before, editedId) {
-  before.filter(isInstallment_).forEach((row) => {
-    const after = findById_('transactions', row.id);
-    if (!after || after.status !== 'active') return;
-    const fields = { amount: row.amount };
-    if (row.id !== editedId) fields.note = row.note;
-    updateRow_('transactions', row.id, fields);
-  });
-}
-
 // keptDate: an installment row's saved date, which may be in the future and stays valid while unchanged.
 function validateTransactionPayload_(payload, keptDate) {
   if (!payload || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(payload.requestId || ''))) {
@@ -625,11 +613,12 @@ function updateTransaction(id, patch) {
       const parent = resuming ? pendingParent : requireCommittedTransaction_(current);
       if (user.role !== 'owner' && current.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (parent && user.role !== 'owner' && parent.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
-      if (parent) current.updatedAt = parent.updatedAt;
+      // An installment row is edited on its own, never through its receipt, so it keeps its own version.
+      if (parent && !isInstallment_(current)) current.updatedAt = parent.updatedAt;
       if (current.updatedAt !== patch.expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
       if (isInstallment_(current) && hasInstallments_(patch)) throw appError_('VALIDATION_ERROR', 'รายการนี้แบ่งผ่อนชำระแล้ว');
-      // Only the first installment row can hold the receipt; the others show it for reference.
-      if (isInstallment_(current) && !current.receiptId && (patch.image || Array.isArray(patch.items))) {
+      // Receipts of installment rows are read-only, so a split amount is never recalculated from the line items.
+      if (isInstallment_(current) && (patch.image || Array.isArray(patch.items))) {
         throw appError_('VALIDATION_ERROR', 'รายการผ่อนชำระนี้แก้ไขใบเสร็จไม่ได้');
       }
       if (patch.image) {
@@ -639,18 +628,15 @@ function updateTransaction(id, patch) {
         const photoDetail = prepareReceiptDetails_(photo);
         if (!photoDetail) throw appError_('VALIDATION_ERROR', 'กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ');
         const attached = attachReceiptToTransaction_(current, photo, photoDetail);
-        restoreInstallmentAmounts_([current], current.id);
         if (hasInstallments_(photo)) attached.updatedAt = splitIntoInstallments_(attached.transactionIds, photo.installmentMonths, photo.note);
         return attached;
       }
       const merged = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'manual', installmentMonths: patch.installmentMonths });
       validateTransactionPayload_(merged, isInstallment_(current) ? current.date : undefined);
       const detail = Array.isArray(patch.items) ? prepareReceiptDetails_(Object.assign({}, merged, { inputMethod: 'photo' })) : null;
-      if (parent && !detail) throw appError_('VALIDATION_ERROR', 'กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ');
+      if (parent && !detail && !isInstallment_(current)) throw appError_('VALIDATION_ERROR', 'กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ');
       if (parent && detail) {
-        const siblings = readAll_('transactions').filter((row) => row.receiptId === parent.id && row.status === 'active');
         const replaced = createDetailedReceipt_(Object.assign({}, merged, { inputMethod: 'photo' }), detail, user, true);
-        restoreInstallmentAmounts_(siblings, id);
         if (hasInstallments_(merged)) splitIntoInstallments_(replaced.transactionIds, merged.installmentMonths, merged.note);
         return replaced;
       }
@@ -680,7 +666,7 @@ function deleteTransaction(id, expectedUpdatedAt) {
       const tombstone = current && current.receiptId ? findById_('receipts', current.receiptId) : null;
       const cleanup = tombstone && tombstone.status === 'deleted' && tombstone.commitState === 'pending';
       const parent = cleanup ? tombstone : requireCommittedTransaction_(current);
-      if (parent) current.updatedAt = parent.updatedAt;
+      if (parent && !isInstallment_(current)) current.updatedAt = parent.updatedAt;
       if (user.role !== 'owner' && current.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (parent && user.role !== 'owner' && parent.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (!expectedUpdatedAt || current.updatedAt !== expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');

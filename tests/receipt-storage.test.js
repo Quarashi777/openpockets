@@ -967,9 +967,11 @@ test('editing the first installment of a card receipt keeps its split amount, an
   assert.equal(first.installmentMonths, 3);
   const parent = context.findById_('receipts', saved.receiptId);
   const edit = { expectedUpdatedAt: parent.updatedAt, amount: 107, vendor: 'แก้ไข', receiptSummary: detailedPhoto.receiptSummary, items: detailedPhoto.items };
-  assert.equal(context.updateTransaction(saved.id, edit).ok, true);
+  assert.equal(context.updateTransaction(saved.id, { ...edit, expectedUpdatedAt: first.updatedAt }).error.message, 'รายการผ่อนชำระนี้แก้ไขใบเสร็จไม่ได้');
+  assert.equal(context.updateTransaction(saved.id, { expectedUpdatedAt: first.updatedAt, amount: 35.66, vendor: 'แก้ไข' }).ok, true);
   const edited = context.findById_('transactions', saved.id);
-  assert.deepEqual([edited.amount, edited.vendor, edited.note], [35.66, 'แก้ไข', '01/03 ผ่อนจ่าย3เดือน 35.66/107']);
+  assert.deepEqual([edited.amount, edited.vendor, edited.note, edited.receiptId], [35.66, 'แก้ไข', '01/03 ผ่อนจ่าย3เดือน 35.66/107', saved.receiptId]);
+  assert.equal(context.findById_('receipts', saved.receiptId).updatedAt, parent.updatedAt);
 
   const plain = subject().context;
   const plainSaved = plain.createTransaction(detailedPhoto).data;
