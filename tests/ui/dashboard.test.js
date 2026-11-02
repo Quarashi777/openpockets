@@ -29,8 +29,8 @@ test('initial UI state selects all businesses and daily view', () => {
 
 test('settings navigation is visible only to owners', () => {
   const context = subject();
-  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('owner'))), ['หน้าหลัก', 'รายการ', 'กำไรขาดทุน', 'ตั้งค่า']);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('member'))), ['หน้าหลัก', 'รายการ', 'กำไรขาดทุน']);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('owner'))), ['หน้าหลัก', 'รายการ', 'สรุป', 'ตั้งค่า']);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('member'))), ['หน้าหลัก', 'รายการ', 'สรุป']);
 });
 
 test('dashboard response status distinguishes loading, failure, empty and ready', () => {

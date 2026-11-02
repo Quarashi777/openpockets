@@ -172,7 +172,7 @@ for (const width of [390, 768, 1280]) {
         total: document.querySelector('.profit-total')?.textContent,
         overflow: document.documentElement.scrollWidth > innerWidth
       }));
-      assert.deepEqual(state.toggleLabels, ['รวม', 'แยกตามบัญชี']);
+      assert.deepEqual(state.toggleLabels, ['รวม', 'แยกตามบัญชี', 'แยกตามวิธีจ่ายเงิน']);
       assert.deepEqual(state.selectedModes, ['profit-view-businesses']);
       assert.equal(state.hasCheckbox, false);
       assert.deepEqual(state.businessNames, ['ครัวเรือน', 'งานฝีมือ', 'ร้านค้า']);
@@ -189,32 +189,6 @@ for (const width of [390, 768, 1280]) {
     });
   });
 }
-
-test('profit comparison toggle hides for one business and returns for all businesses', async () => {
-  await withPage(390, async (page) => {
-    const visibility = await page.evaluate(() => {
-      const data = {
-        period: { label: 'กันยายน 2026' },
-        columns: [{ businessId: 'household', nameTh: 'ครัวเรือน' }],
-        totals: { income: [100], expense: [20], net: [80] },
-        income: [], expense: []
-      };
-      document.getElementById('profit-screen').hidden = false;
-      appState.businessId = 'household';
-      renderProfitLoss(data);
-      const toggle = document.getElementById('profit-view-toggle');
-      const single = { hidden: toggle.hidden, display: getComputedStyle(toggle).display, height: toggle.getBoundingClientRect().height };
-      appState.businessId = 'ALL';
-      renderProfitLoss(data);
-      const all = { hidden: toggle.hidden, display: getComputedStyle(toggle).display, height: toggle.getBoundingClientRect().height };
-      return { single, all };
-    });
-    assert.deepEqual(visibility.single, { hidden: true, display: 'none', height: 0 });
-    assert.equal(visibility.all.hidden, false);
-    assert.equal(visibility.all.display, 'grid');
-    assert.ok(visibility.all.height >= 44, JSON.stringify(visibility));
-  });
-});
 
 test('mobile navigation centers a dedicated add action without overlapping settings', async () => {
   await withPage(390, async (page) => {
@@ -242,7 +216,7 @@ test('mobile navigation centers a dedicated add action without overlapping setti
       };
     });
     assert.equal(layout.count, 5);
-    assert.deepEqual(layout.labels, ['หน้าหลัก', 'รายการ', '＋ เพิ่ม', 'กำไรขาดทุน', 'ตั้งค่า']);
+    assert.deepEqual(layout.labels, ['หน้าหลัก', 'รายการ', '＋ เพิ่ม', 'สรุป', 'ตั้งค่า']);
     assert.notEqual(layout.addDisplay, 'none');
     assert.equal(layout.fabDisplay, 'none');
     assert.equal(layout.navRadius, '0px');

@@ -89,6 +89,20 @@ function getDashboard(params) {
   });
 }
 
+// Rows for the period's transactions by payment method; a blank or unrecognised method goes to the '' row so the rows always add up to the totals.
+function paymentBreakdown_(transactions) {
+  const methods = ['cash', 'transfer', 'card', 'other', ''];
+  const counted = transactions.filter((item) => item.type === 'income' || item.type === 'expense');
+  const expenseTotal = counted.filter((item) => item.type === 'expense').reduce((sum, item) => sum + Number(item.amount), 0);
+  return methods.map((method) => {
+    const rows = counted.filter((item) => (methods.indexOf(item.paymentMethod) >= 0 ? item.paymentMethod : '') === method);
+    const total = (type) => rows.filter((item) => item.type === type).reduce((sum, item) => sum + Number(item.amount), 0);
+    const income = total('income');
+    const expense = total('expense');
+    return { method: method, income: income, expense: expense, net: income - expense, count: rows.length, expenseRatio: expenseTotal ? expense / expenseTotal : 0 };
+  }).filter((row) => row.count > 0);
+}
+
 function getProfitLoss(params) {
   return apiCall_(function () {
     requireUser_(); params = params || {};
@@ -107,6 +121,6 @@ function getProfitLoss(params) {
     const categories = readAll_('categories').filter((item)=>columnIds.indexOf(item.businessId)>=0);
     function rows(type){return categories.filter((item)=>item.type===type).map((category)=>{const amounts=columnIds.map((id)=>id===category.businessId?categoryEntries.filter((x)=>x.businessId===id&&x.type===type&&x.categoryId===category.id).reduce((s,x)=>s+Number(x.amount),0):0);return{categoryId:category.id,businessId:category.businessId,nameTh:category.nameTh,amounts:amounts,ratios:amounts.map((amount,index)=>totals[type][index]?amount/totals[type][index]:0)};});}
     const monthNames=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
-    return { period:{month:params.month,label:monthNames[Number(params.month.slice(5))-1]+' '+params.month.slice(0,4)},columns:columns,income:rows('income'),expense:rows('expense'),totals:totals };
+    return { period:{month:params.month,label:monthNames[Number(params.month.slice(5))-1]+' '+params.month.slice(0,4)},columns:columns,income:rows('income'),expense:rows('expense'),totals:totals,byPayment:paymentBreakdown_(scoped) };
   });
 }

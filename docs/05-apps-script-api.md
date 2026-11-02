@@ -152,7 +152,8 @@ data = {
   columns: [{ businessId, nameTh }],       // businessId='ALL' のときは事業ごとに列
   income: [{ categoryId, nameTh, amounts: [..列ごとの金額..] }],
   expense: [{ categoryId, nameTh, amounts: [...] }],
-  totals: { income: [...], expense: [...], net: [...] }
+  totals: { income: [...], expense: [...], net: [...] },
+  byPayment: [{ method: 'cash' | 'transfer' | 'card' | 'other' | '', income, expense, net, count, expenseRatio }]  // 取引のある行だけ。'' は支払方法が空または想定外
 }
 ```
 
