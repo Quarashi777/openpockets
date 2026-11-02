@@ -16,7 +16,7 @@ test('the general tab shows the saved week start and a Sunday start moves the we
     await page.selectOption('#general-week-start', 'sunday');
     await page.click('#general-settings-save');
     await page.waitForFunction(() => document.getElementById('general-settings-status').textContent === 'บันทึกแล้ว');
-    assert.deepEqual(calls.filter((call) => call.name === 'updateGeneralSettings').map((call) => call.args[0]), [{ weekStart: 'sunday' }]);
+    assert.deepEqual(calls.filter((call) => call.name === 'updateGeneralSettings').map((call) => call.args[0]), [{ weekStart: 'sunday', timezone: 'Asia/Bangkok' }]);
     assert.equal(server.readAll_('settings').find((row) => row.key === 'week_start').value, 'sunday');
 
     await page.evaluate(() => showScreen('dashboard'));

@@ -280,7 +280,7 @@ function receiptChildFields_(payload, detail, parent, businessId, items, created
 // The existing row is written last, so any earlier failure leaves it untouched; partial writes are then marked deleted and the image trashed.
 function attachReceiptToTransaction_(current, payload, detail) {
   requireOrderReceiptSchema_(detail);
-  const now = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
   const receiptId = Utilities.getUuid();
   const groups = detail.items.reduce((result, item) => {
     (result[item.businessId] || (result[item.businessId] = [])).push(item);
@@ -336,7 +336,7 @@ function createDetailedReceipt_(payload, detail, user, replaceCommitted) {
     const ids = readAll_('transactions').filter((row) => row.receiptId === parent.id && row.status === 'active').map((row) => row.id);
     return { id: ids[0], receiptId: parent.id, transactionIds: ids };
   }
-  const now = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
   let savedImage = null;
   if (!parent) {
     const receiptId = Utilities.getUuid();
@@ -391,7 +391,7 @@ function validateTransactionPayload_(payload) {
     throw appError_('VALIDATION_ERROR', 'คำขอบันทึกไม่ถูกต้อง');
   }
   if (['income', 'expense'].indexOf(payload.type) === -1) throw appError_('VALIDATION_ERROR', 'ประเภทไม่ถูกต้อง');
-  const today = Utilities.formatDate(new Date(), APP_TIMEZONE, 'yyyy-MM-dd');
+  const today = Utilities.formatDate(new Date(), appTimezone_(), 'yyyy-MM-dd');
   if (!isValidDateString_(payload.date) || payload.date > addDaysToDateString_(today, 1)) throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
   const amount = Number(payload.amount);
   if (!/^\d+(?:\.\d{1,2})?$/.test(String(payload.amount).trim()) || !Number.isFinite(amount) || amount <= 0 || amount >= 1000000000) {
@@ -423,7 +423,7 @@ function createTransaction(payload) {
       if (existing && existing.status !== 'active') throw appError_('CONFLICT', 'รายการนี้ถูกลบแล้ว กรุณาเริ่มรายการใหม่');
       if (existing && (existing.commitState === '' || existing.commitState === 'committed')) return { id: existing.id };
       const id = existing ? existing.id : Utilities.getUuid();
-      const now = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+      const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
       let receipt = null;
       if (!existing) {
         try {
@@ -527,7 +527,7 @@ function updateTransaction(id, patch) {
       if (parent && detail) return createDetailedReceipt_(Object.assign({}, merged, { inputMethod: 'photo' }), detail, user, true);
       const changes = keys.filter((key) => ['receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch'].indexOf(key) < 0)
         .reduce((result, key) => { result[key] = merged[key]; return result; }, {});
-      changes.updatedAt = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+      changes.updatedAt = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
       if (detail) {
         updateRow_('transactions', id, { commitState: 'pending', updatedAt: changes.updatedAt });
         replaceReceiptItems_(id, detail, changes.updatedAt);
@@ -554,7 +554,7 @@ function deleteTransaction(id, expectedUpdatedAt) {
       if (user.role !== 'owner' && current.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (parent && user.role !== 'owner' && parent.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (!expectedUpdatedAt || current.updatedAt !== expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
-      const updatedAt = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+      const updatedAt = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
       if (parent && !cleanup) updateRow_('receipts', parent.id, { status: 'deleted', commitState: 'pending' });
       const transactionIds = parent ? readAll_('transactions').filter((row) => row.receiptId === parent.id).map((row) => row.id) : [id];
       transactionIds.forEach((transactionId) => updateRow_('transactions', transactionId, { status: 'deleted', updatedAt: updatedAt }));

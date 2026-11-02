@@ -16,7 +16,7 @@ function subject(apiResponse, options = {}) {
   };
   Object.entries(rows).forEach(([name, values]) => { const sheet = spreadsheet.insertSheet(name); sheet.getRange(1, 1, values.length, values[0].length).setValues(values); });
   let calls = 0;
-  const context = loadAppsScript([src('ApiResponse.gs'), src('SheetRepo.gs'), src('AuthService.gs'), src('ReceiptCalculation.gs'), src('ReceiptService.gs'), src('AiProviders.gs'), src('AiProviderAnthropic.gs'), src('AiProviderGemini.gs'), src('AiProviderOpenAiCompat.gs')], {
+  const context = loadAppsScript([src('ApiResponse.gs'), src('SheetRepo.gs'), src('AuthService.gs'), src('ReceiptCalculation.gs'), src('GeneralSettings.gs'), src('ReceiptService.gs'), src('AiProviders.gs'), src('AiProviderAnthropic.gs'), src('AiProviderGemini.gs'), src('AiProviderOpenAiCompat.gs')], {
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet },
     Session: { getActiveUser: () => ({ getEmail: () => options.email || 'owner@example.com' }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => options.noKey ? '' : 'secret-test-key' }) },

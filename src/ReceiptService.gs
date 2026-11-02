@@ -18,14 +18,14 @@ function receiptAnalysisFailed_() {
 }
 
 function receiptToday_() {
-  return Utilities.formatDate(new Date(), typeof APP_TIMEZONE === 'undefined' ? 'Asia/Bangkok' : APP_TIMEZONE, 'yyyy-MM-dd');
+  return Utilities.formatDate(new Date(), appTimezone_(), 'yyyy-MM-dd');
 }
 
-function receiptUserPrompt_(categories, today, selectedBusinessId) {
+function receiptUserPrompt_(categories, today, selectedBusinessId, timezone) {
   const rows = categories.map((category) => '- ' + category.businessId + ' | ' + category.type + ' | ' + category.id + ' | ' + category.nameEn + ' | ' + (category.keywords || '')).join('\n');
   return `Extract the following fields from this receipt image.
 
-Today's date is ${today} (Asia/Bangkok).
+Today's date is ${today} (${timezone}).
 
 The user selected business "${selectedBusinessId}" before analysis. Use only that business for the transaction and every item. Do not infer or switch to another business.
 
@@ -160,7 +160,7 @@ function analyzeReceipt(payload) {
 
 function receiptAnalyzeWith_(config, categories, businessId, image) {
   const today = receiptToday_();
-  const input = { system: RECEIPT_SYSTEM_PROMPT, text: receiptUserPrompt_(categories, today, businessId), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
+  const input = { system: RECEIPT_SYSTEM_PROMPT, text: receiptUserPrompt_(categories, today, businessId, appTimezone_()), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
   try {
     const text = aiGenerate_(config, input).text;
     const parsed = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));

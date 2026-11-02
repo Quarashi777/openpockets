@@ -117,8 +117,11 @@ function createDashboardRequestScheduler(request, setTimer, clearTimer) {
   };
 }
 
-function todayInBangkok() {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+// The owner's timezone from getBootstrap().general, the same value the server uses; the default until it has loaded.
+function appTimezone() { return typeof bootstrapData !== 'undefined' && bootstrapData && bootstrapData.general && bootstrapData.general.timezone || 'Asia/Bangkok'; }
+
+function todayInAppTimezone() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: appTimezone(), year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const values = {}; parts.forEach(function (part) { values[part.type] = part.value; });
   return values.year + '-' + values.month + '-' + values.day;
 }
@@ -162,7 +165,7 @@ function periodLabelText(range, anchorDate) {
 }
 function displayDate(dateString) { const parts = dateString.split('-'); return parts[2] + '/' + parts[1] + '/' + parts[0]; }
 
-var appState = createInitialState(typeof document === 'undefined' ? '2026-09-10' : todayInBangkok());
+var appState = createInitialState(typeof document === 'undefined' ? '2026-09-10' : todayInAppTimezone());
 var bootstrapData = null;
 var dashboardDataLoaded = false;
 var dashboardStale = false;
@@ -361,7 +364,7 @@ var savedTransaction = null;
 function formValue(id){return document.getElementById(id).value;}
 function currentForm(){return{type:formValue('form-type'),businessId:formValue('form-business'),date:formValue('form-date'),amount:formValue('form-amount'),categoryId:formValue('form-category'),vendor:formValue('form-vendor'),paymentMethod:formValue('form-payment'),note:formValue('form-note')};}
 function refreshFormCategories(){const select=document.getElementById('form-category');const selected=select.value;select.textContent='';const blank=document.createElement('option');blank.value='';blank.textContent='กรุณาเลือก';select.appendChild(blank);categoriesForForm(bootstrapData.categories,formValue('form-business'),formValue('form-type')).forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;select.appendChild(option);});select.value=selected;}
-function showManualForm(item){formGeneration+=1;if(typeof clearReceiptImage==='function')clearReceiptImage();document.getElementById('form-errors').hidden=true;clearSaveFailure();document.getElementById('form-save').disabled=false;document.getElementById('form-save').textContent='บันทึก';editingTransaction=item||null;if(!item)draftRequestId=draftRequestIdFor(null,function(){return crypto.randomUUID();});showScreen('form');const business=document.getElementById('form-business');business.textContent='';const blank=document.createElement('option');blank.value='';blank.textContent='กรุณาเลือกธุรกิจ';business.appendChild(blank);bootstrapData.businesses.forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;business.appendChild(option);});document.getElementById('form-type').value=item?item.type:'expense';business.value=item?item.businessId:(appState.businessId==='ALL'?'':appState.businessId);document.getElementById('form-date').value=item?item.date:todayInBangkok();document.getElementById('form-amount').value=item?item.amount:'';document.getElementById('form-vendor').value=item?item.vendor:'';document.getElementById('form-payment').value=item?item.paymentMethod:'';document.getElementById('form-note').value=item?item.note:'';refreshFormCategories();document.getElementById('form-category').value=item?item.categoryId:'';document.getElementById('form-delete').hidden=!item;document.getElementById('form-title').textContent=item?'แก้ไขรายการ':'เพิ่มรายการ';}
+function showManualForm(item){formGeneration+=1;if(typeof clearReceiptImage==='function')clearReceiptImage();document.getElementById('form-errors').hidden=true;clearSaveFailure();document.getElementById('form-save').disabled=false;document.getElementById('form-save').textContent='บันทึก';editingTransaction=item||null;if(!item)draftRequestId=draftRequestIdFor(null,function(){return crypto.randomUUID();});showScreen('form');const business=document.getElementById('form-business');business.textContent='';const blank=document.createElement('option');blank.value='';blank.textContent='กรุณาเลือกธุรกิจ';business.appendChild(blank);bootstrapData.businesses.forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;business.appendChild(option);});document.getElementById('form-type').value=item?item.type:'expense';business.value=item?item.businessId:(appState.businessId==='ALL'?'':appState.businessId);document.getElementById('form-date').value=item?item.date:todayInAppTimezone();document.getElementById('form-amount').value=item?item.amount:'';document.getElementById('form-vendor').value=item?item.vendor:'';document.getElementById('form-payment').value=item?item.paymentMethod:'';document.getElementById('form-note').value=item?item.note:'';refreshFormCategories();document.getElementById('form-category').value=item?item.categoryId:'';document.getElementById('form-delete').hidden=!item;document.getElementById('form-title').textContent=item?'แก้ไขรายการ':'เพิ่มรายการ';}
 function renderSavedTransaction(target){const business=bootstrapData.businesses.find(function(item){return item.id===target.businessId;});document.getElementById('saved-transaction-summary').textContent=target.date+' · '+(business?business.nameTh:target.businessId)+' · '+formatMoney(target.amount);}
 async function showTransactionForm(item){showManualForm(item);const generation=formGeneration;if(!item||!item.receiptUrl)return;const result=await apiRequest('getTransactionDetail',[item.id]);if(generation!==formGeneration||appState.screen!=='form')return;if(!result||!result.ok){const box=document.getElementById('form-errors');box.hidden=false;box.textContent=result&&result.error?result.error.message:'ไม่สามารถโหลดใบเสร็จได้';return;}const detail=result.data;const state=typeof receiptStateFromSavedDetail==='function'?receiptStateFromSavedDetail(detail,item.businessId):null;if(!state)return;editingTransaction=Object.assign({},item,{updatedAt:detail.receipt?detail.receipt.updatedAt:item.updatedAt});receiptImageState={previewUrl:(detail.receipt&&detail.receipt.receiptUrl)||item.receiptUrl,detailState:state,existingReceiptId:detail.receipt&&detail.receipt.id};document.getElementById('form-amount').value=state.receiptSummary.paymentTotalSatang/100;renderReceiptPreview();renderReceiptDetails();}
 async function viewSavedTransaction(){if(!savedTransaction)return;appState.businessId=savedTransaction.businessId;appState.anchorDate=savedTransaction.date;renderTabs();document.getElementById('filter-from').value=savedTransaction.date;document.getElementById('filter-to').value=savedTransaction.date;customListRange={from:savedTransaction.date,to:savedTransaction.date};dashboardStale=true;showScreen('transactions');}
@@ -506,6 +509,8 @@ async function startApp() {
   document.getElementById('dashboard').hidden = false;
   document.getElementById('add-transaction').hidden = false;
   bootstrapData = result.data; document.getElementById('user-name').textContent = result.data.user.displayName;
+  // The page started on the default timezone's today; start again on the owner's.
+  appState.anchorDate = todayInAppTimezone(); syncListDatesToPeriod();
   renderNavigation(); renderTabs(); await loadDashboard();
 }
 

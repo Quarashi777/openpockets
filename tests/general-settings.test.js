@@ -7,7 +7,7 @@ const { loadAppsScript } = require('./helpers/apps-script-env');
 const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spreadsheet');
 
 const SRC = path.resolve(__dirname, '../src');
-const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'GeneralSettings.gs', 'DateService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs'];
+const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'GeneralSettings.gs', 'DateService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs'];
 
 function subject() {
   let held = false;
@@ -33,8 +33,11 @@ test('general settings default to the current behaviour and ignore unknown value
     assert.equal(context.generalSettingsFrom_(rows).weekStart, expected, JSON.stringify(rows));
   }
   const admin = JSON.parse(JSON.stringify(context.getAdminData().data.generalSettings));
-  assert.deepEqual(admin, { weekStart: 'monday' });
-  assert.deepEqual(JSON.parse(JSON.stringify(context.getBootstrap().data.general)), { weekStart: 'monday' });
+  assert.deepEqual(admin, { weekStart: 'monday', timezone: 'Asia/Bangkok' });
+  assert.deepEqual(JSON.parse(JSON.stringify(context.getBootstrap().data.general)), { weekStart: 'monday', timezone: 'Asia/Bangkok' });
+  for (const [rows, expected] of [[{}, 'Asia/Bangkok'], [{ timezone: 'Asia/Tokyo' }, 'Asia/Tokyo'], [{ timezone: 'Mars/Base' }, 'Asia/Bangkok'], [{ timezone: 'asia/tokyo' }, 'Asia/Bangkok']]) {
+    assert.equal(context.generalSettingsFrom_(rows).timezone, expected, JSON.stringify(rows));
+  }
 });
 
 test('the owner saves the week start under the lock, adding the row when an old sheet lacks it', () => {
@@ -42,22 +45,25 @@ test('the owner saves the week start under the lock, adding the row when an old 
   const sheet = s.context.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('settings');
   sheet.values = sheet.values.filter((row) => row[0] !== 'week_start');
   assert.equal(s.setting('week_start'), undefined);
-  const result = s.context.updateGeneralSettings({ weekStart: 'sunday' });
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, data: { weekStart: 'sunday' } });
+  const result = s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo' });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, data: { weekStart: 'sunday', timezone: 'Asia/Tokyo' } });
   assert.equal(s.setting('week_start'), 'sunday');
-  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday' }).ok, true);
+  assert.equal(s.setting('timezone'), 'Asia/Tokyo');
+  assert.equal(s.context.appTimezone_(), 'Asia/Tokyo');
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok' }).ok, true);
   assert.equal(s.setting('week_start'), 'monday');
   assert.equal(s.context.readAll_('settings').filter((row) => row.key === 'week_start').length, 1);
 });
 
 test('invalid values and members are refused without writing', () => {
   const s = subject();
-  for (const payload of [{ weekStart: 'friday' }, { weekStart: '' }, {}, null]) {
+  for (const payload of [{ weekStart: 'friday', timezone: 'Asia/Bangkok' }, { weekStart: '', timezone: 'Asia/Bangkok' }, { weekStart: 'monday', timezone: 'Mars/Base' }, { weekStart: 'monday' }, {}, null]) {
     assert.equal(s.context.updateGeneralSettings(payload).error.code, 'VALIDATION_ERROR');
   }
   s.context.withMasterLock_(() => s.context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true, createdAt: '2026-10-19' }));
   s.context.currentEmail = 'member@example.com';
-  assert.equal(s.context.updateGeneralSettings({ weekStart: 'sunday' }).error.code, 'UNAUTHORIZED');
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo' }).error.code, 'UNAUTHORIZED');
+  assert.equal(s.setting('timezone'), 'Asia/Bangkok');
   assert.equal(s.setting('week_start'), 'monday');
 });
 
@@ -92,4 +98,31 @@ test('weekly dashboard buckets follow the week start', () => {
   // Sunday 11 Oct closes the Monday week of 5 Oct but opens the Sunday week of 11 Oct.
   assert.deepEqual(JSON.parse(JSON.stringify(monday.series.map((item) => item.expense))), [0, 10, 5, 0, 0]);
   assert.deepEqual(JSON.parse(JSON.stringify(sunday.series.map((item) => item.expense))), [0, 0, 15, 0, 0]);
+});
+
+test('the server uses the saved timezone for today, timestamps and the receipt prompt, never a fixed zone', () => {
+  const s = subject();
+  const zones = [];
+  s.context.Utilities.formatDate = (_date, zone) => { zones.push(zone); return '2026-10-19'; };
+  s.context.appTimezone_();
+  assert.equal(s.context.receiptToday_(), '2026-10-19');
+  assert.deepEqual(zones, ['Asia/Bangkok']);
+  s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'America/New_York' });
+  zones.length = 0;
+  s.context.receiptToday_();
+  assert.deepEqual(zones, ['America/New_York']);
+  assert.match(s.context.receiptUserPrompt_([], '2026-10-19', 'household', s.context.appTimezone_()), /Today's date is 2026-10-19 \(America\/New_York\)/);
+  const source = ['TransactionService.gs', 'MasterService.gs', 'ReceiptService.gs'].map((name) => fs.readFileSync(path.join(SRC, name), 'utf8')).join(' ');
+  assert.doesNotMatch(source, /APP_TIMEZONE|'Asia\/Bangkok'/);
+});
+
+test('client today follows the loaded timezone, matching the server zone', () => {
+  const client = vm.createContext({ console, Intl, Date: class extends Date { constructor(...args) { super(...(args.length ? args : ['2026-10-19T20:30:00Z'])); } static now() { return Date.parse('2026-10-19T20:30:00Z'); } }, setTimeout, clearTimeout });
+  vm.runInContext(fs.readFileSync(path.join(SRC, 'ui', 'app.html'), 'utf8').replace(/<\/?script>/g, ''), client);
+  // 20:30 UTC is already the 20th in Bangkok and Tokyo but still the 19th in New York and London.
+  for (const [zone, today] of [[null, '2026-10-20'], ['Asia/Bangkok', '2026-10-20'], ['Asia/Tokyo', '2026-10-20'], ['America/New_York', '2026-10-19'], ['Europe/London', '2026-10-19']]) {
+    client.bootstrapData = zone ? { general: { timezone: zone } } : null;
+    assert.equal(client.todayInAppTimezone(), today, String(zone));
+  }
+  assert.doesNotMatch(fs.readFileSync(path.join(SRC, 'ui', 'app.html'), 'utf8'), /timeZone: 'Asia\/Bangkok'/);
 });

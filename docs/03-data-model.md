@@ -111,7 +111,7 @@ key-value形式。
 | key | 初期値 | 説明 |
 |---|---|---|
 | currency | THB | 通貨コード |
-| timezone | Asia/Bangkok | タイムゾーン |
+| timezone | Asia/Bangkok | タイムゾーン。設定 > `ทั่วไป` で owner が選ぶ（よく使う12個から）。「今日」の判定（初期の期間、未来日の補正、レシート解析の今日）と `created_at` / `updated_at` に使う。Apps Script のプロジェクトのタイムゾーンには頼らない。行が無い・不正な値なら `Asia/Bangkok`。取引の `date` は文字列で保存するので、変えても過去の日付は変わらない |
 | drive_root_folder_id | （セットアップ時に設定） | レシート保管のルートフォルダID |
 | ai_provider | anthropic | AI接続先 id（anthropic / gemini / openai / xai / openrouter / custom） |
 | ai_model | claude-sonnet-5 | モデル id。設定画面で接続先のモデル一覧から選ぶ |

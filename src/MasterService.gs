@@ -13,7 +13,7 @@ function initializeSheets_() {
   }
   if (existing.length > 0) throw new Error('Spreadsheet schema is incomplete');
 
-  const createdAt = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const createdAt = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
   const rowsBySheet = {
     transactions: [],
     businesses: INITIAL_BUSINESSES.map((row) => row.concat(createdAt)),
@@ -98,7 +98,7 @@ function createBusiness(payload) {
       const rootId = (readAll_('settings').find((item) => item.key === 'drive_root_folder_id') || {}).value;
       if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
       folder = DriveApp.getFolderById(rootId).createFolder(id);
-      appendRow_('businesses', { id:id,nameTh:nameTh,nameEn:nameEn,active:true,sortOrder:businesses.reduce((max,item)=>Math.max(max,Number(item.sortOrder)||0),0)+1,driveFolderId:folder.getId(),createdAt:Utilities.formatDate(new Date(),APP_TIMEZONE,"yyyy-MM-dd'T'HH:mm:ssXXX") });
+      appendRow_('businesses', { id:id,nameTh:nameTh,nameEn:nameEn,active:true,sortOrder:businesses.reduce((max,item)=>Math.max(max,Number(item.sortOrder)||0),0)+1,driveFolderId:folder.getId(),createdAt:Utilities.formatDate(new Date(),appTimezone_(),"yyyy-MM-dd'T'HH:mm:ssXXX") });
       return { id:id };
     } catch (error) { if (folder) folder.setTrashed(true); throw error; }
     finally { lock.releaseLock(); }
@@ -145,11 +145,13 @@ function updateGeneralSettings(payload) {
   return apiCall_(function () {
     requireOwner_();
     const weekStart = String(payload && payload.weekStart || '');
-    if (GENERAL_WEEK_STARTS.indexOf(weekStart) < 0) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
+    const timezone = String(payload && payload.timezone || '');
+    if (GENERAL_WEEK_STARTS.indexOf(weekStart) < 0 || GENERAL_TIMEZONES.indexOf(timezone) < 0) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
     return withMasterLock_(function () {
       requireOwner_();
       upsertSetting_('week_start', weekStart);
-      return generalSettingsFrom_({ week_start: weekStart });
+      upsertSetting_('timezone', timezone);
+      return generalSettingsFrom_({ week_start: weekStart, timezone: timezone });
     });
   });
 }
@@ -173,7 +175,7 @@ function archiveCategory(payload) {
 function normalizeEmail_(value) { return String(value || '').trim().toLowerCase(); }
 
 function createUser(payload) {
-  return apiCall_(function(){requireOwner_();payload=payload||{};const email=normalizeEmail_(payload.email);const displayName=String(payload.displayName||'').trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!displayName||['owner','member'].indexOf(payload.role)<0)throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{if(readAll_('users').some((item)=>normalizeEmail_(item.email)===email))throw appError_('CONFLICT','ผู้ใช้นี้มีอยู่แล้ว');appendRow_('users',{email:email,displayName:displayName,role:payload.role,active:true,createdAt:Utilities.formatDate(new Date(),APP_TIMEZONE,"yyyy-MM-dd'T'HH:mm:ssXXX")});return{email:email};}finally{lock.releaseLock();}});
+  return apiCall_(function(){requireOwner_();payload=payload||{};const email=normalizeEmail_(payload.email);const displayName=String(payload.displayName||'').trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!displayName||['owner','member'].indexOf(payload.role)<0)throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{if(readAll_('users').some((item)=>normalizeEmail_(item.email)===email))throw appError_('CONFLICT','ผู้ใช้นี้มีอยู่แล้ว');appendRow_('users',{email:email,displayName:displayName,role:payload.role,active:true,createdAt:Utilities.formatDate(new Date(),appTimezone_(),"yyyy-MM-dd'T'HH:mm:ssXXX")});return{email:email};}finally{lock.releaseLock();}});
 }
 
 function updateUser(payload) {
