@@ -90,7 +90,7 @@ function createBusiness(payload) {
   return apiCall_(function () {
     requireOwner_(); payload = payload || {};
     const nameTh = String(payload.nameTh || '').trim(); const nameEn = String(payload.nameEn || '').trim(); const baseId = businessIdFromName_(nameEn);
-    if (!nameTh || !nameEn || !baseId) throw appError_('VALIDATION_ERROR', 'ข้อมูลธุรกิจไม่ถูกต้อง');
+    if (!nameTh || !nameEn || !baseId) throw appError_('VALIDATION_ERROR', 'ข้อมูลบัญชีไม่ถูกต้อง');
     const lock = LockService.getScriptLock(); lock.waitLock(30000); let folder = null;
     try {
       const businesses = readAll_('businesses'); let id = baseId; let suffix = 2;
@@ -112,7 +112,7 @@ function withMasterLock_(operation) {
 }
 
 function archiveBusiness(payload) {
-  return apiCall_(function () { return withMasterLock_(function () { requireOwner_(); const business=payload&&findById_('businesses',payload.id);if(!business)throw appError_('NOT_FOUND','ไม่พบธุรกิจนี้');updateRow_('businesses',business.id,{active:false});return{id:business.id}; }); });
+  return apiCall_(function () { return withMasterLock_(function () { requireOwner_(); const business=payload&&findById_('businesses',payload.id);if(!business)throw appError_('NOT_FOUND','ไม่พบบัญชีนี้');updateRow_('businesses',business.id,{active:false});return{id:business.id}; }); });
 }
 
 function getAdminData() {

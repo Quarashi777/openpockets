@@ -568,19 +568,24 @@ test('changing the form during analysis is treated as a failure with the analyze
   assert.deepEqual(result, { button: { hidden: false, disabled: false, text: 'วิเคราะห์ใบเสร็จ' }, errorShown: true, amount: '' });
 }));
 
-test('with no business selected the image waits for the analyze button without an error', () => withApp(async page => {
+test('opening the form under ทั้งหมด selects the first account so the image analyzes at once', () => withApp(async page => {
   await autoAnalyzeSetup(page, 'ALL');
   const result = await page.evaluate(async () => {
     const hint = document.getElementById('receipt-business-hint');
+    const business = formValue('form-business');
     await select('a');
-    const waiting = { calls: calls.slice(), button: button(), errorShown: !document.getElementById('form-errors').hidden, hint: hint.hidden ? null : hint.textContent };
-    const business = document.getElementById('form-business');
-    business.value = 'household'; business.dispatchEvent(new Event('change'));
-    const chosen = { hint: hint.hidden ? null : hint.textContent };
-    const pending = analyzeSelectedReceipt();
-    resolvers.a(okResult(10)); await pending;
-    return { waiting, chosen, calls, amount: formValue('form-amount') };
+    resolvers.a(okResult(10)); await new Promise(r => setTimeout(r));
+    return { business, calls, hint: hint.hidden ? null : hint.textContent, amount: formValue('form-amount') };
   });
-  assert.deepEqual(result, { waiting: { calls: [], button: { hidden: false, disabled: false, text: 'วิเคราะห์ใบเสร็จ' }, errorShown: false, hint: 'กรุณาเลือกธุรกิจ' },
-    chosen: { hint: null }, calls: ['a'], amount: '10' });
+  assert.deepEqual(result, { business: 'household', calls: ['a'], hint: null, amount: '10' });
+}));
+
+test('with no active account the form shows the settings hint and cannot save', () => withApp(async page => {
+  const result = await page.evaluate(() => {
+    bootstrapData.businesses = []; appState.businessId = 'ALL'; showManualForm(null);
+    const business = document.getElementById('form-business');
+    const options = Array.from(business.options).map(option => ({ value: option.value, text: option.textContent, disabled: option.disabled }));
+    return { options, selectDisabled: business.disabled, saveDisabled: document.getElementById('form-save').disabled };
+  });
+  assert.deepEqual(result, { options: [{ value: '', text: 'กรุณาลงทะเบียนบัญชีในหน้าตั้งค่า', disabled: true }], selectDisabled: true, saveDisabled: true });
 }));

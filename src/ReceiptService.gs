@@ -148,7 +148,7 @@ function analyzeReceipt(payload) {
         payload.mimeType !== 'image/jpeg') throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
     const activeBusinesses = readAll_('businesses').filter((item) => isTrue_(item.active));
     const business = activeBusinesses.find((item) => item.id === payload.businessId);
-    if (!business) throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+    if (!business) throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
     const settings = readAll_('settings').reduce((result, item) => { result[item.key] = item.value; return result; }, {});
     const config = aiSettingsFromRows_(settings);

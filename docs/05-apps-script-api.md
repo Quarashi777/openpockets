@@ -186,7 +186,7 @@ data = {
 | date | `YYYY-MM-DD` 形式、未来日は今日+1日まで | วันที่ไม่ถูกต้อง |
 | amount | 数値、0より大きい、1,000,000,000未満 | จำนวนเงินไม่ถูกต้อง |
 | categoryId | 存在し、`business_id` と `type` が一致し `active=TRUE` | หมวดหมู่ไม่ถูกต้อง |
-| businessId | 存在し `active=TRUE` | ไม่พบธุรกิจนี้ |
+| businessId | 存在し `active=TRUE` | ไม่พบบัญชีนี้ |
 | image | 10MB以下、`image/jpeg` のみ（画面側で JPEG に変換して送る） | ไฟล์รูปไม่ถูกต้อง |
 | requestId | UUID形式 | คำขอบันทึกไม่ถูกต้อง |
 

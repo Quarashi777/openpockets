@@ -10,7 +10,7 @@ test('owner: settings lists ทั่วไป first and opens on it', async () 
   try {
     await page.evaluate(() => showScreen('settings'));
     await page.waitForFunction(() => document.getElementById('status').hidden);
-    assert.deepEqual(await tabs(page), [['ทั่วไป', 'true'], ['การตั้งค่า AI', 'false'], ['ธุรกิจ', 'false'], ['หมวดหมู่', 'false'], ['ผู้ใช้', 'false']]);
+    assert.deepEqual(await tabs(page), [['ทั่วไป', 'true'], ['การตั้งค่า AI', 'false'], ['บัญชี', 'false'], ['หมวดหมู่', 'false'], ['ผู้ใช้', 'false']]);
     assert.deepEqual(await shown(page), ['general']);
     if (process.env.SHOT_DIR) for (const [name, width] of [['pc', 1280], ['phone', 390]]) {
       await page.setViewportSize({ width, height: 900 });

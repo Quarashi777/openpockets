@@ -55,7 +55,7 @@ test('createTransaction writes audit fields once for duplicate requestId', () =>
 for (const [patch, message] of [
   [{ amount: 0 }, 'จำนวนเงินไม่ถูกต้อง'],
   [{ date: '2026-02-30' }, 'วันที่ไม่ถูกต้อง'],
-  [{ businessId: 'ALL' }, 'ไม่พบธุรกิจนี้'],
+  [{ businessId: 'ALL' }, 'ไม่พบบัญชีนี้'],
   [{ categoryId: 'ws_materials' }, 'หมวดหมู่ไม่ถูกต้อง'],
   [{ requestId: 'bad' }, 'คำขอบันทึกไม่ถูกต้อง']
 ]) {

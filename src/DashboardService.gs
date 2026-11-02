@@ -53,7 +53,7 @@ function getDashboard(params) {
     }
     const businesses = context.businesses;
     if (params.businessId !== 'ALL' && !businesses.some((business) => business.id === params.businessId)) {
-      throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+      throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     }
     const categories = context.categories;
     const period = getPeriod_(params.range, params.anchorDate, generalSettingsFrom_(context.settings.reduce((result, item) => { result[item.key] = item.value; return result; }, {})).weekStart);
@@ -93,7 +93,7 @@ function getProfitLoss(params) {
     requireUser_(); params = params || {};
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(params.month || ''))) throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
     const businesses = readAll_('businesses').sort((a,b)=>Number(a.sortOrder)-Number(b.sortOrder));
-    if (params.businessId !== 'ALL' && !businesses.some((item)=>item.id===params.businessId)) throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+    if (params.businessId !== 'ALL' && !businesses.some((item)=>item.id===params.businessId)) throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     const committedReceipts = committedReceiptIds_();
     const monthTransactions = readAll_('transactions').filter((item)=>committedTransaction_(item,committedReceipts)&&String(item.date).slice(0,7)===params.month);
     const usedIds = monthTransactions.map((item)=>item.businessId);

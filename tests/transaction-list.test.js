@@ -106,7 +106,7 @@ function legacyListTransactions_(params) {
     }
     const businesses = readAll_('businesses');
     if (params.businessId !== 'ALL' && !businesses.some((business) => business.id === params.businessId)) {
-      throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+      throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     }
     const categories = readAll_('categories');
     const users = readAll_('users');

@@ -167,7 +167,7 @@ for (const width of [375, 768, 1280]) {
       await page.locator('#app').evaluate(element => { element.dataset.screen = 'settings'; });
       await page.locator('#settings-screen').evaluate(element => { element.hidden = false; });
       await page.locator('#business-settings-list').evaluate(element => {
-        element.innerHTML = '<article class="settings-row category-settings-row"><div class="settings-row-main"><strong>ธุรกิจขายสินค้าบรรจุถุงขนาดเล็กสำหรับร้านค้าปลีก</strong><span class="settings-email">very-long-finance-user-address-for-responsive-verification@example-business-domain.test</span></div><div class="settings-actions"><button>แก้ไข</button><button>เก็บถาวร</button></div></article>';
+        element.innerHTML = '<article class="settings-row category-settings-row"><div class="settings-row-main"><strong>บัญชีขายสินค้าบรรจุถุงขนาดเล็กสำหรับร้านค้าปลีก</strong><span class="settings-email">very-long-finance-user-address-for-responsive-verification@example-business-domain.test</span></div><div class="settings-actions"><button>แก้ไข</button><button>เก็บถาวร</button></div></article>';
       });
       const metrics = await page.evaluate(() => {
         const nav = document.getElementById('bottom-nav').getBoundingClientRect();

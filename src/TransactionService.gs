@@ -55,7 +55,7 @@ function listTransactions(params) {
     }
     const businesses = context.businesses;
     if (params.businessId !== 'ALL' && !businesses.some((business) => business.id === params.businessId)) {
-      throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+      throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     }
     const categories = context.categories;
     const users = context.users;
@@ -400,7 +400,7 @@ function validateTransactionPayload_(payload) {
     throw appError_('VALIDATION_ERROR', 'จำนวนเงินไม่ถูกต้อง');
   }
   const business = readAll_('businesses').find((item) => item.id === payload.businessId && isTrue_(item.active));
-  if (!business || payload.businessId === 'ALL') throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
+  if (!business || payload.businessId === 'ALL') throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
   const category = readAll_('categories').find((item) => item.id === payload.categoryId && item.businessId === payload.businessId && item.type === payload.type && isTrue_(item.active));
   if (!category) throw appError_('VALIDATION_ERROR', 'หมวดหมู่ไม่ถูกต้อง');
   if (['manual', 'photo'].indexOf(payload.inputMethod) === -1) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');

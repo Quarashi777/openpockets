@@ -132,7 +132,7 @@ test('only ทั้งหมด in the yearly view shows the doughnut by busine
     await render(page, { range: 'month', businessId: 'ALL' }, bars());
     const yearly = await read();
     assert.deepEqual(yearly.labels, ['ครัวเรือน', 'งานฝีมือ', 'สตูดิโอ']);
-    assert.equal(yearly.title, 'สัดส่วนรายจ่ายตามธุรกิจ');
+    assert.equal(yearly.title, 'สัดส่วนรายจ่ายตามบัญชี');
     const expected = await page.evaluate(() => ['household', 'workshop', 'studio'].map(businessColor));
     assert.deepEqual(yearly.colors, expected);
 
