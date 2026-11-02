@@ -3,7 +3,7 @@ const RECEIPT_SYSTEM_PROMPT = 'You extract structured data from Thai retail rece
 function receiptAnthropicConfig_(settings) {
   const model = String(settings.anthropic_model || '').trim();
   const effort = String(settings.anthropic_effort || '').trim();
-  if (['claude-sonnet-5', 'claude-sonnet-4-6'].indexOf(model) < 0 || ['low', 'medium', 'high'].indexOf(effort) < 0) throw appError_('CONFIG_ERROR', 'การตั้งค่า Claude ไม่ถูกต้อง กรุณาตรวจสอบการตั้งค่า');
+  if (['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6'].indexOf(model) < 0 || ['low', 'medium', 'high'].indexOf(effort) < 0) throw appError_('CONFIG_ERROR', 'การตั้งค่า Claude ไม่ถูกต้อง กรุณาตรวจสอบการตั้งค่า');
   return { model: model, effort: effort };
 }
 

@@ -106,6 +106,12 @@ test('testAnthropicSettings checks Sonnet 5 low before changing any setting', ()
   assert.equal(result.ok, true); const request = JSON.parse(s.context.lastRequest.payload); assert.equal(request.model, 'claude-sonnet-5'); assert.deepEqual(request.output_config, { effort: 'low' }); assert.equal(request.messages[0].content[0].type, 'text');
 });
 
+test('testAnthropicSettings accepts Sonnet 5.5', () => {
+  const s = subject({ model: 'claude-sonnet-5-5', usage: { input_tokens: 1 }, content: [{ type: 'text', text: 'OK' }] });
+  const result = s.context.testAnthropicSettings({ model: 'claude-sonnet-5-5', effort: 'low' });
+  assert.equal(result.ok, true); const request = JSON.parse(s.context.lastRequest.payload); assert.equal(request.model, 'claude-sonnet-5-5');
+});
+
 test('analyzeReceipt normalizes line items, discounts, tax modes and unknown values', () => {
   const response = { content: [{ text: JSON.stringify({
     type: 'expense', date: '2026-09-01', amount: '107.00', vendor: 'Market', category_id: 'hh_food', confidence: 0.9,
