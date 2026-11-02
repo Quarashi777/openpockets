@@ -16,23 +16,24 @@ async function loadSettings(){const result=await apiRequest('getAdminData');if(!
 var GENERAL_TIMEZONES=['Asia/Bangkok','Asia/Ho_Chi_Minh','Asia/Jakarta','Asia/Singapore','Asia/Manila','Asia/Shanghai','Asia/Tokyo','Asia/Seoul','Asia/Kolkata','Europe/London','America/New_York','UTC'];
 function renderGeneralSettings(general){document.getElementById('general-week-start').value=general.weekStart==='sunday'?'sunday':'monday';document.getElementById('general-timezone-filter').value='';renderTimezoneOptions(general.timezone||GENERAL_TIMEZONES[0]);const money=document.getElementById('general-currency');money.innerHTML='';((appState.adminData&&appState.adminData.currencyOptions)||[]).forEach(function(item){const option=document.createElement('option');option.value=item.code;option.textContent=item.code+' – '+item.name+' ('+item.symbol+')';money.appendChild(option);});money.value=general.currency||'THB';const locked=!!(appState.adminData&&appState.adminData.currencyLocked);money.disabled=locked;document.getElementById('general-currency-locked').hidden=!locked;renderGeneralWarning();document.getElementById('general-settings-status').textContent='';}
 // Curated choices like the Windows list: one representative IANA zone (the value saved) per distinct set of UTC offsets
-// and daylight-saving rules, labelled with its main cities. Every entry must follow different rules (see timezonePattern).
+// and daylight-saving rules, labelled with its main cities. Half-hour zones known by one city only are left out;
+// they still work as a saved or browser zone, shown by name. Every entry must follow different rules (see timezoneInfo).
 var TIMEZONE_CHOICES=[
 ['Pacific/Pago_Pago','Pago Pago, Niue'],['Pacific/Honolulu','Honolulu'],['America/Anchorage','Anchorage, Juneau'],
 ['America/Los_Angeles','Los Angeles, Vancouver, Tijuana'],['America/Phoenix','Phoenix'],['America/Denver','Denver, Calgary'],
 ['America/Chicago','Chicago, Dallas, Winnipeg'],['America/Mexico_City','Mexico City, Guatemala, San Jose'],
 ['America/New_York','New York, Toronto, Miami'],['America/Bogota','Bogota, Lima, Quito'],['America/Halifax','Halifax, Bermuda'],
-['America/Caracas','Caracas, La Paz, Santo Domingo'],['America/Santiago','Santiago'],['America/St_Johns','St. John\'s'],
+['America/Caracas','Caracas, La Paz, Santo Domingo'],['America/Santiago','Santiago'],
 ['America/Sao_Paulo','Sao Paulo, Buenos Aires, Montevideo'],['America/Noronha','Fernando de Noronha, South Georgia'],['America/Nuuk','Nuuk'],
 ['Atlantic/Azores','Azores'],['Atlantic/Cape_Verde','Cape Verde'],['UTC','UTC, Reykjavik, Accra'],
 ['Europe/London','London, Dublin, Lisbon'],['Africa/Casablanca','Casablanca'],['Europe/Paris','Paris, Berlin, Rome'],
 ['Africa/Lagos','Lagos, Kinshasa, Algiers'],['Europe/Athens','Athens, Bucharest, Kyiv'],['Africa/Cairo','Cairo'],
 ['Africa/Johannesburg','Johannesburg, Harare, Maputo'],['Asia/Jerusalem','Jerusalem'],['Asia/Beirut','Beirut'],
-['Europe/Moscow','Moscow, Istanbul, Nairobi'],['Asia/Tehran','Tehran'],['Asia/Dubai','Dubai, Baku, Muscat'],['Asia/Kabul','Kabul'],
-['Asia/Karachi','Karachi, Tashkent, Almaty'],['Asia/Kolkata','Mumbai, New Delhi, Colombo'],['Asia/Kathmandu','Kathmandu'],
-['Asia/Dhaka','Dhaka, Thimphu'],['Asia/Yangon','Yangon'],['Asia/Bangkok','Bangkok, Hanoi, Jakarta'],
-['Asia/Shanghai','Beijing, Singapore, Perth'],['Asia/Tokyo','Tokyo, Seoul'],['Australia/Darwin','Darwin'],
-['Australia/Adelaide','Adelaide'],['Australia/Brisbane','Brisbane, Guam, Port Moresby'],['Australia/Sydney','Sydney, Melbourne, Hobart'],
+['Europe/Moscow','Moscow, Istanbul, Nairobi'],['Asia/Dubai','Dubai, Baku, Muscat'],
+['Asia/Karachi','Karachi, Tashkent, Almaty'],['Asia/Kolkata','Mumbai, New Delhi, Colombo'],
+['Asia/Dhaka','Dhaka, Thimphu'],['Asia/Bangkok','Bangkok, Hanoi, Jakarta'],
+['Asia/Shanghai','Beijing, Singapore, Perth'],['Asia/Tokyo','Tokyo, Seoul'],
+['Australia/Brisbane','Brisbane, Guam, Port Moresby'],['Australia/Sydney','Sydney, Melbourne, Hobart'],
 ['Pacific/Noumea','Noumea, Solomon Islands'],['Pacific/Fiji','Fiji, Marshall Islands'],['Pacific/Auckland','Auckland, Wellington'],
 ['Pacific/Tongatapu','Nuku\'alofa, Apia'],['Pacific/Kiritimati','Kiritimati']
 ].map(function(item){return{zone:item[0],cities:item[1]};});

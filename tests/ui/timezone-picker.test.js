@@ -26,7 +26,9 @@ test('the curated list covers every region once per clock rule, sorted by offset
     // No region dominates.
     const regions = {};
     for (const item of info) { const region = item.zone.split('/')[0]; regions[region] = (regions[region] || 0) + 1; }
-    for (const region of ['Africa', 'America', 'Asia', 'Australia', 'Europe', 'Pacific']) assert.ok(regions[region] >= 3, region);
+    for (const region of ['Africa', 'America', 'Asia', 'Australia', 'Europe', 'Pacific']) assert.ok(regions[region] >= 2, region);
+    // The only half-hour choice is India's; one-city half-hour zones are left out.
+    assert.deepEqual(info.filter((item) => item.offset % 60).map((item) => item.zone), ['Asia/Kolkata']);
     assert.ok(Object.values(regions).every((count) => count <= info.length * 0.4));
     // Every whole-hour offset from -11 to +14 is offered.
     for (let hour = -11; hour <= 14; hour += 1) assert.ok(info.some((item) => item.offset === hour * 60 || item.pattern.split(',').some((part) => part.endsWith(':' + hour * 60))), String(hour));
@@ -50,7 +52,7 @@ test('same offsets with different daylight-saving rules stay separate choices', 
   try {
     await openGeneral(page);
     const choice = (zone) => page.evaluate((name) => (timezoneChoiceFor(name) || {}).zone || null, zone);
-    for (const [a, b] of [['America/New_York', 'America/Bogota'], ['Europe/London', 'UTC'], ['Australia/Sydney', 'Australia/Brisbane'], ['Australia/Adelaide', 'Australia/Darwin'], ['America/Denver', 'America/Phoenix'], ['Europe/Athens', 'Asia/Jerusalem'], ['Europe/Athens', 'Asia/Beirut'], ['Europe/Paris', 'Africa/Lagos'], ['America/Chicago', 'America/Mexico_City']]) {
+    for (const [a, b] of [['America/New_York', 'America/Bogota'], ['Europe/London', 'UTC'], ['Australia/Sydney', 'Australia/Brisbane'], ['America/Denver', 'America/Phoenix'], ['Europe/Athens', 'Asia/Jerusalem'], ['Europe/Athens', 'Asia/Beirut'], ['Europe/Paris', 'Africa/Lagos'], ['America/Chicago', 'America/Mexico_City']]) {
       assert.equal(await choice(a), a);
       assert.equal(await choice(b), b);
     }
@@ -58,6 +60,7 @@ test('same offsets with different daylight-saving rules stay separate choices', 
     for (const [zone, expected] of [['Asia/Ho_Chi_Minh', 'Asia/Bangkok'], ['Asia/Saigon', 'Asia/Bangkok'], ['Asia/Calcutta', 'Asia/Kolkata'], ['Asia/Seoul', 'Asia/Tokyo'], ['Europe/Berlin', 'Europe/Paris'], ['America/Toronto', 'America/New_York'], ['America/Lima', 'America/Bogota'], ['Australia/Melbourne', 'Australia/Sydney']]) {
       assert.equal(await choice(zone), expected, zone);
     }
+    for (const zone of ['America/St_Johns', 'Asia/Tehran', 'Asia/Kabul', 'Asia/Kathmandu', 'Asia/Yangon', 'Australia/Darwin', 'Australia/Adelaide']) assert.equal(await choice(zone), null, zone);
   } finally { await browser.close(); }
 });
 
@@ -142,5 +145,15 @@ test('a tampered zone is refused by the server and nothing is written', async ()
     const result = await page.evaluate(() => new Promise((resolve) => google.script.run.withSuccessHandler(resolve).updateGeneralSettings({ weekStart: 'monday', timezone: 'Mars/Base', currency: 'THB' })));
     assert.equal(result.error.code, 'VALIDATION_ERROR');
     assert.equal((server.readAll_('settings').find((row) => row.key === 'timezone') || { value: 'Asia/Bangkok' }).value, 'Asia/Bangkok');
+  } finally { await browser.close(); }
+});
+
+test('a browser in a left-out half-hour zone is offered by its own name, never rounded to a whole hour', async () => {
+  const { page, browser } = await openApp();
+  try {
+    await openGeneral(page, 'Asia/Tehran');
+    assert.deepEqual((await groups(page))[0][1], ['(UTC+07:00) Bangkok, Hanoi, Jakarta · ค่าปัจจุบัน', '(UTC+03:30) Asia/Tehran · ตำแหน่งของคุณ']);
+    await page.fill('#general-timezone-filter', 'tehran');
+    assert.deepEqual(await options(page), []);
   } finally { await browser.close(); }
 });

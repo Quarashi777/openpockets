@@ -111,7 +111,7 @@ key-value形式。
 | key | 初期値 | 説明 |
 |---|---|---|
 | currency | THB | 通貨コード。設定 > `ทั่วไป` で owner が選ぶ（小数2桁以下の13通貨。KWD など小数3桁の通貨は出さない）。金額の記号・小数の桁数、手入力の金額の桁数チェック、レシート解析のプロンプトの通貨名に使う。金額は今までどおり100倍の整数（明細）と小数（取引の `amount`）で保存し、換算はしない。取引が1行でもあれば（削除済みを含む）変更できない。行が無い・不正な値なら `THB` |
-| timezone | Asia/Bangkok | タイムゾーン。設定 > `ทั่วไป` で owner が主要都市の一覧（50項目）から選ぶ（保存できるのは IANA のタイムゾーン名ならどれでも。保存時にサーバーが Intl と `Utilities.formatDate` で使えるか確かめる）。「今日」の判定（初期の期間、未来日の補正、レシート解析の今日）と `created_at` / `updated_at` に使う。Apps Script のプロジェクトのタイムゾーンには頼らない。行が無い・不正な値なら `Asia/Bangkok`。取引の `date` は文字列で保存するので、変えても過去の日付は変わらない |
+| timezone | Asia/Bangkok | タイムゾーン。設定 > `ทั่วไป` で owner が主要都市の一覧（43項目）から選ぶ（保存できるのは IANA のタイムゾーン名ならどれでも。保存時にサーバーが Intl と `Utilities.formatDate` で使えるか確かめる）。「今日」の判定（初期の期間、未来日の補正、レシート解析の今日）と `created_at` / `updated_at` に使う。Apps Script のプロジェクトのタイムゾーンには頼らない。行が無い・不正な値なら `Asia/Bangkok`。取引の `date` は文字列で保存するので、変えても過去の日付は変わらない |
 | drive_root_folder_id | （セットアップ時に設定） | レシート保管のルートフォルダID |
 | ai_provider | anthropic | AI接続先 id（anthropic / gemini / openai / xai / openrouter / custom） |
 | ai_model | claude-sonnet-5 | モデル id。設定画面で接続先のモデル一覧から選ぶ |
