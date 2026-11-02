@@ -149,6 +149,6 @@ function aiValidatedConfig_(payload, customBaseUrl) {
 }
 
 function aiConnectionTest_(config) {
-  const result = aiGenerate_(config, { system: RECEIPT_SYSTEM_PROMPT, text: 'Reply exactly OK.', image: { mimeType: 'image/jpeg', base64: AI_TEST_IMAGE_BASE64 }, maxTokens: AI_MAX_OUTPUT_TOKENS });
+  const result = aiGenerate_(config, { system: receiptSystemPrompt_(appGeneralSettings_()), text: 'Reply exactly OK.', image: { mimeType: 'image/jpeg', base64: AI_TEST_IMAGE_BASE64 }, maxTokens: AI_MAX_OUTPUT_TOKENS });
   return { provider: config.provider, model: config.model, effort: config.effort, usage: result.usage, stopReason: result.stopReason };
 }

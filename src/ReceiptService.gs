@@ -1,4 +1,7 @@
-const RECEIPT_SYSTEM_PROMPT = 'You extract structured data from Thai retail receipts.\nReturn ONLY a JSON object, no markdown fences, no explanation.\nThe receipt may be in Thai or English. Amounts are in Thai Baht (THB).\nIf a value cannot be read with confidence, use null for that field.\nNever invent a value that is not visible on the receipt.';
+// The currency comes from the owner's settings; with the default it is the original 'Thai Baht (THB)' prompt.
+function receiptSystemPrompt_(general) {
+  return 'You extract structured data from Thai retail receipts.\nReturn ONLY a JSON object, no markdown fences, no explanation.\nThe receipt may be in Thai or English. Amounts are in ' + general.currencyFormat.name + ' (' + general.currency + ').\nIf a value cannot be read with confidence, use null for that field.\nNever invent a value that is not visible on the receipt.';
+}
 
 function receiptApiError_(status) {
   const messages = { 400:['AI_REQUEST','คำขอวิเคราะห์ไม่ถูกต้อง กรุณาลองใหม่'], 401:['AI_AUTH','API key ของ AI ใช้ไม่ได้ กรุณาลงทะเบียน API key ใหม่ในการตั้งค่า'], 403:['AI_FORBIDDEN','ไม่มีสิทธิ์ใช้ AI รุ่นที่ตั้งค่าไว้'], 404:['AI_NOT_FOUND','ไม่พบ AI รุ่นที่ตั้งค่าไว้'], 429:['AI_RATE_LIMIT','ใช้ AI ครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง'], 503:['AI_OVERLOADED','AI กำลังทำงานหนัก กรุณาลองใหม่ภายหลัง'], 529:['AI_OVERLOADED','AI กำลังทำงานหนัก กรุณาลองใหม่ภายหลัง'] };
@@ -160,7 +163,8 @@ function analyzeReceipt(payload) {
 
 function receiptAnalyzeWith_(config, categories, businessId, image) {
   const today = receiptToday_();
-  const input = { system: RECEIPT_SYSTEM_PROMPT, text: receiptUserPrompt_(categories, today, businessId, appTimezone_()), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
+  const general = appGeneralSettings_();
+  const input = { system: receiptSystemPrompt_(general), text: receiptUserPrompt_(categories, today, businessId, general.timezone), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
   try {
     const text = aiGenerate_(config, input).text;
     const parsed = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));

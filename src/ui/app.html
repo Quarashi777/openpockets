@@ -55,9 +55,22 @@ function clearSaveFailure(){const box=document.getElementById('form-save-error')
 function renderSaveFailure(error,stageOverride){const failure=saveFailurePresentation(error,stageOverride);const summary=document.getElementById('form-errors');const action=document.getElementById('form-save-error');summary.hidden=false;summary.textContent=failure.message;if(action){action.hidden=false;action.textContent=failure.message;action.dataset.code=failure.code;}return failure;}
 function focusFirstFormError(errors){const ids={businessId:'form-business',date:'form-date',amount:'form-amount',categoryId:'form-category'};const key=Object.keys(errors)[0];let target=ids[key]?document.getElementById(ids[key]):document.querySelector('.receipt-item [aria-invalid=true]');if(target){target.focus();target.scrollIntoView({block:'center'});}}
 
+// The owner's currency from getBootstrap().general.currencyFormat; Thai Baht until it has loaded, matching generalSettingsFrom_.
+function appCurrency() { return typeof bootstrapData !== 'undefined' && bootstrapData && bootstrapData.general && bootstrapData.general.currencyFormat || { symbol: '฿', decimals: 2, unit: 'บาท' }; }
+
 function formatMoney(value) {
   const amount = Number(value || 0);
-  return '฿' + new Intl.NumberFormat('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount);
+  const currency = appCurrency();
+  return currency.symbol + new Intl.NumberFormat('en-US', { minimumFractionDigits: Number.isInteger(amount) ? 0 : currency.decimals, maximumFractionDigits: currency.decimals }).format(amount);
+}
+
+// The amount field follows the currency's decimals: whole units only for currencies such as JPY.
+function applyCurrencyToForm() {
+  const currency = appCurrency();
+  const step = currency.decimals ? '0.' + '0'.repeat(currency.decimals - 1) + '1' : '1';
+  const input = document.getElementById('form-amount');
+  input.step = step; input.min = step; input.inputMode = currency.decimals ? 'decimal' : 'numeric';
+  document.getElementById('form-amount-unit').textContent = currency.unit;
 }
 
 function apiFailureResponse(error) {
@@ -510,7 +523,7 @@ async function startApp() {
   document.getElementById('add-transaction').hidden = false;
   bootstrapData = result.data; document.getElementById('user-name').textContent = result.data.user.displayName;
   // The page started on the default timezone's today; start again on the owner's.
-  appState.anchorDate = todayInAppTimezone(); syncListDatesToPeriod();
+  appState.anchorDate = todayInAppTimezone(); syncListDatesToPeriod(); applyCurrencyToForm();
   renderNavigation(); renderTabs(); await loadDashboard();
 }
 

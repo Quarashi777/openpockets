@@ -394,7 +394,8 @@ function validateTransactionPayload_(payload) {
   const today = Utilities.formatDate(new Date(), appTimezone_(), 'yyyy-MM-dd');
   if (!isValidDateString_(payload.date) || payload.date > addDaysToDateString_(today, 1)) throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
   const amount = Number(payload.amount);
-  if (!/^\d+(?:\.\d{1,2})?$/.test(String(payload.amount).trim()) || !Number.isFinite(amount) || amount <= 0 || amount >= 1000000000) {
+  const decimals = appGeneralSettings_().currencyFormat.decimals;
+  if (!(decimals ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(String(payload.amount).trim()) || !Number.isFinite(amount) || amount <= 0 || amount >= 1000000000) {
     throw appError_('VALIDATION_ERROR', 'จำนวนเงินไม่ถูกต้อง');
   }
   const business = readAll_('businesses').find((item) => item.id === payload.businessId && isTrue_(item.active));

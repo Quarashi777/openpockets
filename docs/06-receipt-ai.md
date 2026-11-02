@@ -50,7 +50,7 @@ content-type: application/json
 }
 ```
 
-## 6.5 システムプロンプト（英語・そのまま使う）
+## 6.5 システムプロンプト（英語・そのまま使う。`Thai Baht (THB)` の部分は設定の通貨名とコードを入れる。既定は下のとおり）
 
 ```
 You extract structured data from Thai retail receipts.

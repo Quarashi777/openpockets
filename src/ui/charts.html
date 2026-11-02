@@ -131,7 +131,7 @@ function buildCashflowChartOptions(viewportWidth, range, axisMax, fixedAxis) {
     interaction: { intersect: false, mode: 'index' },
     plugins: {
       legend: { position: 'bottom', labels: { boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: 'rectRounded' } },
-      tooltip: { enabled: true, callbacks: { label: function (context) { return context.dataset.label + ': ฿' + Number(context.parsed.y || 0).toLocaleString('en-US'); } } }
+      tooltip: { enabled: true, callbacks: { label: function (context) { return context.dataset.label + ': ' + chartCurrency_().symbol + Number(context.parsed.y || 0).toLocaleString('en-US'); } } }
     },
     scales: {
       x: { grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0, maxTicksLimit: isMobile ? mobileTicks : 16 } },
@@ -148,10 +148,15 @@ function clippedLabelStyle_(chartWidth) {
   return { compact: compact, size: size, line: size + 3, font: '700 ' + size + 'px' };
 }
 
+// The app's currency (app.html) when loaded; the charts also run on their own with the default Thai Baht.
+function chartCurrency_() { return typeof appCurrency === 'function' ? appCurrency() : { symbol: '฿', decimals: 2 }; }
+
 function clippedLabelText_(value, compact) {
-  if (!compact || value < 1000) return '฿' + value.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 });
+  const currency = chartCurrency_();
+  if (!compact || value < 1000) return currency.symbol + value.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(value) ? 0 : currency.decimals, maximumFractionDigits: currency.decimals });
+  const symbol = currency.symbol;
   const trim = function (number) { return String(number.toFixed(1)).replace(/\.0$/, ''); };
-  return value >= 1000000 ? '฿' + trim(value / 1000000) + 'M' : '฿' + trim(value / 1000) + 'k';
+  return value >= 1000000 ? symbol + trim(value / 1000000) + 'M' : symbol + trim(value / 1000) + 'k';
 }
 
 // Decides which cut bars get a label and on which row (0 is the row nearest the bars). Bigger amounts are placed first;

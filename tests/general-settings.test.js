@@ -7,7 +7,7 @@ const { loadAppsScript } = require('./helpers/apps-script-env');
 const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spreadsheet');
 
 const SRC = path.resolve(__dirname, '../src');
-const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'GeneralSettings.gs', 'DateService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs'];
+const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'GeneralSettings.gs', 'DateService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs', 'TransactionService.gs'];
 
 function subject() {
   let held = false;
@@ -33,8 +33,8 @@ test('general settings default to the current behaviour and ignore unknown value
     assert.equal(context.generalSettingsFrom_(rows).weekStart, expected, JSON.stringify(rows));
   }
   const admin = JSON.parse(JSON.stringify(context.getAdminData().data.generalSettings));
-  assert.deepEqual(admin, { weekStart: 'monday', timezone: 'Asia/Bangkok' });
-  assert.deepEqual(JSON.parse(JSON.stringify(context.getBootstrap().data.general)), { weekStart: 'monday', timezone: 'Asia/Bangkok' });
+  assert.deepEqual(admin, { weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB', currencyFormat: { symbol: '฿', decimals: 2, name: 'Thai Baht', unit: 'บาท' } });
+  assert.deepEqual(JSON.parse(JSON.stringify(context.getBootstrap().data.general)), { weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB', currencyFormat: { symbol: '฿', decimals: 2, name: 'Thai Baht', unit: 'บาท' } });
   for (const [rows, expected] of [[{}, 'Asia/Bangkok'], [{ timezone: 'Asia/Tokyo' }, 'Asia/Tokyo'], [{ timezone: 'Mars/Base' }, 'Asia/Bangkok'], [{ timezone: 'asia/tokyo' }, 'Asia/Bangkok']]) {
     assert.equal(context.generalSettingsFrom_(rows).timezone, expected, JSON.stringify(rows));
   }
@@ -45,24 +45,24 @@ test('the owner saves the week start under the lock, adding the row when an old 
   const sheet = s.context.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('settings');
   sheet.values = sheet.values.filter((row) => row[0] !== 'week_start');
   assert.equal(s.setting('week_start'), undefined);
-  const result = s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo' });
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, data: { weekStart: 'sunday', timezone: 'Asia/Tokyo' } });
+  const result = s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo', currency: 'THB' });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, data: { weekStart: 'sunday', timezone: 'Asia/Tokyo', currency: 'THB', currencyFormat: { symbol: '฿', decimals: 2, name: 'Thai Baht', unit: 'บาท' } } });
   assert.equal(s.setting('week_start'), 'sunday');
   assert.equal(s.setting('timezone'), 'Asia/Tokyo');
   assert.equal(s.context.appTimezone_(), 'Asia/Tokyo');
-  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok' }).ok, true);
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB' }).ok, true);
   assert.equal(s.setting('week_start'), 'monday');
   assert.equal(s.context.readAll_('settings').filter((row) => row.key === 'week_start').length, 1);
 });
 
 test('invalid values and members are refused without writing', () => {
   const s = subject();
-  for (const payload of [{ weekStart: 'friday', timezone: 'Asia/Bangkok' }, { weekStart: '', timezone: 'Asia/Bangkok' }, { weekStart: 'monday', timezone: 'Mars/Base' }, { weekStart: 'monday' }, {}, null]) {
+  for (const payload of [{ weekStart: 'friday', timezone: 'Asia/Bangkok', currency: 'THB' }, { weekStart: '', timezone: 'Asia/Bangkok', currency: 'THB' }, { weekStart: 'monday', timezone: 'Mars/Base', currency: 'THB' }, { weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'KWD' }, { weekStart: 'monday', timezone: 'Asia/Bangkok' }, {}, null]) {
     assert.equal(s.context.updateGeneralSettings(payload).error.code, 'VALIDATION_ERROR');
   }
   s.context.withMasterLock_(() => s.context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true, createdAt: '2026-10-19' }));
   s.context.currentEmail = 'member@example.com';
-  assert.equal(s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo' }).error.code, 'UNAUTHORIZED');
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo', currency: 'JPY' }).error.code, 'UNAUTHORIZED');
   assert.equal(s.setting('timezone'), 'Asia/Bangkok');
   assert.equal(s.setting('week_start'), 'monday');
 });
@@ -107,7 +107,7 @@ test('the server uses the saved timezone for today, timestamps and the receipt p
   s.context.appTimezone_();
   assert.equal(s.context.receiptToday_(), '2026-10-19');
   assert.deepEqual(zones, ['Asia/Bangkok']);
-  s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'America/New_York' });
+  s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'America/New_York', currency: 'THB' });
   zones.length = 0;
   s.context.receiptToday_();
   assert.deepEqual(zones, ['America/New_York']);
@@ -125,4 +125,54 @@ test('client today follows the loaded timezone, matching the server zone', () =>
     assert.equal(client.todayInAppTimezone(), today, String(zone));
   }
   assert.doesNotMatch(fs.readFileSync(path.join(SRC, 'ui', 'app.html'), 'utf8'), /timeZone: 'Asia\/Bangkok'/);
+});
+
+test('currencies default to Thai Baht, only offer at most two decimals and keep the original prompt by default', () => {
+  const { context } = subject();
+  assert.equal(context.generalSettingsFrom_({ currency: 'KWD' }).currency, 'THB');
+  assert.equal(context.generalSettingsFrom_({ currency: 'jpy' }).currency, 'THB');
+  assert.deepEqual(JSON.parse(JSON.stringify(context.generalSettingsFrom_({ currency: 'JPY' }).currencyFormat)), { symbol: '¥', decimals: 0, name: 'Japanese Yen', unit: 'JPY' });
+  const options = JSON.parse(JSON.stringify(context.getAdminData().data.currencyOptions));
+  assert.equal(options[0].code, 'THB');
+  assert.ok(options.every((item) => context.generalSettingsFrom_({ currency: item.code }).currencyFormat.decimals <= 2));
+  assert.ok(!options.some((item) => ['KWD', 'BHD', 'OMR', 'JOD', 'TND'].includes(item.code)));
+  const original = 'You extract structured data from Thai retail receipts.\nReturn ONLY a JSON object, no markdown fences, no explanation.\nThe receipt may be in Thai or English. Amounts are in Thai Baht (THB).\nIf a value cannot be read with confidence, use null for that field.\nNever invent a value that is not visible on the receipt.';
+  assert.equal(context.receiptSystemPrompt_(context.appGeneralSettings_()), original);
+  assert.match(context.receiptSystemPrompt_(context.generalSettingsFrom_({ currency: 'JPY' })), /Amounts are in Japanese Yen \(JPY\)\./);
+});
+
+test('the currency can change only while there are no transactions, deleted rows included', () => {
+  const s = subject();
+  assert.equal(s.context.getAdminData().data.currencyLocked, false);
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'JPY' }).ok, true);
+  assert.equal(s.setting('currency'), 'JPY');
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB' }).ok, true);
+  s.context.withMasterLock_(() => s.context.appendRow_('transactions', { id: 't1', businessId: 'household', type: 'expense', date: '2026-10-01', amount: 10, status: 'deleted' }));
+  assert.equal(s.context.getAdminData().data.currencyLocked, true);
+  const refused = s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo', currency: 'JPY' });
+  assert.deepEqual([refused.error.code, refused.error.message], ['CURRENCY_LOCKED', 'มีรายการแล้ว ไม่สามารถเปลี่ยนสกุลเงินได้']);
+  assert.deepEqual([s.setting('currency'), s.setting('week_start'), s.setting('timezone')], ['THB', 'monday', 'Asia/Bangkok']);
+  // Other settings can still be saved when the currency stays the same.
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Tokyo', currency: 'THB' }).ok, true);
+  assert.equal(s.setting('week_start'), 'sunday');
+});
+
+test('manual amounts follow the currency decimals', () => {
+  const s = subject();
+  const base = { requestId: '11111111-1111-4111-8111-111111111111', type: 'expense', date: '2026-10-19', businessId: 'household', categoryId: 'hh_food', inputMethod: 'manual' };
+  const code = (amount) => { try { s.context.validateTransactionPayload_({ ...base, amount }); return 'ok'; } catch (error) { return error.code; } };
+  assert.deepEqual(['120', '120.5', '120.55', '120.555'].map(code), ['ok', 'ok', 'ok', 'VALIDATION_ERROR']);
+  s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'JPY' });
+  assert.deepEqual(['120', '120.5', '120.00'].map(code), ['ok', 'VALIDATION_ERROR', 'VALIDATION_ERROR']);
+});
+
+test('client money formatting follows the loaded currency and is unchanged for Thai Baht', () => {
+  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  vm.runInContext(fs.readFileSync(path.join(SRC, 'ui', 'app.html'), 'utf8').replace(/<\/?script>/g, ''), client);
+  const server = subject().context;
+  const formats = (code) => { client.bootstrapData = code ? { general: server.generalSettingsFrom_({ currency: code }) } : null; return [0, 1234, 1234.5, 1234.567].map((value) => client.formatMoney(value)); };
+  assert.deepEqual(formats(null), ['฿0', '฿1,234', '฿1,234.50', '฿1,234.57']);
+  assert.deepEqual(formats('THB'), ['฿0', '฿1,234', '฿1,234.50', '฿1,234.57']);
+  assert.deepEqual(formats('JPY'), ['¥0', '¥1,234', '¥1,235', '¥1,235']);
+  assert.deepEqual(formats('USD'), ['$0', '$1,234', '$1,234.50', '$1,234.57']);
 });

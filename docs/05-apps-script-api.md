@@ -22,7 +22,7 @@ data = {
   businessOrder: [id],
   categories: [{ id, businessId, type, nameTh, sortOrder }],
   settings: { ... },            // settings シートの全行（key を camelCase にしたもの）
-  general: { weekStart, timezone }  // 検証済みの値。行が無い・不正なら既定値（monday、Asia/Bangkok）
+  general: { weekStart, timezone, currency, currencyFormat: { symbol, decimals, name, unit } }  // 検証済みの値。既定は monday、Asia/Bangkok、THB
 }
 ```
 
@@ -161,8 +161,8 @@ data = {
 
 | 関数 | 引数 | 説明 |
 |---|---|---|
-| getAdminData | なし | `generalSettings`（`{ weekStart, timezone }`）も返す |
-| updateGeneralSettings | `{ weekStart, timezone }` | どちらも必須。`monday` / `sunday` 以外、または一覧にないタイムゾーンは `VALIDATION_ERROR`（`ค่าที่เลือกไม่ถูกต้อง`）。settings の行が無ければ足す。戻り値は保存後の値 |
+| getAdminData | なし | `generalSettings`（`general` と同じ形）、`currencyOptions`（`[{ code, symbol, name }]`）、`currencyLocked`（取引が1行でもあるか）も返す |
+| updateGeneralSettings | `{ weekStart, timezone, currency }` | すべて必須。保存済みと違う通貨で、取引が1行でもあれば `CURRENCY_LOCKED`（`มีรายการแล้ว ไม่สามารถเปลี่ยนสกุลเงินได้`）で何も保存しない。`monday` / `sunday` 以外、一覧にないタイムゾーン・通貨は `VALIDATION_ERROR`（`ค่าที่เลือกไม่ถูกต้อง`）。settings の行が無ければ足す。戻り値は保存後の値 |
 
 `getDashboard` は settings も同じ batchGet で読み、`week_start` で週の期間を作る。
 

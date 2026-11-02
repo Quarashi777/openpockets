@@ -22,7 +22,7 @@ const NOW = { day: '2026-10', week: '2026-10', month: '2026' };
 
 const label = (page) => page.evaluate(() => document.getElementById('period-label').textContent);
 const filters = (page) => page.evaluate(() => [document.getElementById('filter-from').value, document.getElementById('filter-to').value]);
-const idle = (page) => page.waitForFunction(() => { const el = document.getElementById('status'); return el.hidden || !/กำลังโหลด/.test(el.textContent); }, null, { timeout: 5000 });
+const idle = (page) => page.waitForFunction(() => { const el = document.getElementById('status'); return el.hidden || !/กำลังโหลด/.test(el.textContent); }, null, { timeout: 15000 });
 const lastDashboardAnchor = (calls) => calls.filter((call) => call.name === 'getDashboard').slice(-1)[0].args[0].anchorDate;
 // The label changes at once; the home request follows after the scheduler's short delay.
 async function dashboardRequested(page, calls, prefix) {

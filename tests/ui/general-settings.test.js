@@ -16,7 +16,7 @@ test('the general tab shows the saved week start and a Sunday start moves the we
     await page.selectOption('#general-week-start', 'sunday');
     await page.click('#general-settings-save');
     await page.waitForFunction(() => document.getElementById('general-settings-status').textContent === 'บันทึกแล้ว');
-    assert.deepEqual(calls.filter((call) => call.name === 'updateGeneralSettings').map((call) => call.args[0]), [{ weekStart: 'sunday', timezone: 'Asia/Bangkok' }]);
+    assert.deepEqual(calls.filter((call) => call.name === 'updateGeneralSettings').map((call) => call.args[0]), [{ weekStart: 'sunday', timezone: 'Asia/Bangkok', currency: 'THB' }]);
     assert.equal(server.readAll_('settings').find((row) => row.key === 'week_start').value, 'sunday');
 
     await page.evaluate(() => showScreen('dashboard'));
@@ -43,5 +43,28 @@ test('a saved Sunday start is used from the first load', async () => {
     await page.waitForFunction(() => document.getElementById('status').hidden && dashboardDataLoaded);
     assert.equal(await page.textContent('#period-label'), SUNDAY_LABEL);
     assert.equal(server.readAll_('settings').find((row) => row.key === 'week_start').value, 'sunday');
+  } finally { await browser.close(); }
+});
+
+test('with transactions the currency is locked, and a saved currency changes amounts and the amount field', async () => {
+  const { page, browser } = await openApp({ seed: (s) => { s.withMasterLock_(() => s.upsertSetting_('currency', 'JPY')); } });
+  try {
+    await page.waitForFunction(() => /^¥/.test(document.getElementById('summary-income').textContent));
+    assert.match(await page.textContent('#summary-expense'), /^¥[\d,]+$/);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('form-amount-unit').textContent, document.getElementById('form-amount').step, document.getElementById('form-amount').min]), ['JPY', '1', '1']);
+    await page.evaluate(() => showScreen('settings'));
+    await idle(page);
+    await page.click('[data-settings-target=general]');
+    assert.equal(await page.inputValue('#general-currency'), 'JPY');
+    assert.equal(await page.isDisabled('#general-currency'), true);
+    assert.equal(await page.isVisible('#general-currency-locked'), true);
+  } finally { await browser.close(); }
+});
+
+test('Thai Baht keeps the original amount field', async () => {
+  const { page, browser } = await openApp();
+  try {
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('form-amount-unit').textContent, document.getElementById('form-amount').step, document.getElementById('form-amount').min]), ['บาท', '0.01', '0.01']);
+    assert.match(await page.textContent('#summary-income'), /^฿/);
   } finally { await browser.close(); }
 });
