@@ -214,6 +214,19 @@ function logReceiptStorageIssue_(stage, error) {
   console.error('Receipt image storage issue at ' + stage + ': ' + String(error && (error.name ? error.name + ': ' : '') + (error && error.message || error)).slice(0, 300));
 }
 
+// The file counts against the signed-in user's own Drive storage (the web app runs as that user), even in the owner's folder.
+// DriveApp exceptions carry no error code and their text follows the account language, so the account's own storage
+// numbers are checked first (any language); the "limit exceeded" text (Thai, English, Japanese) also counts, since the
+// numbers can lag behind the upload that failed.
+function isDriveStorageFull_(error) {
+  try {
+    const limit = Number(DriveApp.getStorageLimit());
+    const used = Number(DriveApp.getStorageUsed());
+    if (limit > 0 && used >= limit * 0.999) return true;
+  } catch (storageError) { /* numbers unavailable; fall back to the text */ }
+  return /เกินขีดจำกัด|limit exceeded|storage quota|quota exceeded|上限|容量/i.test(String(error && error.message || error || ''));
+}
+
 function getOrCreateFolder_(parent, name) {
   const matches = parent.getFoldersByName(name);
   return matches.hasNext() ? matches.next() : parent.createFolder(name);
@@ -253,6 +266,7 @@ function saveReceiptImage_(payload, transactionId) {
   } catch (error) {
     if (error && error.code) throw error;
     logReceiptStorageIssue_(stage, error);
+    if (stage === 'file_create' && isDriveStorageFull_(error)) throw appError_('RECEIPT_STORAGE_QUOTA', 'พื้นที่ Google Drive ของบัญชีคุณเต็มแล้ว กรุณาลบไฟล์ที่ไม่ใช้หรือเพิ่มพื้นที่ แล้วลองบันทึกอีกครั้ง');
     throw appError_('RECEIPT_STORAGE_ACCESS', 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
   }
 }

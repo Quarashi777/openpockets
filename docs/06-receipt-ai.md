@@ -128,6 +128,8 @@ Rules:
 - キー登録のときに確認が 400・401・403 で失敗したら `AI_KEY_INVALID`（`API key ไม่ถูกต้อง กรุณาตรวจสอบ API key`）
 - 詳細と経緯は `22-multi-provider-ai-design.md` 22.9 と「キー登録で確認に失敗したときの文言」
 
+レシート画像の保存（解析のあと、保存時）の失敗は、`RECEIPT_STORAGE_QUOTA`（保存した本人の Google Drive の容量がいっぱい）と `RECEIPT_STORAGE_ACCESS`（それ以外。フォルダにアクセスできない等）に分ける。見分け方は `05-apps-script-api.md` の「レシート画像の保存」。
+
 ## 6.9 精度改善（フェーズ2以降）
 
 ユーザーがAIの分類を修正した場合、`vendor` と修正後の `category_id` の組を `categories.keywords` に追記する案がある。フェーズ1では実装しない。

@@ -44,3 +44,11 @@ test('transaction form provides a dedicated save error region beside the action 
   assert.match(html, /id="form-save-error"[^>]*role="alert"/);
   assert.ok(html.indexOf('id="form-save-error"') < html.indexOf('id="form-save"'));
 });
+
+test('a full Drive keeps the receipt-image stage and shows the storage message', () => {
+  const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  vm.runInContext(appSource, context);
+  const failure = context.saveFailurePresentation({ code: 'RECEIPT_STORAGE_QUOTA', message: 'พื้นที่ Google Drive ของบัญชีคุณเต็มแล้ว กรุณาลบไฟล์ที่ไม่ใช้หรือเพิ่มพื้นที่ แล้วลองบันทึกอีกครั้ง' });
+  assert.match(failure.message, /^ขั้นตอน: บันทึกรูปใบเสร็จ · พื้นที่ Google Drive ของบัญชีคุณเต็มแล้ว/);
+  assert.match(failure.message, /RECEIPT_STORAGE_QUOTA/);
+});

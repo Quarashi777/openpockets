@@ -894,3 +894,51 @@ test('a real storage failure still reports RECEIPT_STORAGE_ACCESS and logs the s
   assert.equal(result.error.code, 'RECEIPT_STORAGE_ACCESS');
   assert.ok(logs.some((line) => /root_folder/.test(line) && /Access denied: DriveApp/.test(line)), logs.join('\n'));
 });
+
+// Drive's own exception text follows the account language, so quota failures are told apart by the account's storage
+// numbers first (DriveApp.getStorageUsed / getStorageLimit) and by the "limit exceeded" text second.
+const QUOTA_MESSAGE = 'พื้นที่ Google Drive ของบัญชีคุณเต็มแล้ว กรุณาลบไฟล์ที่ไม่ใช้หรือเพิ่มพื้นที่ แล้วลองบันทึกอีกครั้ง';
+function failingFileCreate(context, root, message) {
+  const business = root.createFolder('household');
+  context.updateRow_('businesses', 'household', { driveFolderId: business.id });
+  const month = business.createFolder('2026-09');
+  month.createFile = () => { throw new Error(message); };
+}
+const noRows = (context) => ['receipts', 'transactions', 'receipt_items'].every((sheet) => context.readAll_(sheet).length === 0);
+
+for (const message of ['Exception: เกินขีดจำกัด: ไดรฟ์', 'Exception: Limit Exceeded: Drive.', 'Exception: 上限を超えました: ドライブ', 'Exception: The user has exceeded their Drive storage quota']) {
+  test(`a Drive storage limit is reported as RECEIPT_STORAGE_QUOTA (${message})`, () => {
+    for (const payload of [photo, detailedPhoto]) {
+      const logs = [];
+      const { context, root } = memberSubject(logs);
+      failingFileCreate(context, root, message);
+      const result = context.createTransaction(payload);
+      assert.deepEqual(JSON.parse(JSON.stringify(result.error)), { code: 'RECEIPT_STORAGE_QUOTA', message: QUOTA_MESSAGE });
+      assert.ok(noRows(context));
+      assert.ok(logs.some((line) => line.startsWith('Receipt image storage issue at file_create: ')), logs.join('\n'));
+    }
+  });
+}
+
+test('a full account is recognised from its storage numbers whatever the exception text says', () => {
+  const { context, root } = memberSubject([]);
+  failingFileCreate(context, root, 'Exception: ข้อผิดพลาดที่ไม่รู้จัก');
+  context.DriveApp.getStorageLimit = () => 15 * 1024 ** 3;
+  context.DriveApp.getStorageUsed = () => 15 * 1024 ** 3;
+  assert.equal(context.createTransaction(photo).error.code, 'RECEIPT_STORAGE_QUOTA');
+  assert.ok(noRows(context));
+});
+
+test('folder access failures and other file errors keep RECEIPT_STORAGE_ACCESS', () => {
+  const access = memberSubject([]);
+  access.context.DriveApp.getFolderById = () => { throw new Error('Exception: Access denied: DriveApp.'); };
+  assert.equal(access.context.createTransaction(photo).error.code, 'RECEIPT_STORAGE_ACCESS');
+  const other = memberSubject([]);
+  failingFileCreate(other.context, other.root, 'Exception: Unexpected error while getting the method or property createFile');
+  other.context.DriveApp.getStorageLimit = () => 15 * 1024 ** 3;
+  other.context.DriveApp.getStorageUsed = () => 1024 ** 3;
+  const result = other.context.createTransaction(photo);
+  assert.equal(result.error.code, 'RECEIPT_STORAGE_ACCESS');
+  assert.equal(result.error.message, 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
+  assert.ok(noRows(other.context));
+});

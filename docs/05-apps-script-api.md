@@ -8,7 +8,7 @@
 { ok: false, error: { code: 'VALIDATION_ERROR', message: 'ข้อความภาษาไทย' } }
 ```
 
-エラーコード：`UNAUTHORIZED` / `VALIDATION_ERROR` / `NOT_FOUND` / `CONFLICT` / `AI_FAILED` / `INTERNAL_ERROR`。AI関係はほかに `CONFIG_ERROR`、`AI_REQUEST`、`AI_AUTH`、`AI_FORBIDDEN`、`AI_NOT_FOUND`、`AI_RATE_LIMIT`、`AI_OVERLOADED`、`AI_TRUNCATED`、`AI_KEY_MISSING`、`AI_KEY_INVALID`、`AI_PROVIDER_UNKNOWN`、`AI_PROVIDER_UNSUPPORTED`（`06-receipt-ai.md` 6.8）
+エラーコード：`UNAUTHORIZED` / `VALIDATION_ERROR` / `NOT_FOUND` / `CONFLICT` / `AI_FAILED` / `INTERNAL_ERROR`。AI関係はほかに `CONFIG_ERROR`、`AI_REQUEST`、`AI_AUTH`、`AI_FORBIDDEN`、`AI_NOT_FOUND`、`AI_RATE_LIMIT`、`AI_OVERLOADED`、`AI_TRUNCATED`、`AI_KEY_MISSING`、`AI_KEY_INVALID`、`AI_PROVIDER_UNKNOWN`、`AI_PROVIDER_UNSUPPORTED`（`06-receipt-ai.md` 6.8）。レシート画像の保存は `RECEIPT_STORAGE_ACCESS`（フォルダにアクセスできない等）と `RECEIPT_STORAGE_QUOTA`（保存した本人の Google Drive の容量がいっぱい。2026-10 追加）
 `message` はそのまま画面に出すため必ずタイ語で返す。
 
 ## 5.1 getBootstrap()
@@ -203,4 +203,5 @@ data = {
 ## レシート画像の保存（2026-10 追記）
 
 - 保存先は `drive_root_folder_id` / 事業フォルダ / `YYYY-MM`（取引の `date` の年月）。年月のフォルダが無ければ作る
-- 画像の保存に失敗したときは `RECEIPT_STORAGE_ACCESS`（`ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ`）を返し、取引の行は書かない。画面には段階名やDriveのエラーを出さず、実行ログに `Receipt image storage issue at <段階>: <Driveのエラー>` を残す（段階: root_folder / business_folder / month_folder / image_decode / file_create / file_metadata。保存を止めない問題は business_folder_id など）
+- ファイルの作成（file_create）が Drive の容量の上限で失敗したときは `RECEIPT_STORAGE_QUOTA`（`พื้นที่ Google Drive ของบัญชีคุณเต็มแล้ว กรุณาลบไฟล์ที่ไม่ใช้หรือเพิ่มพื้นที่ แล้วลองบันทึกอีกครั้ง`）。アプリは使う人の権限で動くので、owner のフォルダに保存してもファイルは保存した本人の容量を使う。DriveApp の例外にはエラーコードが無く、文はアカウントの言語で変わるため、まず本人の `DriveApp.getStorageUsed()` / `getStorageLimit()` で容量がいっぱい（上限の99.9%以上）かを見て、加えて例外の文の「上限を超えた」表現（タイ語 `เกินขีดจำกัด`、英語 `Limit Exceeded` / `storage quota` / `quota exceeded`、日本語 `上限` / `容量`）でも見分ける。どちらでもなければ下の `RECEIPT_STORAGE_ACCESS`。どちらの場合も取引・レシートの行は書かない
+- それ以外で画像の保存に失敗したときは `RECEIPT_STORAGE_ACCESS`（`ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ`）を返し、取引の行は書かない。画面には段階名やDriveのエラーを出さず、実行ログに `Receipt image storage issue at <段階>: <Driveのエラー>` を残す（段階: root_folder / business_folder / month_folder / image_decode / file_create / file_metadata。保存を止めない問題は business_folder_id など）
