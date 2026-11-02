@@ -22,8 +22,8 @@ test('user roles and states have Thai labels', () => {
 test('business user and AI sections use labeled expandable forms', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'ui', 'index.html'), 'utf8');
   for (const id of ['business-add-toggle','business-editor','business-form-status','user-add-toggle','user-editor','user-form-status','anthropic-current-model','anthropic-current-effort','anthropic-model','anthropic-effort','anthropic-settings-status','ai-provider','ai-current-provider','ai-key-status','ai-key-save','ai-models-refresh','ai-effort-field']) assert.match(html, new RegExp(`id="${id}"`));
-  assert.match(html, /โมเดลที่ใช้งาน/);
-  assert.match(html, /ระดับการคิดที่ใช้งาน/);
+  // One summary line of the saved provider, model and effort (the three cards repeated part 2).
+  assert.match(html, /<p class="ai-current">ใช้งานอยู่: <strong id="ai-current-provider">/);
   // The key field is write-only: a masked input that the page never fills from server data.
   assert.match(html, /<input id="ai-key-input" type="password" autocomplete="new-password"[^>]*>/);
   assert.doesNotMatch(html.match(/<input id="ai-key-input"[^>]*>/)[0], /value=/);
