@@ -43,6 +43,7 @@ Rules:
 - A discount may be unsigned or negative in print. Return its magnitude once; never subtract a price that is already discount-adjusted again.
 - Do not add inclusive tax to the payment total. Add exclusive tax only where the receipt shows it is not already included.
 - Keep item-level and receipt-level discounts, taxes, and rounding separate. Never count the same adjustment twice.
+- Return receipt_tax and item tax only when a tax amount is explicitly printed on the receipt or order. If no tax amount is printed, return null and receipt_tax_mode none. Never calculate tax from a tax rate such as 7% VAT.
 - For each item, quantity is the number of purchased units, unit_price is the price of one purchased unit, base_amount is quantity multiplied by unit_price before item discounts, and final_amount is the whole line total after item-level discounts and taxes but before order-level discounts, shipping, or receipt-level tax. Never divide final_amount by quantity to invent unit_price.
 - Distinguish package-size text in a product name (for example, pieces per pack) from the purchased quantity. Distinguish a crossed-out list price from the actual unit price.
 - Use printed labels and arithmetic consistency with item_subtotal to distinguish a unit price from a line total. If the role of a printed price is ambiguous, return null for the ambiguous field instead of guessing.

@@ -6,8 +6,8 @@ var receiptSelectionVersion=0;
 var receiptEditVersion=0;
 function receiptBlank_(value){return value===null||value===undefined||value==='';}
 function receiptIntegerOr_(value,fallback){if(receiptBlank_(value))return fallback;const number=Number(value);return Number.isSafeInteger(number)?number:value;}
-function normalizeReceiptItem_(item,defaultBusinessId){const normalized=Object.assign({},item);normalized.quantity=receiptBlank_(item.quantity)?1:Number(item.quantity);normalized.discountSatang=receiptIntegerOr_(item.discountSatang,0);normalized.taxSatang=receiptIntegerOr_(item.taxSatang,0);normalized.businessId=item.businessId||defaultBusinessId||'';normalized.taxMode=(item.taxMode==='unknown'&&normalized.taxSatang===0)||!item.taxMode?'none':item.taxMode;normalized.unitPriceSatang=receiptIntegerOr_(item.unitPriceSatang,null);normalized.finalAmountSatang=receiptIntegerOr_(item.finalAmountSatang,null);normalized.baseAmountSatang=receiptIntegerOr_(item.baseAmountSatang,Number.isSafeInteger(normalized.unitPriceSatang)?normalized.unitPriceSatang*normalized.quantity:null);return normalized;}
-function createReceiptDetailState(result,defaultBusinessId){if(!defaultBusinessId&&typeof formValue==='function')defaultBusinessId=formValue('form-business');const summary=Object.assign({},result.receiptSummary||{});summary.orderDiscountSatang=receiptIntegerOr_(summary.orderDiscountSatang,receiptIntegerOr_(summary.receiptDiscountSatang,0));summary.receiptDiscountSatang=summary.orderDiscountSatang;summary.shippingFeeSatang=receiptIntegerOr_(summary.shippingFeeSatang,0);summary.shippingDiscountSatang=receiptIntegerOr_(summary.shippingDiscountSatang,0);summary.receiptTaxSatang=receiptIntegerOr_(summary.receiptTaxSatang,0);summary.roundingSatang=receiptIntegerOr_(summary.roundingSatang,0);summary.couponScope=summary.couponScope||'none';summary.paymentStatus=summary.paymentStatus||'unknown';summary.receiptTaxScope=summary.receiptTaxScope||'products_only';if((summary.receiptTaxMode==='unknown'||!summary.receiptTaxMode)&&summary.receiptTaxSatang===0)summary.receiptTaxMode='none';const productItems=(result.items||[]).filter(function(item){return item.lineKind!=='shipping';});return{receiptSummary:summary,shippingAllocation:result.shippingAllocation||{version:1,categoryByBusiness:{},zeroBasisBusinessId:''},items:productItems.map(function(item,index){const explicitCoupon=typeof item.orderDiscountEligible==='boolean';let couponEligible=explicitCoupon?item.orderDiscountEligible:false;if(summary.couponScope==='all_products'||(summary.couponScope==='selected_products'&&productItems.length===1))couponEligible=true;if(summary.couponScope==='none')couponEligible=false;return Object.assign(normalizeReceiptItem_(item,defaultBusinessId),{lineNo:index+1,orderDiscountEligible:couponEligible,shippingEligible:item.shippingEligible!==false});}),confirmMismatch:false};}
+function normalizeReceiptItem_(item,defaultBusinessId){const normalized=Object.assign({},item);normalized.quantity=receiptBlank_(item.quantity)?1:Number(item.quantity);normalized.discountSatang=receiptIntegerOr_(item.discountSatang,0);normalized.taxSatang=receiptIntegerOr_(item.taxSatang,0);normalized.businessId=item.businessId||defaultBusinessId||'';normalized.taxMode=['none','inclusive','exclusive'].indexOf(item.taxMode)>=0?item.taxMode:(normalized.taxSatang===0?'none':'inclusive');normalized.unitPriceSatang=receiptIntegerOr_(item.unitPriceSatang,null);normalized.finalAmountSatang=receiptIntegerOr_(item.finalAmountSatang,null);normalized.baseAmountSatang=receiptIntegerOr_(item.baseAmountSatang,Number.isSafeInteger(normalized.unitPriceSatang)?normalized.unitPriceSatang*normalized.quantity:null);return normalized;}
+function createReceiptDetailState(result,defaultBusinessId){if(!defaultBusinessId&&typeof formValue==='function')defaultBusinessId=formValue('form-business');const summary=Object.assign({},result.receiptSummary||{});summary.orderDiscountSatang=receiptIntegerOr_(summary.orderDiscountSatang,receiptIntegerOr_(summary.receiptDiscountSatang,0));summary.receiptDiscountSatang=summary.orderDiscountSatang;summary.shippingFeeSatang=receiptIntegerOr_(summary.shippingFeeSatang,0);summary.shippingDiscountSatang=receiptIntegerOr_(summary.shippingDiscountSatang,0);summary.receiptTaxSatang=receiptIntegerOr_(summary.receiptTaxSatang,0);summary.roundingSatang=receiptIntegerOr_(summary.roundingSatang,0);summary.couponScope=summary.couponScope||'none';summary.paymentStatus='confirmed';summary.receiptTaxScope=['products_only','all_charges'].indexOf(summary.receiptTaxScope)>=0?summary.receiptTaxScope:'products_only';if(['none','inclusive','exclusive'].indexOf(summary.receiptTaxMode)<0)summary.receiptTaxMode=summary.receiptTaxSatang===0?'none':'inclusive';const productItems=(result.items||[]).filter(function(item){return item.lineKind!=='shipping';});return{receiptSummary:summary,shippingAllocation:result.shippingAllocation||{version:1,categoryByBusiness:{},zeroBasisBusinessId:''},items:productItems.map(function(item,index){const explicitCoupon=typeof item.orderDiscountEligible==='boolean';let couponEligible=explicitCoupon?item.orderDiscountEligible:false;if(summary.couponScope==='all_products'||(summary.couponScope==='selected_products'&&productItems.length===1))couponEligible=true;if(summary.couponScope==='none')couponEligible=false;return Object.assign(normalizeReceiptItem_(item,defaultBusinessId),{lineNo:index+1,orderDiscountEligible:couponEligible,shippingEligible:item.shippingEligible!==false});}),confirmMismatch:false};}
 
 function shippingCategoryCandidates_(categories,businessId,type){return(categories||[]).filter(function(category){return category.businessId===businessId&&category.type===type&&category.active!==false&&/ค่าขนส่ง|ค่าส่ง|ขนส่ง|จัดส่ง|shipping|delivery/i.test((category.nameTh||'')+' '+(category.nameEn||'')+' '+(category.keywords||''));});}
 function applyReceiptConfirmationDefaults_(state,options){options=options||{};const categories=options.categories||[];(state.items||[]).forEach(function(item){if(options.enforceSelectedBusiness&&options.selectedBusinessId)item.businessId=options.selectedBusinessId;else if(!item.businessId)item.businessId=options.selectedBusinessId||'';const valid=categories.some(function(category){return category.id===item.categoryId&&category.businessId===item.businessId&&category.type===options.type&&category.active!==false;});if(!valid){const selected=categories.find(function(category){return category.id===options.selectedCategoryId&&category.businessId===item.businessId&&category.type===options.type&&category.active!==false;});item.categoryId=selected?selected.id:'';}if(state.receiptSummary.couponScope==='all_products')item.orderDiscountEligible=true;if(state.receiptSummary.couponScope==='none')item.orderDiscountEligible=false;});const businesses=receiptShippingBusinesses_(state);const current=state.shippingAllocation.categoryByBusiness||{};const summary=state.receiptSummary||{};const positiveShipping=Number(summary.shippingFeeSatang||0)-Math.abs(Number(summary.shippingDiscountSatang||0))>0;const pendingZeroBasis=needsZeroBasisShipping_(state)&&!state.shippingAllocation.zeroBasisBusinessId;const unresolvedShipping=positiveShipping&&receiptShippingWeights_(state)===null;const itemBusinesses=Array.from(new Set((state.items||[]).map(function(item){return item.businessId;}).filter(Boolean)));const retained=pendingZeroBasis||unresolvedShipping?itemBusinesses:businesses;state.shippingAllocation.categoryByBusiness={};retained.forEach(function(businessId){const valid=categories.some(function(category){return category.id===current[businessId]&&category.businessId===businessId&&category.type===options.type&&category.active!==false;});if(valid)state.shippingAllocation.categoryByBusiness[businessId]=current[businessId];else if(businesses.indexOf(businessId)>=0){const matches=shippingCategoryCandidates_(categories,businessId,options.type);if(matches.length===1)state.shippingAllocation.categoryByBusiness[businessId]=matches[0].id;}});if(!needsZeroBasisShipping_(state))state.shippingAllocation.zeroBasisBusinessId='';return state;}
@@ -59,9 +59,7 @@ function validateReceiptDetailState(state, options) {
     if (!Number.isSafeInteger(item.finalAmountSatang) || item.finalAmountSatang < 0) errors[prefix+'finalAmountSatang'] = 'กรุณากรอกยอดสุทธิสินค้า';
   });
   const summary = state.receiptSummary || {};
-  if (summary.paymentStatus !== 'confirmed') errors['receiptSummary.paymentStatus'] = 'กรุณายืนยันสถานะการชำระเงิน';
   if (['all_products','selected_products','none'].indexOf(summary.couponScope) < 0) errors['receiptSummary.couponScope'] = 'กรุณายืนยันขอบเขตคูปอง';
-  if (summary.receiptTaxMode === 'exclusive' && ['products_only','all_charges'].indexOf(summary.receiptTaxScope) < 0) errors['receiptSummary.receiptTaxScope'] = 'กรุณายืนยันขอบเขตภาษี';
   const net = Number(summary.shippingFeeSatang || 0) - Math.abs(Number(summary.shippingDiscountSatang || 0));
   if (net > 0) {
     receiptShippingBusinesses_(state).forEach(function(businessId) {
@@ -147,11 +145,10 @@ function renderReceiptDetails() {
   const summary = document.getElementById('receipt-summary-fields');
   const advanced = document.getElementById('receipt-advanced-fields') || summary;
   summary.textContent = ''; if (advanced !== summary) advanced.textContent = '';
-  const taxOptions = [['none','ไม่มี'],['inclusive','รวมภาษีแล้ว'],['exclusive','ภาษีแยก'],['unknown','ไม่ทราบ']];
   [['paymentTotalSatang','ยอดชำระ'],['orderDiscountSatang','ส่วนลดคำสั่งซื้อ (ไม่รวมส่วนลดค่าจัดส่ง)'],
     ['shippingFeeSatang','ค่าจัดส่ง'],['shippingDiscountSatang','ส่วนลดค่าจัดส่ง'],
-    ['receiptTaxSatang','ภาษี'],['roundingSatang','การปัดเศษ']].forEach(function(field) {
-    const target = ['receiptTaxSatang','roundingSatang'].indexOf(field[0]) >= 0 ? advanced : summary;
+    ['roundingSatang','การปัดเศษ']].forEach(function(field) {
+    const target = field[0] === 'roundingSatang' ? advanced : summary;
     receiptField_(target, 'receiptSummary.' + field[0], field[1], receiptSatangToInput(state.receiptSummary[field[0]]), null, function(value) {
       markReceiptEdited_(); state.receiptSummary[field[0]] = receiptInputToSatang(value);
       if (field[0] === 'orderDiscountSatang') state.receiptSummary.receiptDiscountSatang = state.receiptSummary.orderDiscountSatang;
@@ -162,14 +159,17 @@ function renderReceiptDetails() {
   netLabel.textContent = 'ค่าจัดส่งสุทธิ (คำนวณ)';
   const net = document.createElement('output'); net.id = 'receipt-net-shipping';
   netLabel.appendChild(net); summary.appendChild(netLabel);
-  [['paymentStatus','สถานะการชำระเงิน',[['unknown','ยังไม่ยืนยัน'],['confirmed','ยืนยันว่าชำระแล้ว'],['not_confirmed','ยังไม่ได้ชำระ']]],
-    ['couponScope','ขอบเขตคูปอง',[['all_products','สินค้าทั้งหมด'],['selected_products','สินค้าที่เลือก'],['none','ไม่มีคูปอง'],['unknown','ต้องตรวจสอบ']]],
-    ['receiptTaxMode','รูปแบบภาษี',taxOptions],
-    ['receiptTaxScope','ขอบเขตภาษี',[['unknown','ต้องตรวจสอบ'],['products_only','สินค้าเท่านั้น'],['all_charges','รวมค่าจัดส่ง']]]].forEach(function(field) {
-    const target = field[0].indexOf('receiptTax') === 0 ? advanced : summary;
-    const control = receiptField_(target, 'receiptSummary.' + field[0], field[1], state.receiptSummary[field[0]], field[2], function(value) {
+  // Tax is display-only: shown when the receipt printed a tax amount, never entered or estimated.
+  if (state.receiptSummary.receiptTaxSatang > 0) {
+    const taxLabel = document.createElement('label'); taxLabel.textContent = 'ภาษี (ตามใบเสร็จ)';
+    const tax = document.createElement('output'); tax.id = 'receipt-tax-display';
+    tax.textContent = receiptSatangToInput(state.receiptSummary.receiptTaxSatang) + ' ' + receiptCurrency().unit;
+    taxLabel.appendChild(tax); summary.appendChild(taxLabel);
+  }
+  [['couponScope','ขอบเขตคูปอง',[['all_products','สินค้าทั้งหมด'],['selected_products','สินค้าที่เลือก'],['none','ไม่มีคูปอง'],['unknown','ต้องตรวจสอบ']]]].forEach(function(field) {
+    const control = receiptField_(summary, 'receiptSummary.' + field[0], field[1], state.receiptSummary[field[0]], field[2], function(value) {
       markReceiptEdited_(); state.receiptSummary[field[0]] = value;
-      if (field[0] === 'couponScope' || field[0] === 'receiptTaxScope') state.legacyContract = false;
+      if (field[0] === 'couponScope') state.legacyContract = false;
       if (field[0] === 'couponScope') {
         if (value === 'all_products' || value === 'none') state.items.forEach(function(item) { item.orderDiscountEligible = value === 'all_products'; });
         renderReceiptDetails();
@@ -181,7 +181,7 @@ function renderReceiptDetails() {
   state.items.forEach(function(item,index) {
     const card = document.createElement('div'); card.className = 'receipt-item';
     [['name','ชื่อสินค้า','text'],['quantity','จำนวน','number'],['unitPriceSatang','ราคาต่อหน่วย','money'],
-      ['discountSatang','ส่วนลดสินค้า','money'],['taxSatang','ภาษีสินค้า','money'],['finalAmountSatang','ยอดสุทธิสินค้า','money']].forEach(function(field) {
+      ['discountSatang','ส่วนลดสินค้า','money'],['finalAmountSatang','ยอดสุทธิสินค้า','money']].forEach(function(field) {
       const value = field[2] === 'money' ? receiptSatangToInput(item[field[0]]) : item[field[0]];
       const input = receiptField_(card, field[0], field[1], value, null, function(value) {
         markReceiptEdited_(); item[field[0]] = field[2] === 'money' ? receiptInputToSatang(value) :
@@ -191,7 +191,6 @@ function renderReceiptDetails() {
       input.type = field[2] === 'text' ? 'text' : 'number';
       input.inputMode = field[2] === 'text' ? 'text' : 'decimal';
     });
-    receiptField_(card, 'taxMode', 'รูปแบบภาษีสินค้า', item.taxMode || 'unknown', taxOptions, function(value) { markReceiptEdited_(); item.taxMode = value; refreshReceiptDefaultsAndReconciliation_(); });
     const business = receiptField_(card, 'businessId', 'สมุดบัญชี', item.businessId,
       bootstrapData.businesses.map(function(value) { return [value.id,value.nameTh]; }), function(value) {
         markReceiptEdited_(); item.businessId = value;

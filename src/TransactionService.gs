@@ -32,6 +32,7 @@ function transactionForClient_(transaction, businesses, categories, users, produ
     vendor: transaction.vendor || '',
     note: transaction.note || '',
     paymentMethod: transaction.paymentMethod || '',
+    receiptTaxSatang: Number(transaction.receiptTaxSatang) || 0,
     inputMethod: transaction.inputMethod,
     receiptUrl: transaction.receiptUrl || '',
     createdBy: transaction.createdBy,

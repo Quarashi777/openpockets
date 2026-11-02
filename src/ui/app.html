@@ -375,7 +375,8 @@ function transactionRowElement(item, extraClass) {
 }
 
 function transactionDisplayDetail(item) {
-  return [item.productName, item.categoryNameTh, item.businessNameTh].filter(Boolean).join(' · ');
+  const tax = item.receiptTaxSatang > 0 ? 'ภาษีในใบเสร็จ ' + formatMoney(item.receiptTaxSatang / 100) : '';
+  return [item.productName, item.categoryNameTh, item.businessNameTh, tax].filter(Boolean).join(' · ');
 }
 
 var editingTransaction = null;
