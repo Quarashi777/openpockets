@@ -68,13 +68,13 @@ function serializeLikeAppsScript(value) {
 
 // `seed(server)` edits the fake spreadsheet before the page opens.
 // `intercept(name, args, server)` may return a response (or a Promise that never settles) to replace the real server call.
-async function openApp({ delay = 20, intercept, seed } = {}) {
+async function openApp({ delay = 20, intercept, seed, browserType = chromium, pageOptions } = {}) {
   const server = buildServer();
   if (seed) seed(server);
   const calls = [];
   const consoleErrors = [];
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 420, height: 900 } });
+  const browser = await browserType.launch({ headless: true });
+  const page = await browser.newPage(pageOptions || { viewport: { width: 420, height: 900 } });
   page.setDefaultTimeout(5000);
   await page.clock.setFixedTime(FIXED_NOW);
   page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });

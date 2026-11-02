@@ -77,6 +77,8 @@ input,select,textarea{min-height:44px!important;border-radius:var(--radius-sm)!i
 .choice-chip:disabled{cursor:default;opacity:.55}
 @media(min-width:521px){.form-footer{bottom:calc(52px + env(safe-area-inset-bottom))}}
 .form-footer .form-save-error{margin-bottom:0}
+/* Touch devices with the keyboard open. visibility keeps the bar's space, so nothing moves when it returns and the last field can scroll clear of the iOS input accessory bar. */
+@media(hover:none) and (pointer:coarse){.form-field-focused .form-footer,.form-field-focused .bottom-nav{visibility:hidden}}
 @media(max-width:899px){.transaction-form .receipt-box img{max-height:160px}}
 @media(min-width:900px){.transaction-form{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}.transaction-form h1,.transaction-form .form-errors{grid-column:1/-1}.transaction-form .receipt-box{position:sticky;top:16px}.transaction-form .receipt-box img{max-height:calc(100vh - 360px)}}
 /* Transaction line (home and transactions screen): explicit cells so the amount always sits at the right edge and
