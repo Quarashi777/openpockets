@@ -1,0 +1,42 @@
+<script>
+// UI translation (docs/23). The language is the app-wide settings.language from getBootstrap;
+// Thai until it has loaded (the default while the screens are moved to the dictionaries).
+var I18N_LANGUAGES = ['en', 'th', 'ja'];
+var I18N_DEFAULT_LANGUAGE = 'th';
+var i18nLanguage = I18N_DEFAULT_LANGUAGE;
+
+function i18nDictionary(language) {
+  const dictionaries = { en: typeof I18N_EN !== 'undefined' ? I18N_EN : {}, th: typeof I18N_TH !== 'undefined' ? I18N_TH : {}, ja: typeof I18N_JA !== 'undefined' ? I18N_JA : {} };
+  return dictionaries[language] || {};
+}
+
+// A missing key falls back to English, then to the key itself (tests catch keys shown as is).
+function t(key, params) {
+  const has = function (object, name) { return Object.prototype.hasOwnProperty.call(object, name); };
+  const own = i18nDictionary(i18nLanguage);
+  const english = i18nDictionary('en');
+  const text = has(own, key) ? own[key] : has(english, key) ? english[key] : key;
+  return String(text).replace(/\{([A-Za-z0-9_]+)\}/g, function (match, name) { return params && has(params, name) ? String(params[name]) : match; });
+}
+
+// data-i18n="key" sets the text; data-i18n-attr="aria-label:key;title:key" sets attributes.
+function applyI18n(root) {
+  root.querySelectorAll('[data-i18n]').forEach(function (element) { element.textContent = t(element.getAttribute('data-i18n')); });
+  root.querySelectorAll('[data-i18n-attr]').forEach(function (element) {
+    element.getAttribute('data-i18n-attr').split(';').forEach(function (pair) {
+      const index = pair.indexOf(':');
+      if (index > 0) element.setAttribute(pair.slice(0, index).trim(), t(pair.slice(index + 1).trim()));
+    });
+  });
+}
+
+function setLanguage(language) {
+  i18nLanguage = I18N_LANGUAGES.indexOf(language) >= 0 ? language : I18N_DEFAULT_LANGUAGE;
+  document.documentElement.lang = i18nLanguage;
+  applyI18n(document);
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', function () { setLanguage(i18nLanguage); });
+}
+</script>

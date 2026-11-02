@@ -114,7 +114,7 @@
 | 2 | コピーを開く | 手動 | `onOpen` がメニュー `OpenPockets` を作る（自動、`LIMITED` で動く範囲のみ） |
 | 3 | `OpenPockets > Setup` を選ぶ | 手動 | 1クリック |
 | 4 | Google の承認画面（未検証アプリの警告を含む）で許可 | **手動（省略不可）** | 警告から「詳細 → 安全ではないページに移動」の操作が必要になる場合がある（公式は「`unverified`」の警告が出ることがあると述べる） |
-| 5 | 言語（th／en／ja）を選ぶダイアログ | 手動（選択のみ） | 既定は `th`。`settings.language` に保存 |
+| 5 | 言語（th／en／ja）を選ぶダイアログ | 手動（選択のみ） | 既定は `en`（docs/23 の決定）。`settings.language` に保存 |
 | 6 | シート作成（`initializeSheets_` 相当）、実行者を owner に登録 | 自動 | 既存データがあれば何もしない（冪等） |
 | 7 | `Finance` フォルダ（マイドライブ直下）と `Finance/receipts` を作成、スプレッドシートを `Finance` へ移動、`settings.drive_root_folder_id` に `receipts` の ID を書く | 自動 | `DriveApp`（`drive` スコープ）。既に同名のフォルダがある場合の扱いは 21.5 |
 | 8 | Anthropic の API キーを入力（任意） | 手動 | Script Properties に保存。コピーで引き継がれないため各利用者が設定する。入力方法（ダイアログ／エディタ）は決定事項（21.13） |
@@ -141,7 +141,7 @@
 
 ### 言語の保存
 
-- `settings` に `language`（`th`／`en`／`ja`、既定 `th`）を追加する。値の利用（UI 文言の切替）は多言語化のステップで行う。今回の設計の範囲はキーの追加と保存まで。
+- `settings` に `language`（`th`／`en`／`ja`、既定 `en`。docs/23 の決定。多言語化の途中は `th` を既定に置き、段階7で `en` に切り替える）を追加する。値の利用（UI 文言の切替）は多言語化のステップで行う。今回の設計の範囲はキーの追加と保存まで。
 - 既存のスプレッドシートには `ensureSchema_` が `language` 行を足す（`anthropic_effort` を足している既存の方法と同じ）。
 
 ## 21.6 自動デプロイが失敗した場合の手動手順への切り替え
@@ -228,7 +228,7 @@
 | `src/SetupService.gs`（新規） | 追加 | `onOpen()`（メニュー作成だけ）、`openPocketsSetup()`（メニュー用、Setup 本体を呼ぶ）、`openPocketsDeploy()`（メニュー用）、`runSetup_(options)`、`createFinanceFolders_()`、`registerOwner_()`、`createWebAppDeployment_()`、`callScriptApi_(method, path, body)`、`classifyDeployError_(response)`、`requireSetupOperator_()`、`shareWithMember_(email)`、`unshareMember_(email)`（要決定） |
 | `src/ui/setup-dialog.html`（新規） | 追加 | 言語選択・進捗・URL 表示・失敗時の手動手順（`HtmlService.createHtmlOutputFromFile` で出す） |
 | `src/MasterService.gs` | 変更 | `createUser` から `shareWithMember_` を呼ぶ。`updateUser`（`active: false`）から `unshareMember_` を呼ぶか（要決定）。`ensureSchema_` に `settings.language` 行を追加 |
-| `src/Config.gs` | 変更 | `INITIAL_SETTINGS` に `language`（`th`）と `web_app_url`（空）を追加（要決定） |
+| `src/Config.gs` | 変更 | `INITIAL_SETTINGS` に `language`（`en`。多言語化の途中は `th`、docs/23）と `web_app_url`（空）を追加（要決定） |
 | `src/appsscript.json` | 変更 | `oauthScopes` に `script.projects`・`script.deployments` を追加。Drive v3 を使うなら `enabledAdvancedServices` に追加 |
 | `tests/public-api-boundary.test.js` | 変更 | メニュー用の公開関数（`onOpen`・`openPocketsSetup`・`openPocketsDeploy`）を許可リストに別枠で追加 |
 | `docs/08-setup-guide.md` | 変更 | 手動手順を維持したまま、メニュー手順を追加 |

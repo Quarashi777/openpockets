@@ -21,6 +21,23 @@ const GENERAL_CURRENCIES = {
   INR: { symbol: '₹', decimals: 2, name: 'Indian Rupee', unit: 'INR' }
 };
 
+// The app-wide UI language (settings.language, docs/23). Thai stays the default until every screen and server
+// message is in the dictionaries; a sheet without the row reads as the default.
+const APP_LANGUAGES = ['en', 'th', 'ja'];
+const APP_DEFAULT_LANGUAGE = 'th';
+
+function appLanguageFrom_(settings) {
+  const language = String(settings && settings.language || '').trim();
+  return APP_LANGUAGES.indexOf(language) >= 0 ? language : APP_DEFAULT_LANGUAGE;
+}
+
+// Stores the app-wide language; the caller holds the master lock and has checked the owner.
+function saveAppLanguage_(language) {
+  if (APP_LANGUAGES.indexOf(language) < 0) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
+  upsertSetting_('language', language);
+  return language;
+}
+
 function generalSettingsFrom_(settings) {
   const weekStart = String(settings && settings.week_start || '').trim();
   const timezone = String(settings && settings.timezone || '').trim();

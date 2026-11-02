@@ -10,7 +10,7 @@
 <body>
   <main class="app-shell" id="app" data-screen="dashboard" aria-live="polite">
     <header class="topbar">
-      <div><p class="brand">บัญชีรายรับรายจ่าย</p></div>
+      <div><p class="brand" data-i18n="app.title">บัญชีรายรับรายจ่าย</p></div>
       <div class="user-chip" id="user-name"></div>
     </header>
     <div class="dashboard-toolbar dashboard-chrome surface-group">
@@ -124,6 +124,10 @@
     <button class="fab" id="add-transaction" hidden>+ เพิ่มรายการ</button>
     <nav class="bottom-nav" id="bottom-nav" aria-label="เมนูหลัก"></nav>
   </main>
+  <?!= include_('ui/i18n-en'); ?>
+  <?!= include_('ui/i18n-th'); ?>
+  <?!= include_('ui/i18n-ja'); ?>
+  <?!= include_('ui/i18n'); ?>
   <?!= include_('ui/app'); ?>
   <?!= include_('ui/charts'); ?>
   <?!= include_('ui/receipt'); ?>

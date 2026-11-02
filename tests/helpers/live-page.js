@@ -54,7 +54,7 @@ function buildServer() {
 function pageHtml() {
   const ui = path.join(root, 'src', 'ui');
   return fs.readFileSync(path.join(ui, 'index.html'), 'utf8')
-    .replace(/<\?!= include_\('ui\/([a-z-]+)'\); \?>/g, (_, name) => fs.readFileSync(path.join(ui, name + '.html'), 'utf8'));
+    .replace(/<\?!= include_\('ui\/([a-z0-9-]+)'\); \?>/g, (_, name) => fs.readFileSync(path.join(ui, name + '.html'), 'utf8'));
 }
 
 // google.script.run hands the client `null` when the return value holds a Date or a non-finite number.

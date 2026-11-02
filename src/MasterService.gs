@@ -87,8 +87,9 @@ function getBootstrap() {
       result[snakeToCamel_(setting.key)] = setting.value;
       return result;
     }, {});
-    const general = generalSettingsFrom_(settingRows.reduce((result, setting) => { result[setting.key] = setting.value; return result; }, {}));
-    return { user: user, businesses: businesses, businessOrder: allBusinesses.map((business) => business.id), categories: categories, settings: settings, general: general };
+    const settingValues = settingRows.reduce((result, setting) => { result[setting.key] = setting.value; return result; }, {});
+    const general = generalSettingsFrom_(settingValues);
+    return { user: user, businesses: businesses, businessOrder: allBusinesses.map((business) => business.id), categories: categories, settings: settings, general: general, language: appLanguageFrom_(settingValues) };
   });
 }
 
