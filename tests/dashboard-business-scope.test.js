@@ -14,7 +14,7 @@ function subject(withSeptemberSeed) {
     calls.push(options.ranges);
     return { valueRanges: options.ranges.map((range) => ({ range, values: spreadsheet.getSheetByName(range.match(/'([^']+)'/)[1]).values })) };
   } } } };
-  const context = loadAppsScript(['Config.gs','SheetRepo.gs','ApiResponse.gs','AuthService.gs','MasterService.gs','TransactionService.gs','DateService.gs','DashboardService.gs'].map(src), {
+  const context = loadAppsScript(['Config.gs','SheetRepo.gs','ApiResponse.gs','AuthService.gs','MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs','TransactionService.gs','DateService.gs','DashboardService.gs'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-10T12:00:00+07:00' }, Sheets
   });

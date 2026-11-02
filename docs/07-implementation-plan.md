@@ -167,6 +167,8 @@
 
 ## 16. Claude APIによる解析
 
+（2026-10 追記: 解析は複数のAI接続先に対応した。現在の仕様は `06-receipt-ai.md` と `22-multi-provider-ai-design.md`。この節は当初の計画として残す）
+
 **目的:** 画像から種別、日付、金額、店名、カテゴリを抽出する。
 **前提:** 15。
 **対象ファイル:** `src/ReceiptService.gs`、`tests/receipt-analysis.test.js`。

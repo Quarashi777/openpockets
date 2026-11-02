@@ -7,12 +7,11 @@ const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spread
 for (const [name, payload, sheet, id, expected] of [
   ['archiveBusiness', { id: 'household' }, 'businesses', 'household', { active: false }],
   ['updateCategory', { id: 'hh_food', patch: { nameTh: 'ใหม่' } }, 'categories', 'hh_food', { nameTh: 'ใหม่' }],
-  ['archiveCategory', { id: 'hh_food' }, 'categories', 'hh_food', { active: false }],
-  ['updateAnthropicSettings', { model: 'claude-sonnet-5', effort: 'medium' }, 'settings', 'anthropic_effort', { value: 'medium' }]
+  ['archiveCategory', { id: 'hh_food' }, 'categories', 'hh_food', { active: false }]
 ]) {
   test(`${name} serializes its read-modify-write with other app writes`, () => {
     let held = false;
-    const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'ReceiptService.gs'].map(file => path.resolve(__dirname, '../src', file)), {
+    const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptService.gs'].map(file => path.resolve(__dirname, '../src', file)), {
       SpreadsheetApp: createSpreadsheetApp(new FakeSpreadsheet()),
       Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
       Utilities: { formatDate: () => '2026-09-15' },

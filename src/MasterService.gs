@@ -52,7 +52,12 @@ function ensureSchema_() {
   });
   const settings = spreadsheet.getSheetByName('settings');
   const keys = settings.getRange(1, 1, Math.max(settings.getLastRow(), 1), 1).getValues().flat().map(String);
-  if (keys.indexOf('anthropic_effort') < 0) settings.getRange(settings.getLastRow() + 1, 1, 1, 2).setValues([['anthropic_effort', 'low']]);
+  if (keys.indexOf('anthropic_effort') < 0 && keys.indexOf('ai_provider') < 0) settings.getRange(settings.getLastRow() + 1, 1, 1, 2).setValues([['anthropic_effort', 'low']]);
+  if (keys.indexOf('ai_provider') < 0) {
+    // Copy the legacy Anthropic settings; the anthropic_* rows stay so the change can be rolled back.
+    const legacy = aiSettingsFromRows_(settings.getRange(1, 1, settings.getLastRow(), 2).getValues().reduce((result, row) => { result[String(row[0])] = row[1]; return result; }, {}));
+    settings.getRange(settings.getLastRow() + 1, 1, 4, 2).setValues([['ai_provider', 'anthropic'], ['ai_model', legacy.model], ['ai_effort', legacy.effort], ['ai_thinking', legacy.thinking]]);
+  }
 }
 
 function getBootstrap() {
@@ -109,11 +114,27 @@ function archiveBusiness(payload) {
 }
 
 function getAdminData() {
-  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),anthropicSettings:{model:settings.anthropic_model||'',effort:settings.anthropic_effort||''}};});
+  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),aiProviders:aiProviderSummaries_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings))};});
 }
 
-function updateAnthropicSettings(payload) {
-  return apiCall_(function(){requireOwner_();const config=receiptAnthropicConfig_({anthropic_model:payload&&payload.model,anthropic_effort:payload&&payload.effort});const key=PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');if(!key)throw receiptAnalysisFailed_();const tested=testAnthropicConnection_(config,key);return withMasterLock_(function () { requireOwner_();ensureSchema_();updateRow_('settings','anthropic_model',{value:config.model});updateRow_('settings','anthropic_effort',{value:config.effort});return tested;});});
+function listAiModels(payload) {
+  return apiCall_(function(){requireOwner_();return{models:aiListModels_(aiProvider_(String(payload&&payload.provider||'')).id,!!(payload&&payload.refresh),'',aiStoredBaseUrl_())};});
+}
+
+function registerAiKey(payload) {
+  return apiCall_(function(){requireOwner_();return withMasterLock_(function () { requireOwner_();const result=aiRegisterKey_(payload);if(result.id==='custom')aiStoreBaseUrl_(result.baseUrl);return result;});});
+}
+
+function aiStoredBaseUrl_() { const row = readAll_('settings').find((item) => item.key === 'ai_custom_base_url'); return row ? String(row.value || '').trim() : ''; }
+
+// Spreadsheets created before the custom provider have no ai_custom_base_url row yet.
+function aiStoreBaseUrl_(baseUrl) {
+  if (readAll_('settings').some((item) => item.key === 'ai_custom_base_url')) updateRow_('settings', 'ai_custom_base_url', { value: baseUrl });
+  else appendRow_('settings', { key: 'ai_custom_base_url', value: baseUrl });
+}
+
+function updateAiSettings(payload) {
+  return apiCall_(function(){requireOwner_();const config=aiValidatedConfig_(payload,aiStoredBaseUrl_());const tested=aiConnectionTest_(config);return withMasterLock_(function () { requireOwner_();ensureSchema_();updateRow_('settings','ai_provider',{value:config.provider});updateRow_('settings','ai_model',{value:config.model});updateRow_('settings','ai_effort',{value:config.effort});updateRow_('settings','ai_thinking',{value:config.thinking});return tested;});});
 }
 
 function createCategory(payload) {

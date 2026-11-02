@@ -10,7 +10,7 @@ const projectRoot = path.resolve(__dirname, '..');
 
 function loadSubject(email = 'owner@example.com') {
   const spreadsheet = new FakeSpreadsheet();
-  const files = ['Config.gs', 'MasterService.gs']
+  const files = ['Config.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs']
     .map((name) => path.join(projectRoot, 'src', name))
     .filter((file) => fs.existsSync(file));
   const context = loadAppsScript(files, {
@@ -36,7 +36,7 @@ test('initializeSheets creates all schema and seed data once', () => {
   assert.deepEqual(spreadsheet.getSheetByName('users').values[1].slice(0, 4), ['owner@example.com', 'owner@example.com', 'owner', true]);
   assert.deepEqual(spreadsheet.getSheetByName('settings').values.slice(1), [
     ['currency', 'THB'], ['timezone', 'Asia/Bangkok'], ['drive_root_folder_id', ''],
-    ['anthropic_model', 'claude-sonnet-5'], ['anthropic_effort', 'low'], ['week_start', 'monday']
+    ['ai_provider', 'anthropic'], ['ai_model', 'claude-sonnet-5'], ['ai_effort', 'low'], ['ai_thinking', 'adaptive'], ['week_start', 'monday']
   ]);
 });
 

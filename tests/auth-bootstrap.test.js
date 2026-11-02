@@ -15,7 +15,7 @@ function load(email) {
     Session: { getActiveUser: () => ({ getEmail: () => activeEmail }) },
     Utilities: { formatDate: () => '2026-09-10T12:00:00+07:00' }
   };
-  const files = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs']
+  const files = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs']
     .map(src).filter(require('node:fs').existsSync);
   const context = loadAppsScript(files, globals);
   if (typeof context.initializeSheets_ === 'function') { context.initializeSheets_(); addWorkshop(context); }
@@ -38,7 +38,7 @@ test('getBootstrap returns normalized owner data and active masters', () => {
     nameTh: 'ค่าบรรจุภัณฑ์และขนส่ง', nameEn: 'Packaging & shipping',
     keywords: 'plastic bag, box, kerry, flash, j&t', sortOrder: 4
   });
-  assert.deepEqual(result.data.settings, { currency: 'THB', timezone: 'Asia/Bangkok', driveRootFolderId: '', anthropicModel: 'claude-sonnet-5', anthropicEffort: 'low', weekStart: 'monday' });
+  assert.deepEqual(result.data.settings, { currency: 'THB', timezone: 'Asia/Bangkok', driveRootFolderId: '', aiProvider: 'anthropic', aiModel: 'claude-sonnet-5', aiEffort: 'low', aiThinking: 'adaptive', weekStart: 'monday' });
 });
 
 test('getBootstrap lists every business in creation order, archived ones included, for stable colours', () => {

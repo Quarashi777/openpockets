@@ -1,44 +1,16 @@
 const RECEIPT_SYSTEM_PROMPT = 'You extract structured data from Thai retail receipts.\nReturn ONLY a JSON object, no markdown fences, no explanation.\nThe receipt may be in Thai or English. Amounts are in Thai Baht (THB).\nIf a value cannot be read with confidence, use null for that field.\nNever invent a value that is not visible on the receipt.';
 
-function receiptAnthropicConfig_(settings) {
-  const model = String(settings.anthropic_model || '').trim();
-  const effort = String(settings.anthropic_effort || '').trim();
-  if (['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6'].indexOf(model) < 0 || ['low', 'medium', 'high'].indexOf(effort) < 0) throw appError_('CONFIG_ERROR', 'การตั้งค่า Claude ไม่ถูกต้อง กรุณาตรวจสอบการตั้งค่า');
-  return { model: model, effort: effort };
-}
-
 function receiptApiError_(status) {
-  const messages = { 400:['AI_REQUEST','คำขอวิเคราะห์ไม่ถูกต้อง กรุณาลองใหม่'], 401:['AI_AUTH','การยืนยันตัวตน Claude ไม่สำเร็จ กรุณาติดต่อผู้ดูแล'], 403:['AI_FORBIDDEN','ไม่มีสิทธิ์ใช้ Claude รุ่นที่ตั้งค่าไว้'], 404:['AI_NOT_FOUND','ไม่พบ Claude รุ่นที่ตั้งค่าไว้'], 429:['AI_RATE_LIMIT','Claude กำลังใช้งานมาก กรุณาลองใหม่ภายหลัง'], 529:['AI_OVERLOADED','Claude กำลังทำงานหนัก กรุณาลองใหม่ภายหลัง'] };
+  const messages = { 400:['AI_REQUEST','คำขอวิเคราะห์ไม่ถูกต้อง กรุณาลองใหม่'], 401:['AI_AUTH','API key ของ AI ใช้ไม่ได้ กรุณาลงทะเบียน API key ใหม่ในการตั้งค่า'], 403:['AI_FORBIDDEN','ไม่มีสิทธิ์ใช้ AI รุ่นที่ตั้งค่าไว้'], 404:['AI_NOT_FOUND','ไม่พบ AI รุ่นที่ตั้งค่าไว้'], 429:['AI_RATE_LIMIT','ใช้ AI ครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง'], 503:['AI_OVERLOADED','AI กำลังทำงานหนัก กรุณาลองใหม่ภายหลัง'], 529:['AI_OVERLOADED','AI กำลังทำงานหนัก กรุณาลองใหม่ภายหลัง'] };
   const value = messages[status] || ['AI_FAILED','ไม่สามารถวิเคราะห์ใบเสร็จได้ กรุณากรอกข้อมูลเอง'];
   return appError_(value[0], value[1]);
 }
 
-function receiptDiagnostic_(response, envelope) {
-  const error = envelope && envelope.error || {};
-  if (console && console.log) console.log('Anthropic receipt diagnostic ' + JSON.stringify({ status: response.getResponseCode(), errorType: error.type || '', stopReason: envelope && envelope.stop_reason || '', model: envelope && envelope.model || '', usage: envelope && envelope.usage || {} }));
-}
-
-function receiptTextFromEnvelope_(envelope) { return (envelope.content || []).filter((block) => block && (!block.type || block.type === 'text') && typeof block.text === 'string').map((block) => block.text).join('').trim(); }
-
-function receiptRequestBody_(config, content) { return { model: config.model, max_tokens: 16384, thinking: { type: 'adaptive' }, output_config: { effort: config.effort }, system: RECEIPT_SYSTEM_PROMPT, messages: [{ role: 'user', content: content }] }; }
-
-function testAnthropicConnection_(config, key) {
-  const response = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(receiptRequestBody_(config, [{ type: 'text', text: 'Reply exactly OK.' }])), muteHttpExceptions: true });
-  let envelope = {};
-  try { envelope = JSON.parse(response.getContentText()); } catch (error) {}
-  receiptDiagnostic_(response, envelope);
-  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw receiptApiError_(response.getResponseCode());
-  return { model: config.model, effort: config.effort, usage: envelope.usage || {}, stopReason: envelope.stop_reason || '' };
-}
-
-function testAnthropicSettings(payload) {
-  return apiCall_(function () {
-    requireOwner_();
-    const config = receiptAnthropicConfig_({ anthropic_model: payload && payload.model, anthropic_effort: payload && payload.effort });
-    const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
-    if (!key) throw receiptAnalysisFailed_();
-    return testAnthropicConnection_(config, key);
-  });
+// Status messages default to the owner, who can fix the key; members are told to tell the owner instead.
+function receiptMemberAiError_(error) {
+  if (error && error.code === 'AI_AUTH') return appError_('AI_AUTH', 'AI ใช้งานไม่ได้ชั่วคราว กรุณาแจ้งเจ้าของระบบ');
+  if (error && error.code === 'AI_KEY_MISSING') return appError_('AI_KEY_MISSING', 'AI ยังไม่พร้อมใช้งาน กรุณากรอกข้อมูลเองและแจ้งเจ้าของระบบ');
+  return error;
 }
 
 function receiptAnalysisFailed_() {
@@ -166,7 +138,7 @@ function normalizeReceiptDetails_(parsed, categories, type, defaultBusinessId) {
 
 function analyzeReceipt(payload) {
   return apiCall_(function () {
-    requireUser_();
+    const user = requireUser_();
     if (!payload || typeof payload.base64 !== 'string' || !payload.base64 ||
         Math.floor(payload.base64.length * 3 / 4) - (payload.base64.endsWith('==') ? 2 : payload.base64.endsWith('=') ? 1 : 0) > 10 * 1024 * 1024 ||
         payload.mimeType !== 'image/jpeg') throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
@@ -175,27 +147,61 @@ function analyzeReceipt(payload) {
     if (!business) throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
     const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
     const settings = readAll_('settings').reduce((result, item) => { result[item.key] = item.value; return result; }, {});
-    const key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
-    if (!key || !categories.length) throw receiptAnalysisFailed_();
-    const config = receiptAnthropicConfig_(settings);
-    const today = receiptToday_();
-    const body = receiptRequestBody_(config, [{ type: 'image', source: { type: 'base64', media_type: payload.mimeType, data: payload.base64 } }, { type: 'text', text: receiptUserPrompt_(categories, today, business.id) }]);
+    const config = aiSettingsFromRows_(settings);
+    if (!config.provider || !config.model) throw aiConfigError_();
+    if (!categories.length) throw receiptAnalysisFailed_();
     try {
-      const response = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, payload: JSON.stringify(body), muteHttpExceptions: true });
-      const envelope = JSON.parse(response.getContentText());
-      receiptDiagnostic_(response, envelope);
-      if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw receiptApiError_(response.getResponseCode());
-      if (envelope.stop_reason === 'max_tokens') throw appError_('AI_TRUNCATED', 'ผลวิเคราะห์ยาวเกินกำหนด กรุณาลองใหม่หรือกรอกข้อมูลเอง');
-      const text = receiptTextFromEnvelope_(envelope);
-      const parsed = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-      const normalized = normalizeReceiptResult_(parsed, categories, today, business.id);
-      normalized.model = config.model;
-      return normalized;
+      return receiptAnalyzeWith_(config, categories, business.id, payload);
     } catch (error) {
-      if (error && error.code) throw error;
-      console.error('Receipt analysis failed safely');
-      throw receiptAnalysisFailed_();
+      throw user.role === 'owner' ? error : receiptMemberAiError_(error);
     }
+  });
+}
+
+function receiptAnalyzeWith_(config, categories, businessId, image) {
+  const today = receiptToday_();
+  const input = { system: RECEIPT_SYSTEM_PROMPT, text: receiptUserPrompt_(categories, today, businessId), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
+  try {
+    const text = aiGenerate_(config, input).text;
+    const parsed = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+    const normalized = normalizeReceiptResult_(parsed, categories, today, businessId);
+    normalized.model = aiAuditModel_(config);
+    return normalized;
+  } catch (error) {
+    if (error && error.code) throw error;
+    console.error('Receipt analysis failed safely');
+    throw receiptAnalysisFailed_();
+  }
+}
+
+// Owner-only manual tool: analyzes one stored receipt image with several provider/model pairs and returns the results side by side.
+// Nothing is written to the sheets. Run it from the Apps Script editor with the AI_COMPARE_CONFIG script property set to
+// {"fileId":"<Drive file id>","businessId":"household","targets":[{"provider":"anthropic","model":"claude-haiku-5-5","effort":"low"}, ...]}.
+function compareReceiptModels(payload) {
+  return apiCall_(function () {
+    requireOwner_();
+    const request = payload && payload.targets ? payload : JSON.parse(PropertiesService.getScriptProperties().getProperty('AI_COMPARE_CONFIG') || '{}');
+    const business = readAll_('businesses').find((item) => item.id === request.businessId && isTrue_(item.active));
+    if (!business || !Array.isArray(request.targets) || !request.targets.length || request.targets.length > 6) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
+    const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
+    const blob = DriveApp.getFileById(String(request.fileId || '')).getBlob();
+    const image = { mimeType: blob.getContentType(), base64: Utilities.base64Encode(blob.getBytes()) };
+    const baseUrl = aiStoredBaseUrl_();
+    const results = request.targets.map((target) => {
+      const started = Date.now();
+      const row = { provider: String(target.provider || ''), model: String(target.model || ''), effort: String(target.effort || '') };
+      try {
+        const result = receiptAnalyzeWith_(aiValidatedConfig_(target, baseUrl), categories, business.id, image);
+        Object.assign(row, { ok: true, vendor: result.vendor, date: result.date, amount: result.amount, categoryId: result.categoryId, confidence: result.confidence,
+          items: (result.items || []).map((item) => ({ name: item.name, quantity: item.quantity, finalAmountSatang: item.finalAmountSatang, categoryId: item.categoryId })) });
+      } catch (error) {
+        Object.assign(row, { ok: false, error: error && error.code ? error.code : 'INTERNAL_ERROR' });
+      }
+      row.seconds = Math.round((Date.now() - started) / 100) / 10;
+      console.log('Receipt comparison ' + JSON.stringify(row));
+      return row;
+    });
+    return { fileId: request.fileId, businessId: business.id, results: results };
   });
 }
 

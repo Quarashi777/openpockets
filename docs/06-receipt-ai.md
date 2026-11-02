@@ -2,14 +2,15 @@
 
 ## 6.1 方式
 
-Claude API（Messages API）に画像を直接渡し、日付・金額・店名・カテゴリを一度に判定させる。
-OCRとルールベース分類は使わない。
+設定で選んだAI接続先（Anthropic / Google Gemini / OpenAI互換）の画像対応モデルに画像を直接渡し、日付・金額・店名・カテゴリを一度に判定させる。
+OCRとルールベース分類は使わない。接続先ごとのリクエスト形式・モデル一覧・画像モデルの絞り込みは `22-multi-provider-ai-design.md`（22.2〜22.4、第4段階）を参照。プロンプト（6.5、6.6）と結果の正規化（6.7）はどの接続先でも同じ。
 
 ## 6.2 呼び出し条件
 
 - 呼び出すのは `analyzeReceipt()` の中の1回のみ。同じ画像に対して自動リトライしない（ユーザーが再実行を押した場合のみ再呼び出し）。
-- APIキーは Script Properties の `ANTHROPIC_API_KEY` から読む。コードに直接書かない。
-- モデルは `settings.anthropic_model` から読む。
+- APIキーは接続先ごとの Script Properties（`ANTHROPIC_API_KEY`、`GEMINI_API_KEY` など）から読む。コードやシートに書かない。キーは設定画面から登録する。
+- 接続先・モデル・思考の深さは `settings` の `ai_provider`、`ai_model`、`ai_effort`、`ai_thinking` から読む（`ai_provider` の行が無い古いシートは `anthropic_model` / `anthropic_effort`）。
+- 解析時は接続先とモデルが空でないことだけ確かめ、モデル一覧は取りに行かない。
 
 ## 6.3 画像の前処理（フロント側）
 
@@ -20,6 +21,8 @@ OCRとルールベース分類は使わない。
 目的：API費用と転送量を抑えつつ、レシートの文字が読める解像度を保つため。
 
 ## 6.4 リクエスト
+
+以下は Anthropic の場合の例。Gemini と OpenAI互換の形式は `22-multi-provider-ai-design.md` を参照。出力の上限はどの接続先も 16,384 トークンで、上限に達して打ち切られたら `AI_TRUNCATED`。
 
 `UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', ...)`
 
@@ -35,8 +38,8 @@ content-type: application/json
 
 ```json
 {
-  "model": "<settings.anthropic_model>",
-  "max_tokens": 4096,
+  "model": "<settings.ai_model>",
+  "max_tokens": 16384,
   "system": "<システムプロンプト>",
   "messages": [
     { "role": "user", "content": [
@@ -102,12 +105,28 @@ Rules:
 
 | 状況 | 動作 |
 |---|---|
-| HTTPエラー（4xx/5xx） | `AI_FAILED` を返す。レスポンス本文は `console.error` にのみ出力し、画面には出さない |
+| HTTPエラー（下の表の状態） | 状態ごとのエラーを返す。それ以外の状態は `AI_FAILED` |
 | タイムアウト | `AI_FAILED` を返す |
 | JSONパース失敗 | `AI_FAILED` を返す |
 | 金額が読めない | `AI_FAILED` を返す |
 
 いずれの場合も、画面は手入力フォームに切り替わり、選択済みの画像は保持する。ユーザーの入力が失われないことを最優先する。
+
+診断ログ（`AI diagnostic`）には接続先・状態・エラー種別・停止理由・モデル・usage だけを出す。キー・画像・応答の本文は出さない。
+
+| HTTP状態 | code | 文言 |
+|---|---|---|
+| 400 | AI_REQUEST | `คำขอวิเคราะห์ไม่ถูกต้อง กรุณาลองใหม่` |
+| 401 | AI_AUTH | owner: `API key ของ AI ใช้ไม่ได้ กรุณาลงทะเบียน API key ใหม่ในการตั้งค่า` / member: `AI ใช้งานไม่ได้ชั่วคราว กรุณาแจ้งเจ้าของระบบ` |
+| 403 | AI_FORBIDDEN | `ไม่มีสิทธิ์ใช้ AI รุ่นที่ตั้งค่าไว้` |
+| 404 | AI_NOT_FOUND | `ไม่พบ AI รุ่นที่ตั้งค่าไว้` |
+| 429 | AI_RATE_LIMIT | `ใช้ AI ครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง` |
+| 503、529 | AI_OVERLOADED | `AI กำลังทำงานหนัก กรุณาลองใหม่ภายหลัง` |
+| キー未登録 | AI_KEY_MISSING | owner: `ยังไม่ได้ลงทะเบียน API key กรุณาลงทะเบียนในการตั้งค่า AI` / member: `AI ยังไม่พร้อมใช้งาน กรุณากรอกข้อมูลเองและแจ้งเจ้าของระบบ` |
+
+- 文言はサーバーで owner 向けに作り、`analyzeReceipt` だけ利用者が member なら置き換える。接続テスト・キー登録・モデル一覧は owner しか使わない
+- キー登録のときに確認が 400・401・403 で失敗したら `AI_KEY_INVALID`（`API key ไม่ถูกต้อง กรุณาตรวจสอบ API key`）
+- 詳細と経緯は `22-multi-provider-ai-design.md` 22.9 と「キー登録で確認に失敗したときの文言」
 
 ## 6.9 精度改善（フェーズ2以降）
 

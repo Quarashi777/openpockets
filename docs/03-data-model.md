@@ -26,7 +26,7 @@
 | N | created_at | string | ○ | ISO8601 |
 | O | updated_at | string | ○ | ISO8601 |
 | P | ai_confidence | number | | 0〜1。手入力時は空 |
-| Q | ai_model | string | | 使用したモデル名 |
+| Q | ai_model | string | | 使用したモデル。2026-10 以降の新しい記録は `<接続先>:<モデル>`（例 `anthropic:claude-sonnet-5-5`）。それより前の行はモデル名だけ |
 | R | status | string | ○ | `active` または `deleted`（論理削除） |
 | S | request_id | string | ○ | 作成要求ごとのUUID。二重送信防止に使用 |
 
@@ -113,8 +113,15 @@ key-value形式。
 | currency | THB | 通貨コード |
 | timezone | Asia/Bangkok | タイムゾーン |
 | drive_root_folder_id | （セットアップ時に設定） | レシート保管のルートフォルダID |
-| anthropic_model | claude-sonnet-4-6 | 使用モデル。実装時に利用可能な最新版を確認して設定 |
+| ai_provider | anthropic | AI接続先 id（anthropic / gemini / openai / xai / openrouter / custom） |
+| ai_model | claude-sonnet-5 | モデル id。設定画面で接続先のモデル一覧から選ぶ |
+| ai_effort | low | 思考の深さ。Anthropic だけで使い、ほかの接続先では空 |
+| ai_thinking | adaptive | Anthropic の adaptive thinking を送るか。保存時にモデルの機能から決める |
+| ai_custom_base_url | （無し） | カスタムURLの接続先。カスタムのキーを登録したときに行を足す |
+| anthropic_model / anthropic_effort | （移行元） | 複数社対応の前の設定。`ensureSchema_` が `ai_*` へコピーし、行は戻せるように残す。`ai_provider` の行が無い間はこちらを読む |
 | week_start | monday | 週の開始曜日 |
+
+APIキーはシートに置かない。接続先ごとに Script Properties（`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`OPENAI_API_KEY`、`XAI_API_KEY`、`OPENROUTER_API_KEY`、`CUSTOM_AI_API_KEY`）に保存する。詳細は `22-multi-provider-ai-design.md` 22.5。
 
 ## 3.6 Drive のフォルダ構成
 

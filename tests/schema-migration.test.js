@@ -7,7 +7,7 @@ const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spread
 const projectRoot = path.resolve(__dirname, '..');
 
 function loadSubject(spreadsheet) {
-  return loadAppsScript(['Config.gs', 'MasterService.gs'].map((name) => path.join(projectRoot, 'src', name)), {
+  return loadAppsScript(['Config.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs'].map((name) => path.join(projectRoot, 'src', name)), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-13T12:00:00+07:00' }
@@ -86,11 +86,13 @@ test('ensureSchema appends receipt shipping columns once and preserves legacy ro
   ]);
 });
 
-test('ensureSchema adds a missing anthropic effort setting without replacing configured model', () => {
+test('ensureSchema migrates legacy anthropic settings to ai settings without replacing configured model', () => {
   const spreadsheet = new FakeSpreadsheet();
   ['transactions', 'businesses', 'categories', 'users', 'settings'].forEach((name) => spreadsheet.insertSheet(name));
   spreadsheet.getSheetByName('settings').values = [['key', 'value'], ['anthropic_model', 'claude-sonnet-4-6']];
   const context = loadSubject(spreadsheet);
   context.ensureSchema_();
-  assert.deepEqual(spreadsheet.getSheetByName('settings').values.slice(1), [['anthropic_model', 'claude-sonnet-4-6'], ['anthropic_effort', 'low']]);
+  assert.deepEqual(spreadsheet.getSheetByName('settings').values.slice(1), [['anthropic_model', 'claude-sonnet-4-6'], ['anthropic_effort', 'low'], ['ai_provider', 'anthropic'], ['ai_model', 'claude-sonnet-4-6'], ['ai_effort', 'low'], ['ai_thinking', 'adaptive']]);
+  context.ensureSchema_();
+  assert.equal(spreadsheet.getSheetByName('settings').values.length, 7);
 });

@@ -8,7 +8,7 @@
 { ok: false, error: { code: 'VALIDATION_ERROR', message: 'ข้อความภาษาไทย' } }
 ```
 
-エラーコード：`UNAUTHORIZED` / `VALIDATION_ERROR` / `NOT_FOUND` / `CONFLICT` / `AI_FAILED` / `INTERNAL_ERROR`
+エラーコード：`UNAUTHORIZED` / `VALIDATION_ERROR` / `NOT_FOUND` / `CONFLICT` / `AI_FAILED` / `INTERNAL_ERROR`。AI関係はほかに `CONFIG_ERROR`、`AI_REQUEST`、`AI_AUTH`、`AI_FORBIDDEN`、`AI_NOT_FOUND`、`AI_RATE_LIMIT`、`AI_OVERLOADED`、`AI_TRUNCATED`、`AI_KEY_MISSING`、`AI_KEY_INVALID`、`AI_PROVIDER_UNKNOWN`、`AI_PROVIDER_UNSUPPORTED`（`06-receipt-ai.md` 6.8）
 `message` はそのまま画面に出すため必ずタイ語で返す。
 
 ## 5.1 getBootstrap()
@@ -119,11 +119,13 @@ data = {
   vendor: string | null,
   categoryId: string | null,
   confidence: number,          // 0〜1
-  model: string
+  model: string                // '<接続先>:<モデル>'
 }
 ```
 
-詳細は `06-receipt-ai.md`。失敗時は `{ ok:false, error:{ code:'AI_FAILED', message:'อ่านใบเสร็จไม่สำเร็จ กรุณากรอกเอง' } }`。
+詳細は `06-receipt-ai.md`。設定で選んだ接続先・モデルで解析する。一般の失敗は `{ ok:false, error:{ code:'AI_FAILED', message:'ไม่สามารถวิเคราะห์ใบเสร็จได้ กรุณากรอกข้อมูลเอง' } }`。HTTP状態ごとのエラーと、役割で分ける文言は 6.8。
+
+`data` は上の項目に加えて `receiptSummary` と `items`（明細）も返す。詳細は `09-receipt-line-items-design.md`。
 
 ## 5.8 getProfitLoss(params)
 
@@ -154,6 +156,18 @@ data = {
 
 `owner` 以外が呼んだ場合は `UNAUTHORIZED`。
 
+### AI設定（ownerのみ。詳細は `22-multi-provider-ai-design.md`）
+
+| 関数 | 引数 | 説明 |
+|---|---|---|
+| getAdminData | なし | マスタに加え `aiProviders`（`[{id, label, registered, last4}]`。キー本体は返さない）と `aiSettings`（`{provider, model, effort, baseUrl}`）を返す |
+| registerAiKey | `{ key, provider?, baseUrl? }` | キーの先頭から接続先を判別し、判別できないときだけ `provider` を使う。`provider:'custom'` と `baseUrl` ならカスタムURL。その接続先のモデル一覧APIでキーを確かめてから Script Properties に保存する。戻り値 `{id, label, registered, last4, detected, baseUrl}` |
+| listAiModels | `{ provider, refresh? }` | 画像を読めるモデルの一覧（新しい順）。6時間キャッシュし、`refresh` で取り直す |
+| updateAiSettings | `{ provider, model, effort }` | モデルが一覧にあるか、effort が使える値かを確かめ、テスト画像付きの接続テストに成功したときだけ `ai_*` を保存する |
+| compareReceiptModels | `{ fileId, businessId, targets:[{provider, model, effort}] }`、または Script Property `AI_COMPARE_CONFIG` | 手動実行用。同じレシート画像を最大6件の接続先・モデルで解析して結果を並べる。シートに書かない |
+
+旧 `updateAnthropicSettings` / `testAnthropicSettings` は廃止した。
+
 ## 5.10 バリデーション規則
 
 | 項目 | 規則 | 違反時メッセージ（タイ語） |
@@ -163,7 +177,7 @@ data = {
 | amount | 数値、0より大きい、1,000,000,000未満 | จำนวนเงินไม่ถูกต้อง |
 | categoryId | 存在し、`business_id` と `type` が一致し `active=TRUE` | หมวดหมู่ไม่ถูกต้อง |
 | businessId | 存在し `active=TRUE` | ไม่พบธุรกิจนี้ |
-| image | 10MB以下、`image/jpeg` または `image/png` | ไฟล์รูปไม่ถูกต้อง |
+| image | 10MB以下、`image/jpeg` のみ（画面側で JPEG に変換して送る） | ไฟล์รูปไม่ถูกต้อง |
 | requestId | UUID形式 | คำขอบันทึกไม่ถูกต้อง |
 
 `businessId='ALL'` は `getDashboard`、`listTransactions`、`getProfitLoss` の読み取り時のみ許可する。取引作成・更新およびマスタ操作では実在し `active=TRUE` の事業IDを必須とする。

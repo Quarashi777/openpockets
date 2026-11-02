@@ -19,11 +19,13 @@
 
 | プロパティ名 | 値 |
 |---|---|
-| ANTHROPIC_API_KEY | Anthropic コンソールで発行したAPIキー |
+| ANTHROPIC_API_KEY | Anthropic コンソールで発行したAPIキー（任意。今まで通り使える） |
+
+   APIキーは、ここに書かずに、デプロイ後に Web アプリの設定 > `การตั้งค่า AI` > `1. ลงทะเบียน API key` から登録してもよい（owner のみ）。キーの先頭の文字で接続先を判別し、その接続先のモデル一覧APIで確かめてから、接続先ごとのプロパティ（`GEMINI_API_KEY`、`OPENAI_API_KEY` など）に保存する。詳細は `22-multi-provider-ai-design.md`
 
 6. エディタから `initializeSheets_()` を2回実行（初回は権限承認。2回目で重複なしを確認）。移行は`ensureSchema_()`を使う。末尾`_`はブラウザから呼べない内部関数の意味であり、公開ラッパーは追加しない。
 7. `settings` シートの `drive_root_folder_id` に、手順1で控えた `receipts` フォルダIDを入れる
-8. `settings.anthropic_model` が利用可能なモデル名であることをAnthropic Consoleで確認する
+8. Web アプリの設定 > `การตั้งค่า AI` で、使う接続先とモデルを選んで `ทดสอบและบันทึก` を押し、接続テストが通ることを確認する（`settings` の `ai_provider`、`ai_model`、`ai_effort`、`ai_thinking` に保存される）
 
 ## 3. 利用者の登録
 
@@ -73,7 +75,9 @@ USER_ACCESSINGではusers登録だけでGoogle権限は付与されない。信�
 
 ## 7. 運用上の注意
 
-- APIキーはスプレッドシートやコードに書かない（Script Propertiesのみ）
+- APIキーはスプレッドシートやコードに書かない（Script Propertiesのみ）。キーを替えるときは設定画面から新しいキーを登録し、古いキーは各社の管理画面で削除する
+- ブラウザのパスワードマネージャーにAPIキーが保存されていたら削除する
+- 同じレシートを複数のモデルで比べたいときは `compareReceiptModels` を Apps Script エディタから実行する（手順は `22-multi-provider-ai-design.md` の「比較用の関数」）
 - スプレッドシートを直接編集しても動くが、`id` 列と `status` 列は手で書き換えないこと
 - バックアップ：Googleドライブの版履歴に加え、月末にスプレッドシートを「コピーを作成」しておくと安心
 ## 商品明細対応版の本人確認（テスト環境のみ）

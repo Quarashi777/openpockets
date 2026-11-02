@@ -9,16 +9,16 @@ const src = (name) => path.resolve(__dirname, '..', 'src', name);
 function subject(apiResponse, options = {}) {
   const spreadsheet = new FakeSpreadsheet();
   const rows = {
-    users: [['email', 'display_name', 'role', 'active'], ['owner@example.com', 'Owner', 'owner', true]],
+    users: [['email', 'display_name', 'role', 'active'], ['owner@example.com', 'Owner', 'owner', true], ['member@example.com', 'Member', 'member', true]],
     businesses: [['id', 'name_th', 'name_en', 'active'], ['household', 'บ้าน', 'Household', true], ['workshop', 'งานฝีมือ', 'Workshop', true]],
     categories: [['id', 'business_id', 'type', 'name_th', 'name_en', 'keywords', 'sort_order', 'active'], ['hh_food', 'household', 'expense', 'อาหาร', 'Food', 'market', 1, true], ['hh_other', 'household', 'expense', 'อื่นๆ', 'Other', '', 2, true], ['hh_income_other', 'household', 'income', 'อื่นๆ', 'Other', '', 1, true], ['ws_materials', 'workshop', 'expense', 'วัตถุดิบ', 'Raw materials', 'materials', 1, true], ['ws_other', 'workshop', 'expense', 'อื่นๆ', 'Other', '', 2, true]],
     settings: [['key', 'value'], ['anthropic_model', options.model || 'claude-sonnet-5'], ['anthropic_effort', options.effort || 'low']]
   };
   Object.entries(rows).forEach(([name, values]) => { const sheet = spreadsheet.insertSheet(name); sheet.getRange(1, 1, values.length, values[0].length).setValues(values); });
   let calls = 0;
-  const context = loadAppsScript([src('ApiResponse.gs'), src('SheetRepo.gs'), src('AuthService.gs'), src('ReceiptCalculation.gs'), src('ReceiptService.gs')], {
+  const context = loadAppsScript([src('ApiResponse.gs'), src('SheetRepo.gs'), src('AuthService.gs'), src('ReceiptCalculation.gs'), src('ReceiptService.gs'), src('AiProviders.gs'), src('AiProviderAnthropic.gs'), src('AiProviderGemini.gs'), src('AiProviderOpenAiCompat.gs')], {
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet },
-    Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
+    Session: { getActiveUser: () => ({ getEmail: () => options.email || 'owner@example.com' }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => options.noKey ? '' : 'secret-test-key' }) },
     Utilities: { formatDate: () => options.today || '2026-09-10' },
     UrlFetchApp: { fetch: (_url, request) => { calls += 1; context.lastRequest = request; if (options.throwFetch) throw new Error('timeout'); return { getResponseCode: () => options.status || 200, getContentText: () => JSON.stringify(apiResponse) }; } },
@@ -95,21 +95,15 @@ test('analyzeReceipt rejects a truncated Sonnet 5 response', () => {
   assert.equal(result.ok, false); assert.equal(result.error.code, 'AI_TRUNCATED');
 });
 
-test('analyzeReceipt rejects invalid effort before calling Anthropic', () => {
-  const s = subject({}, { effort: 'invalid' }); const result = s.context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
+test('analyzeReceipt rejects a missing model before calling Anthropic', () => {
+  const s = subject({}, { model: ' ' }); const result = s.context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
   assert.equal(result.ok, false); assert.equal(result.error.code, 'CONFIG_ERROR'); assert.equal(s.calls(), 0);
 });
 
-test('testAnthropicSettings checks Sonnet 5 low before changing any setting', () => {
-  const s = subject({ model: 'claude-sonnet-5', usage: { input_tokens: 1 }, content: [{ type: 'text', text: 'OK' }] });
-  const result = s.context.testAnthropicSettings({ model: 'claude-sonnet-5', effort: 'low' });
-  assert.equal(result.ok, true); const request = JSON.parse(s.context.lastRequest.payload); assert.equal(request.model, 'claude-sonnet-5'); assert.deepEqual(request.output_config, { effort: 'low' }); assert.equal(request.messages[0].content[0].type, 'text');
-});
-
-test('testAnthropicSettings accepts Sonnet 5.5', () => {
-  const s = subject({ model: 'claude-sonnet-5-5', usage: { input_tokens: 1 }, content: [{ type: 'text', text: 'OK' }] });
-  const result = s.context.testAnthropicSettings({ model: 'claude-sonnet-5-5', effort: 'low' });
-  assert.equal(result.ok, true); const request = JSON.parse(s.context.lastRequest.payload); assert.equal(request.model, 'claude-sonnet-5-5');
+test('analyzeReceipt records the provider with the model for the audit column', () => {
+  const s = subject({ content: [{ type: 'text', text: '{"type":"expense","date":"2026-09-01","amount":10,"category_id":"hh_food","confidence":0.9}' }] }, { model: 'claude-sonnet-5-5' });
+  const result = s.context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
+  assert.equal(result.ok, true); assert.equal(result.data.model, 'anthropic:claude-sonnet-5-5');
 });
 
 test('analyzeReceipt normalizes line items, discounts, tax modes and unknown values', () => {
@@ -169,7 +163,7 @@ test('analyzeReceipt falls back to matching other category and does not use futu
 });
 
 for (const [name, response, options, code] of [
-  ['missing key', {}, { noKey: true }], ['http error', {}, { status: 500 }], ['timeout', {}, { throwFetch: true }],
+  ['missing key', {}, { noKey: true }, 'AI_KEY_MISSING'], ['http error', {}, { status: 500 }], ['timeout', {}, { throwFetch: true }],
   ['invalid json', { content: [{ text: 'nope' }] }, {}], ['null amount', { content: [{ text: '{"type":"expense","date":null,"amount":null,"category_id":"hh_food","confidence":0.2}' }] }, {}],
   ['unknown type', { content: [{ text: '{"type":"other","date":null,"amount":1,"category_id":"hh_food","confidence":0.2}' }] }, {}],
   ['bad request', { error: { type: 'invalid_request_error' } }, { status: 400 }, 'AI_REQUEST'],
@@ -204,4 +198,39 @@ test('analyzeReceipt keeps receipt tax exclusive when item finals exclude it', (
   }) }] });
   const result = s.context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
   assert.equal(result.data.receiptSummary.receiptTaxMode, 'exclusive');
+});
+
+test('analyzeReceipt with Gemini settings sends the receipt image and records the Gemini model', () => {
+  const s = subject({ candidates: [{ content: { parts: [{ text: 'hidden', thought: true }, { text: '{"type":"expense","date":"2026-09-01","amount":10,"category_id":"hh_food","confidence":0.9}' }] }, finishReason: 'STOP' }] });
+  s.context.appendRow_('settings', { key: 'ai_provider', value: 'gemini' });
+  s.context.appendRow_('settings', { key: 'ai_model', value: 'gemini-9-flash' });
+  s.context.appendRow_('settings', { key: 'ai_effort', value: '' });
+  const result = s.context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
+  assert.equal(result.ok, true);
+  assert.equal(result.data.model, 'gemini:gemini-9-flash');
+  assert.equal(result.data.amount, 10);
+  const request = JSON.parse(s.context.lastRequest.payload);
+  assert.equal(request.contents[0].parts[0].inlineData.data, 'abc');
+  assert.match(request.contents[0].parts[1].text, /hh_food/);
+});
+
+test('analyzeReceipt with Gemini rejects a MAX_TOKENS response', () => {
+  const s = subject({ candidates: [{ content: { parts: [{ text: '{"type":' }] }, finishReason: 'MAX_TOKENS' }] });
+  s.context.appendRow_('settings', { key: 'ai_provider', value: 'gemini' });
+  s.context.appendRow_('settings', { key: 'ai_model', value: 'gemini-9-flash' });
+  assert.equal(s.context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' }).error.code, 'AI_TRUNCATED');
+});
+
+test('AI key problems tell the owner to fix the key in settings and tell members to enter data and contact the owner', () => {
+  for (const [options, code, owner, member] of [
+    [{ status: 401 }, 'AI_AUTH', 'API key ของ AI ใช้ไม่ได้ กรุณาลงทะเบียน API key ใหม่ในการตั้งค่า', 'AI ใช้งานไม่ได้ชั่วคราว กรุณาแจ้งเจ้าของระบบ'],
+    [{ noKey: true }, 'AI_KEY_MISSING', 'ยังไม่ได้ลงทะเบียน API key กรุณาลงทะเบียนในการตั้งค่า AI', 'AI ยังไม่พร้อมใช้งาน กรุณากรอกข้อมูลเองและแจ้งเจ้าของระบบ']
+  ]) {
+    for (const [email, message] of [['owner@example.com', owner], ['member@example.com', member]]) {
+      const result = subject({ error: { type: 'authentication_error' } }, { ...options, email }).context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
+      assert.deepEqual([result.error.code, result.error.message], [code, message], email);
+    }
+  }
+  const busy = subject({}, { status: 429, email: 'member@example.com' }).context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
+  assert.equal(busy.error.message, 'ใช้ AI ครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง');
 });

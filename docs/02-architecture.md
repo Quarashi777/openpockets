@@ -15,7 +15,8 @@
   取引データ・マスタ           レシート画像
         |
         v
-[Anthropic Claude API]  ← レシート画像の解析・分類（Apps ScriptからUrlFetchApp）
+[AI接続先: Anthropic / Google Gemini / OpenAI互換（OpenAI・xAI・OpenRouter・カスタムURL）]
+                         ← レシート画像の解析・分類（Apps ScriptからUrlFetchApp。設定で1つを選ぶ）
 ```
 
 ## 2.2 各要素の役割
@@ -24,9 +25,9 @@
 |---|---|---|
 | スプレッドシート | データベース。全シートがテーブル相当 | Apps Scriptをバインドする本体 |
 | Drive フォルダ | レシート画像の保管 | 事業ID/年月のサブフォルダに整理 |
-| Apps Script | サーバーロジック、画面配信、Claude API呼び出し | V8ランタイム |
+| Apps Script | サーバーロジック、画面配信、AI接続先の呼び出し | V8ランタイム |
 | Web アプリ | ユーザーが実際に開くURL | ブックマーク／ホーム画面追加して使う |
-| Claude API | レシート画像からの項目抽出とカテゴリ判定 | APIキーはScript Propertiesに保管 |
+| AI接続先 | レシート画像からの項目抽出とカテゴリ判定 | 接続先ごとのAPIキーは設定画面から登録し、Script Propertiesに保管（`22-multi-provider-ai-design.md` 22.5） |
 
 ## 2.3 認証と権限
 
@@ -39,8 +40,8 @@
 
 1. ユーザーが画面で「ถ่ายรูปใบเสร็จ」を選び、カメラまたはファイルから画像を選択
 2. ブラウザ側で画像をリサイズ（長辺1600px、JPEG品質0.8）してbase64化
-3. `analyzeReceipt()` を呼ぶ → Apps ScriptがClaude APIへ画像とカテゴリ一覧を送信
-4. Claudeが JSON（日付・金額・店名・カテゴリID・信頼度）を返す
+3. `analyzeReceipt()` を呼ぶ → Apps Scriptが設定で選んだAI接続先へ画像とカテゴリ一覧を送信
+4. AIが JSON（日付・金額・店名・カテゴリID・信頼度・明細）を返す。どの接続先でも同じ形に正規化する
 5. 画面に確認フォームとして表示。ユーザーが必要なら修正
 6. 「บันทึก」（保存）で `createTransaction()` → 画像をDriveへ保存し、取引行を追記
 
@@ -73,7 +74,11 @@ src/
   TransactionService.gs  取引のCRUD・バリデーション
   DashboardService.gs    集計（日/週/月）、損益表
   MasterService.gs       事業・カテゴリ・ユーザーのCRUD
-  ReceiptService.gs      Drive保存、Claude API呼び出し
+  ReceiptService.gs      Drive保存、レシート解析（プロンプト・正規化）、比較用の compareReceiptModels
+  AiProviders.gs         AI接続の共通部分（接続先一覧、キーの登録・判別、モデル一覧のキャッシュ、HTTP呼び出し）
+  AiProviderAnthropic.gs Anthropic 用のリクエスト組み立てと応答の読み取り
+  AiProviderGemini.gs    Google Gemini 用
+  AiProviderOpenAiCompat.gs OpenAI互換（OpenAI / xAI / OpenRouter / カスタムURL）用
   ui/
     index.html           画面本体（テンプレート）
     styles.html          CSS

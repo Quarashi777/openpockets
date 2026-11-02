@@ -22,7 +22,7 @@
 | 項目 | 決定 |
 |---|---|
 | 技術スタック | フェーズ1はGoogle スプレッドシート + Apps Script + Web アプリ。将来的にNext.js + Firebase/Supabaseへの移行を検討 |
-| レシートAI分類 | Claude API（Vision）に画像を直接渡し、店名・金額・日付・カテゴリまで一度に判定 |
+| レシートAI分類 | 設定で選んだAI接続先（Anthropic / Google Gemini / OpenAI互換）の画像対応モデルに画像を直接渡し、店名・金額・日付・カテゴリまで一度に判定（2026-10 複数社対応。詳細は `22-multi-provider-ai-design.md`） |
 | 入力方法 | 支出・収入どちらも「レシート写真」と「手入力」の両方に対応 |
 | 利用デバイス | スマホ・PC両方（レスポンシブ） |
 | ユーザー | ownerとmemberユーザーが別々のGoogleアカウントでログイン。入力者を記録 |

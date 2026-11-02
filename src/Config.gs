@@ -31,7 +31,9 @@ const INITIAL_SETTINGS = [
   ['currency', 'THB'],
   ['timezone', APP_TIMEZONE],
   ['drive_root_folder_id', ''],
-  ['anthropic_model', 'claude-sonnet-5'],
-  ['anthropic_effort', 'low'],
+  ['ai_provider', 'anthropic'],
+  ['ai_model', 'claude-sonnet-5'],
+  ['ai_effort', 'low'],
+  ['ai_thinking', 'adaptive'],
   ['week_start', 'monday']
 ];
