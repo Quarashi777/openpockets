@@ -393,7 +393,7 @@ test('real bootstrap and Thai-only boundary reach unopened save with the unique 
   ]);
 }));
 
-test('ambiguous shipping categories open details with a reason instead of silently choosing', () => withApp(async page => {
+test('ambiguous shipping categories fall back to the first active category without an other category', () => withApp(async page => {
   const result = await page.evaluate(() => {
     showManualForm(null);
     document.getElementById('form-business').value = 'workshop';
@@ -412,12 +412,10 @@ test('ambiguous shipping categories open details with a reason instead of silent
     const validation = validateReceiptDetailState(receiptImageState.detailState,
       { categories: bootstrapData.categories, type: 'expense' });
     renderReceiptFieldErrors(validation.errors);
-    return { open: document.getElementById('receipt-advanced').open,
-      message: document.querySelector('.receipt-field-error').textContent,
+    return { open: document.getElementById('receipt-advanced').open, valid: validation.valid,
       selected: receiptImageState.detailState.shippingAllocation.categoryByBusiness.workshop || '' };
   });
-  assert.deepEqual(result, { open: true,
-    message: 'พบหมวดหมู่ค่าจัดส่งที่ใช้งานหลายรายการ กรุณาเลือกหมวดหมู่ที่ถูกต้อง', selected: '' });
+  assert.deepEqual(result, { open: false, valid: true, selected: 'ws_materials' });
 }));
 
 test('image conversion ignores out-of-order selections and completion after removal', () => withApp(async page => {
