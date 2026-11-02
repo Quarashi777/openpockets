@@ -46,4 +46,11 @@ input,select,textarea{min-height:44px!important;border-radius:var(--radius-sm)!i
 .app-shell[data-screen=form] .dashboard-chrome,.app-shell[data-screen=saved] .dashboard-chrome,.app-shell[data-screen=profit] .period-controls{display:none}
 .business-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;vertical-align:middle}
 #transaction-pager[hidden]{display:none}
+/* Receipt: the photo gets its own row above the actions; item and add buttons use the shared button family. */
+.receipt-box img{order:-1;flex:1 0 100%;width:auto;max-width:100%;max-height:min(52vh,420px);object-fit:contain;align-self:flex-start;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--surface)}
+.receipt-box button,.receipt-item button,#receipt-add-item{min-height:var(--control-height);border-radius:var(--control-radius);padding:0 16px;font:inherit;font-weight:700}
+.receipt-box .secondary-button,#receipt-add-item{border:1px solid var(--line);background:var(--surface);color:var(--brand)}
+.receipt-box .danger-button,.receipt-item .danger-button{border:1px solid var(--line);background:var(--surface);color:var(--negative)}
+.receipt-item .danger-button{justify-self:start;width:auto}
+#receipt-add-item{margin-top:8px}
 </style>

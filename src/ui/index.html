@@ -50,17 +50,17 @@
         <label>หมวดหมู่<select id="form-category"></select></label><label>ร้านค้า / ผู้รับเงิน<input id="form-vendor" type="text"></label>
         <label>วิธีชำระเงิน<select id="form-payment"><option value="">—</option><option value="cash">เงินสด</option><option value="transfer">โอน</option><option value="card">บัตร</option><option value="other">อื่นๆ</option></select></label>
         <label>หมายเหตุ<textarea id="form-note"></textarea></label>
-        <div class="receipt-box"><button type="button" id="receipt-select">เลือกรูปใบเสร็จ</button><button type="button" id="receipt-capture">ถ่ายรูปใบเสร็จ</button><input id="receipt-file" type="file" accept="image/*" hidden><input id="receipt-camera-file" type="file" accept="image/*" capture="environment" hidden><img id="receipt-preview" alt="รูปใบเสร็จ" hidden><button type="button" id="receipt-analyze" hidden>วิเคราะห์ใบเสร็จ</button><button type="button" id="receipt-remove" hidden>ลบรูป</button></div>
+        <div class="receipt-box"><button type="button" id="receipt-select" class="secondary-button">เลือกรูปใบเสร็จ</button><button type="button" id="receipt-capture" class="secondary-button">ถ่ายรูปใบเสร็จ</button><input id="receipt-file" type="file" accept="image/*" hidden><input id="receipt-camera-file" type="file" accept="image/*" capture="environment" hidden><img id="receipt-preview" alt="รูปใบเสร็จ" hidden><button type="button" id="receipt-analyze" class="secondary-button" hidden>วิเคราะห์ใบเสร็จ</button><button type="button" id="receipt-remove" class="danger-button" hidden>ลบรูป</button></div>
         <section id="receipt-details" class="receipt-details" hidden>
           <h2>ตรวจสอบรายการสินค้า</h2><p class="muted">กรุณาตรวจสอบข้อมูลจากรูปก่อนบันทึก ระบบจะไม่เดาข้อมูลที่อ่านไม่ชัด</p>
           <div id="receipt-summary-fields" class="receipt-summary-fields"></div>
           <details id="receipt-advanced" class="receipt-advanced"><summary>เปลี่ยนรายละเอียด</summary><div id="receipt-advanced-fields" class="receipt-summary-fields"></div><div id="receipt-shipping-allocation" class="receipt-summary-fields receipt-shipping-allocation"></div></details>
-          <div id="receipt-items"></div><button type="button" id="receipt-add-item">+ เพิ่มสินค้า</button>
+          <div id="receipt-items"></div><button type="button" id="receipt-add-item" class="secondary-button">+ เพิ่มสินค้า</button>
           <div id="receipt-reconciliation" class="receipt-reconciliation"></div>
           <label id="receipt-confirm-mismatch" hidden><input type="checkbox"> ยืนยันว่าต้องการบันทึกแม้ยอดรวมไม่ตรงกัน</label>
         </section>
         <div id="form-save-error" class="form-save-error" role="alert" aria-live="assertive" hidden></div>
-        <div class="form-actions"><button type="button" class="danger" id="form-delete" hidden>ลบรายการ</button><button type="button" id="form-cancel">ยกเลิก</button><button type="submit" class="primary" id="form-save">บันทึก</button></div>
+        <div class="form-actions"><button type="button" class="danger danger-button" id="form-delete" hidden>ลบรายการ</button><button type="button" id="form-cancel">ยกเลิก</button><button type="submit" class="primary" id="form-save">บันทึก</button></div>
       </form>
     </section>
     <section id="transaction-saved-screen" hidden>

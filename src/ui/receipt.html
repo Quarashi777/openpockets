@@ -203,7 +203,7 @@ function renderReceiptDetails() {
     receiptField_(card, 'categoryId', 'หมวดหมู่', item.categoryId,
       receiptItemCategories_(bootstrapData.categories,item.businessId,formValue('form-type')).map(function(value) { return [value.id,value.nameTh]; }),
       function(value) { markReceiptEdited_(); item.categoryId = value; });
-    const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'ลบสินค้า';
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger-button'; remove.textContent = 'ลบสินค้า';
     remove.addEventListener('click', function() { markReceiptEdited_(); removeReceiptItem(state,index); renderReceiptDetails(); }); card.appendChild(remove);
     const details = document.createElement('details'); details.className = 'receipt-item-options'; details.open = item.optionsOpen === true;
     details.addEventListener('toggle', function() { if (details.isConnected) item.optionsOpen = details.open; });
