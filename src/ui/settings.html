@@ -2,7 +2,7 @@
 function businessFormPayload(nameTh,nameEn){return{nameTh:String(nameTh||'').trim(),nameEn:String(nameEn||'').trim()};}
 function categoryFormPayload(businessId,type,nameTh,nameEn,keywords){return{businessId:businessId,type:type,nameTh:String(nameTh||'').trim(),nameEn:String(nameEn||'').trim(),keywords:String(keywords||'').trim()};}
 function userFormPayload(email,displayName,role){return{email:String(email||'').trim().toLowerCase(),displayName:String(displayName||'').trim(),role:role};}
-var settingsState={section:'businesses'};
+var settingsState={section:'general'};
 function settingsActive(value){return value===true||String(value).toUpperCase()==='TRUE';}
 function categoryTypeLabel(type){return type==='income'?'รายรับ':'รายจ่าย';}
 function categoryStatusLabel(active){return settingsActive(active)?'ใช้งาน':'เก็บถาวร';}

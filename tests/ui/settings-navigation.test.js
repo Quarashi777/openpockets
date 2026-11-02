@@ -12,7 +12,7 @@ test('settings exposes five Thai sections and dashboard responses are screen-sco
   const source = fs.readFileSync(path.join(ui, 'app.html'), 'utf8').replace(/<\/?script>/g, '');
   const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
   vm.runInContext(source, context);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.settingsSections())), ['businesses', 'categories', 'users', 'ai', 'general']);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.settingsSections())), ['general', 'ai', 'businesses', 'categories', 'users']);
   assert.equal(context.canApplyDashboardResponse('dashboard'), true);
   assert.equal(context.canApplyDashboardResponse('settings'), false);
 });
