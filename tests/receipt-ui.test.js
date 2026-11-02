@@ -153,3 +153,39 @@ test('a valid manual shipping category survives default refresh even with multip
   assert.equal(state.shippingAllocation.categoryByBusiness.workshop, 'ws_other');
   assert.equal(c.validateReceiptDetailState(state, { categories, type: 'expense' }).valid, true);
 });
+
+test('header category change fills item categories only where valid', () => {
+  const c = subject();
+  const listeners = {};
+  const values = { 'form-category': 'stock', 'form-type': 'expense' };
+  c.document = {
+    getElementById: (id) => ({ addEventListener: (name, fn) => { listeners[id + ':' + name] = fn; } }),
+    querySelector: () => null
+  };
+  c.formValue = (id) => values[id];
+  c.renderReceiptDetails = () => {};
+  c.bootstrapData = { categories: [
+    { id: 'stock', businessId: 'shop', type: 'expense' },
+    { id: 'packing', businessId: 'shop', type: 'expense' }
+  ] };
+  c.initializeReceiptUi();
+  const change = listeners['form-category:change'];
+
+  c.receiptImageState = { detailState: { items: [{ businessId: 'shop', categoryId: 'packing' }] } };
+  change();
+  assert.equal(c.receiptImageState.detailState.items[0].categoryId, 'stock');
+
+  const items = [
+    { businessId: 'shop', categoryId: 'packing' },
+    { businessId: 'shop', categoryId: '' },
+    { businessId: 'workshop', categoryId: '' }
+  ];
+  c.receiptImageState = { detailState: { items } };
+  change();
+  assert.deepEqual(items.map((item) => item.categoryId), ['packing', 'stock', '']);
+
+  values['form-type'] = 'income';
+  c.receiptImageState = { detailState: { items: [{ businessId: 'shop', categoryId: '' }] } };
+  change();
+  assert.equal(c.receiptImageState.detailState.items[0].categoryId, '');
+});
