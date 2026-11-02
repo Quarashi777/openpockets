@@ -35,6 +35,8 @@ for (const width of [320, 390, 430, 1200]) {
         await page.click('#profit-view-' + view);
         assert.equal(await page.getAttribute('#profit-view-' + view, 'aria-selected'), 'true');
         assert.equal(await overflow(page), false, view);
+        const fits = await page.$$eval('#profit-view-toggle button', (buttons) => buttons.map((b) => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(b).lineHeight) + 8));
+        assert.deepEqual(fits, [true, true, true], view);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${view}-${width}.png`, fullPage: true });
       }
       assert.equal(calls.filter((call) => call.name === 'getProfitLoss').length, loads);

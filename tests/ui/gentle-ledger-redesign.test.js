@@ -172,7 +172,7 @@ for (const width of [390, 768, 1280]) {
         total: document.querySelector('.profit-total')?.textContent,
         overflow: document.documentElement.scrollWidth > innerWidth
       }));
-      assert.deepEqual(state.toggleLabels, ['รวม', 'แยกตามบัญชี', 'แยกตามวิธีจ่ายเงิน']);
+      assert.deepEqual(state.toggleLabels, ['รวม', 'ตามบัญชี', 'ตามวิธีจ่าย']);
       assert.deepEqual(state.selectedModes, ['profit-view-businesses']);
       assert.equal(state.hasCheckbox, false);
       assert.deepEqual(state.businessNames, ['ครัวเรือน', 'งานฝีมือ', 'ร้านค้า']);
