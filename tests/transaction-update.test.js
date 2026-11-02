@@ -9,7 +9,7 @@ function subject() {
   const spreadsheet = new FakeSpreadsheet();
   let email = 'owner@example.com';
   let clock = 0;
-  const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptCalculation.gs', 'TransactionService.gs'].map(src), {
+  const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'GeneralSettings.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptCalculation.gs', 'TransactionService.gs'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => email }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: { getUuid: () => `id-${clock}`, formatDate: (_d, _z, f) => f === 'yyyy-MM-dd' ? '2026-09-10' : `time-${++clock}` }

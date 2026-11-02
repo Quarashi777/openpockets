@@ -5,7 +5,7 @@ const { loadAppsScript } = require('./helpers/apps-script-env');
 
 function subject() {
   const src = (name) => path.resolve(__dirname, '..', 'src', name);
-  return loadAppsScript(['DateService.gs', 'DashboardService.gs'].map(src).filter(require('node:fs').existsSync));
+  return loadAppsScript(['DateService.gs', 'GeneralSettings.gs', 'DashboardService.gs'].map(src).filter(require('node:fs').existsSync));
 }
 
 test('aggregateDashboard assigns each transaction to its complete week and excludes outside or deleted rows', () => {

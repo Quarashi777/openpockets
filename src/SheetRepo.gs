@@ -47,7 +47,7 @@ function batchGetValues_(spreadsheetId, ranges) {
 
 const DASHBOARD_BATCH_RANGES_ = {
   users: "'users'!A1:E", businesses: "'businesses'!A1:G", categories: "'categories'!A1:H",
-  receipts: "'receipts'!A1:AA", transactions: "'transactions'!A1:AE", receipt_items: "'receipt_items'!A1:X"
+  receipts: "'receipts'!A1:AA", transactions: "'transactions'!A1:AE", receipt_items: "'receipt_items'!A1:X", settings: "'settings'!A1:B"
 };
 
 function dashboardRequiredHeaders_(sheetName) {
@@ -57,7 +57,8 @@ function dashboardRequiredHeaders_(sheetName) {
     categories: ['id', 'business_id', 'type', 'name_th', 'active'],
     receipts: ['id', 'status', 'commit_state'],
     transactions: ['id', 'business_id', 'type', 'date', 'amount', 'category_id', 'vendor', 'created_at', 'status', 'commit_state', 'has_line_items', 'receipt_url', 'receipt_id'],
-    receipt_items: ['id', 'transaction_id', 'category_id', 'allocated_amount_satang', 'status', 'receipt_id', 'business_id']
+    receipt_items: ['id', 'transaction_id', 'category_id', 'allocated_amount_satang', 'status', 'receipt_id', 'business_id'],
+    settings: ['key', 'value']
   };
   return required[sheetName] || [];
 }

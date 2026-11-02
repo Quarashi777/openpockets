@@ -7,7 +7,7 @@ const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spread
 const projectRoot = path.resolve(__dirname, '..');
 
 function loadSubject(spreadsheet) {
-  return loadAppsScript(['Config.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs'].map((name) => path.join(projectRoot, 'src', name)), {
+  return loadAppsScript(['Config.gs', 'MasterService.gs', 'GeneralSettings.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs'].map((name) => path.join(projectRoot, 'src', name)), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-13T12:00:00+07:00' }

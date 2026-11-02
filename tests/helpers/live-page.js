@@ -8,7 +8,7 @@ const { addWorkshop } = require('./workshop');
 const { FakeSpreadsheet, createSpreadsheetApp } = require('./fake-spreadsheet');
 
 const root = path.resolve(__dirname, '..', '..');
-const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'TransactionService.gs', 'DateService.gs', 'DashboardService.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs'];
+const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'GeneralSettings.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'TransactionService.gs', 'DateService.gs', 'DashboardService.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs'];
 const FIXED_NOW = '2026-10-13T05:00:00Z';
 
 function buildServer() {
@@ -27,6 +27,7 @@ function buildServer() {
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-10-13T12:00:00+07:00', getUuid: () => Math.random().toString(36).slice(2) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
     console
   });
   context.initializeSheets_();

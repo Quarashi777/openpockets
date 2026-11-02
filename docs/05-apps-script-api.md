@@ -21,7 +21,8 @@ data = {
   businesses: [{ id, nameTh, nameEn, sortOrder }],
   businessOrder: [id],
   categories: [{ id, businessId, type, nameTh, sortOrder }],
-  settings: { currency, timezone, weekStart }
+  settings: { ... },            // settings シートの全行（key を camelCase にしたもの）
+  general: { weekStart }        // 検証済みの値。行が無い・不正なら既定値（monday）
 }
 ```
 
@@ -155,6 +156,15 @@ data = {
 | updateUser | `{ email, patch }` | role / active |
 
 `owner` 以外が呼んだ場合は `UNAUTHORIZED`。
+
+### 一般設定（ownerのみ）
+
+| 関数 | 引数 | 説明 |
+|---|---|---|
+| getAdminData | なし | `generalSettings`（`{ weekStart }`）も返す |
+| updateGeneralSettings | `{ weekStart }` | `monday` / `sunday` 以外は `VALIDATION_ERROR`（`ค่าที่เลือกไม่ถูกต้อง`）。settings の行が無ければ足す。戻り値は保存後の `{ weekStart }` |
+
+`getDashboard` は settings も同じ batchGet で読み、`week_start` で週の期間を作る。
 
 ### AI設定（ownerのみ。詳細は `22-multi-provider-ai-design.md`）
 

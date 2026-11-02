@@ -21,7 +21,7 @@ function subject(consoleOverride) {
   const spreadsheet = new FakeSpreadsheet(); const drive = { sequence: 0, byId: {} }; const root = new Folder('root', 'receipts', drive); drive.byId.root = root; let uuid = 0;
   spreadsheet.getId = () => 'receipt-test-sheet';
   const Sheets = { Spreadsheets: { Values: { batchGet(_id, options) { return { valueRanges: options.ranges.map((range) => ({ range, values: spreadsheet.getSheetByName(range.match(/'([^']+)'/)[1]).values })) }; } } } };
-  const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'DateService.gs', 'ReceiptCalculation.gs', 'TransactionService.gs', 'DashboardService.gs', 'ReceiptService.gs'].map(src), {
+  const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'GeneralSettings.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'DateService.gs', 'ReceiptCalculation.gs', 'TransactionService.gs', 'DashboardService.gs', 'ReceiptService.gs'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, DriveApp: { getFolderById: (id) => drive.byId[id] },
     Utilities: { getUuid: () => `uuid-${++uuid}`, formatDate: (_date, _tz, format) => format === 'yyyy-MM-dd' ? '2026-09-10' : '2026-09-10T12:00:00+07:00', newBlob: (bytes, mime, name) => ({ bytes, mime, name }), base64Decode: (value) => value }, Date, Sheets,

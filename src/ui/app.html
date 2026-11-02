@@ -9,7 +9,7 @@ function navigationForRole(role) {
   return items;
 }
 
-function settingsSections() { return ['businesses', 'categories', 'users', 'ai']; }
+function settingsSections() { return ['businesses', 'categories', 'users', 'ai', 'general']; }
 function canApplyDashboardResponse(screen) { return screen === 'dashboard'; }
 
 function dashboardStatus(view) {
@@ -134,16 +134,21 @@ function shiftAnchor(dateString, range, direction) {
   return date.toISOString().slice(0, 10);
 }
 
-function periodBounds(range, anchorDate) {
+// The owner's week start from getBootstrap().general; 'monday' until it has loaded, matching generalSettingsFrom_.
+function appWeekStart() { return typeof bootstrapData !== 'undefined' && bootstrapData && bootstrapData.general && bootstrapData.general.weekStart === 'sunday' ? 'sunday' : 'monday'; }
+
+function periodBounds(range, anchorDate, weekStart) {
   const parts = anchorDate.split('-').map(Number);
+  const startDay = (weekStart || appWeekStart()) === 'sunday' ? 0 : 1;
+  const offset = function (date) { return (date.getUTCDay() - startDay + 7) % 7; };
   const iso = function (date) { return date.toISOString().slice(0, 10); };
   if (range === 'month') return { from: parts[0] + '-01-01', to: parts[0] + '-12-31' };
   const monthStart = new Date(Date.UTC(parts[0], parts[1] - 1, 1));
   const monthEnd = new Date(Date.UTC(parts[0], parts[1], 0));
   if (range === 'day') return { from: iso(monthStart), to: iso(monthEnd) };
   return {
-    from: iso(new Date(monthStart.getTime() - ((monthStart.getUTCDay() + 6) % 7) * 86400000)),
-    to: iso(new Date(monthEnd.getTime() + ((7 - monthEnd.getUTCDay()) % 7) * 86400000))
+    from: iso(new Date(monthStart.getTime() - offset(monthStart) * 86400000)),
+    to: iso(new Date(monthEnd.getTime() + (6 - offset(monthEnd)) * 86400000))
   };
 }
 

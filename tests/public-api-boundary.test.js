@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 test('only authenticated application endpoints and doGet are client callable', () => {
-  const allowed = new Set(['doGet', 'getBootstrap', 'createBusiness', 'archiveBusiness', 'getAdminData', 'updateAiSettings', 'listAiModels', 'registerAiKey', 'createCategory', 'updateCategory', 'archiveCategory', 'createUser', 'updateUser', 'getDashboard', 'getProfitLoss', 'analyzeReceipt', 'listTransactions', 'createTransaction', 'getTransactionDetail', 'updateTransaction', 'deleteTransaction', 'findDuplicateReceiptItems', 'compareReceiptModels']);
+  const allowed = new Set(['doGet', 'getBootstrap', 'createBusiness', 'archiveBusiness', 'getAdminData', 'updateAiSettings', 'listAiModels', 'registerAiKey', 'createCategory', 'updateCategory', 'archiveCategory', 'createUser', 'updateUser', 'getDashboard', 'getProfitLoss', 'analyzeReceipt', 'listTransactions', 'createTransaction', 'getTransactionDetail', 'updateTransaction', 'deleteTransaction', 'findDuplicateReceiptItems', 'compareReceiptModels', 'updateGeneralSettings']);
   const root = path.resolve(__dirname, '../src');
   for (const file of fs.readdirSync(root).filter(name => name.endsWith('.gs'))) {
     const source = fs.readFileSync(path.join(root, file), 'utf8');

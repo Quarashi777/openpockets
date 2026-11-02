@@ -11,7 +11,7 @@ for (const [name, payload, sheet, id, expected] of [
 ]) {
   test(`${name} serializes its read-modify-write with other app writes`, () => {
     let held = false;
-    const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptService.gs'].map(file => path.resolve(__dirname, '../src', file)), {
+    const context = loadAppsScript(['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'GeneralSettings.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptService.gs'].map(file => path.resolve(__dirname, '../src', file)), {
       SpreadsheetApp: createSpreadsheetApp(new FakeSpreadsheet()),
       Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
       Utilities: { formatDate: () => '2026-09-15' },

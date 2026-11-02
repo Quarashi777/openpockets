@@ -15,7 +15,7 @@ function load(email) {
     Session: { getActiveUser: () => ({ getEmail: () => activeEmail }) },
     Utilities: { formatDate: () => '2026-09-10T12:00:00+07:00' }
   };
-  const files = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs']
+  const files = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'GeneralSettings.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs']
     .map(src).filter(require('node:fs').existsSync);
   const context = loadAppsScript(files, globals);
   if (typeof context.initializeSheets_ === 'function') { context.initializeSheets_(); addWorkshop(context); }

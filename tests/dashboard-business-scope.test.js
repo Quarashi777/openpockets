@@ -14,7 +14,7 @@ function subject(withSeptemberSeed) {
     calls.push(options.ranges);
     return { valueRanges: options.ranges.map((range) => ({ range, values: spreadsheet.getSheetByName(range.match(/'([^']+)'/)[1]).values })) };
   } } } };
-  const context = loadAppsScript(['Config.gs','SheetRepo.gs','ApiResponse.gs','AuthService.gs','MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs','TransactionService.gs','DateService.gs','DashboardService.gs'].map(src), {
+  const context = loadAppsScript(['Config.gs','SheetRepo.gs','ApiResponse.gs','AuthService.gs','MasterService.gs', 'GeneralSettings.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs','TransactionService.gs','DateService.gs','DashboardService.gs'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-10T12:00:00+07:00' }, Sheets
   });
@@ -78,7 +78,7 @@ test('getDashboard returns empty series safely and validates scope', () => {
   assert.equal(context.getDashboard({ businessId:'missing', range:'day', anchorDate:'2026-09-10' }).error.code, 'VALIDATION_ERROR');
 });
 
-test('getDashboard reads users then the ordered five dashboard ranges in one batchGet without readAll', () => {
+test('getDashboard reads users, the five dashboard ranges and settings in one batchGet without readAll', () => {
   const context = subject();
   const readAll = context.readAll_;
   const reads = {};
@@ -91,5 +91,5 @@ test('getDashboard reads users then the ordered five dashboard ranges in one bat
 
   assert.equal(result.ok, true);
   assert.deepEqual(reads, {});
-  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboardBatchCalls)), [["'users'!A1:E", "'businesses'!A1:G", "'categories'!A1:H", "'receipts'!A1:AA", "'transactions'!A1:AE", "'receipt_items'!A1:X"]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboardBatchCalls)), [["'users'!A1:E", "'businesses'!A1:G", "'categories'!A1:H", "'receipts'!A1:AA", "'transactions'!A1:AE", "'receipt_items'!A1:X", "'settings'!A1:B"]]);
 });

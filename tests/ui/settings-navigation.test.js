@@ -8,11 +8,11 @@ const { chromium } = require('playwright');
 
 const ui = path.resolve(__dirname, '..', '..', 'src', 'ui');
 
-test('settings exposes four Thai sections and dashboard responses are screen-scoped', () => {
+test('settings exposes five Thai sections and dashboard responses are screen-scoped', () => {
   const source = fs.readFileSync(path.join(ui, 'app.html'), 'utf8').replace(/<\/?script>/g, '');
   const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
   vm.runInContext(source, context);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.settingsSections())), ['businesses', 'categories', 'users', 'ai']);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.settingsSections())), ['businesses', 'categories', 'users', 'ai', 'general']);
   assert.equal(context.canApplyDashboardResponse('dashboard'), true);
   assert.equal(context.canApplyDashboardResponse('settings'), false);
 });
@@ -35,6 +35,6 @@ test('settings mode hides dashboard chrome and shows one selected section', asyn
     assert.equal(await page.locator('.brand').isVisible(), true);
     assert.equal(await page.locator('#bottom-nav').isVisible(), true);
     assert.equal(await page.locator('[data-settings-section]:not([hidden])').count(), 1);
-    assert.equal(await page.locator('[data-settings-target]').count(), 4);
+    assert.equal(await page.locator('[data-settings-target]').count(), 5);
   } finally { await browser.close(); }
 });

@@ -11,13 +11,18 @@ function dateString_(date) {
   return [date.getUTCFullYear(), String(date.getUTCMonth() + 1).padStart(2, '0'), String(date.getUTCDate()).padStart(2, '0')].join('-');
 }
 
-function weekStartDateString_(value) {
+// Days since the start of the week; weekStart is 'monday' (the default) or 'sunday'.
+function weekOffset_(date, weekStart) {
+  return (date.getUTCDay() + (weekStart === 'sunday' ? 0 : 6)) % 7;
+}
+
+function weekStartDateString_(value, weekStart) {
   const date = parseDateString_(value);
-  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  date.setUTCDate(date.getUTCDate() - weekOffset_(date, weekStart));
   return dateString_(date);
 }
 
-function getPeriod_(range, anchorDate) {
+function getPeriod_(range, anchorDate, weekStart) {
   const anchor = parseDateString_(anchorDate);
   const year = anchor.getUTCFullYear();
   const month = anchor.getUTCMonth();
@@ -36,8 +41,8 @@ function getPeriod_(range, anchorDate) {
   } else if (range === 'week') {
     const monthStart = new Date(Date.UTC(year, month, 1));
     const monthEnd = new Date(Date.UTC(year, month + 1, 0));
-    from = new Date(monthStart.getTime() - ((monthStart.getUTCDay() + 6) % 7) * 86400000);
-    to = new Date(monthEnd.getTime() + ((7 - monthEnd.getUTCDay()) % 7) * 86400000);
+    from = new Date(monthStart.getTime() - weekOffset_(monthStart, weekStart) * 86400000);
+    to = new Date(monthEnd.getTime() + (6 - weekOffset_(monthEnd, weekStart)) * 86400000);
     for (let weekStart = new Date(from); weekStart <= to; weekStart.setUTCDate(weekStart.getUTCDate() + 7)) {
       const weekEnd = new Date(weekStart.getTime() + 6 * 86400000);
       buckets.push({ key: dateString_(weekStart), to: dateString_(weekEnd), label: (weekStart.getUTCMonth() + 1) + '/' + weekStart.getUTCDate() + '–' + (weekEnd.getUTCMonth() + 1) + '/' + weekEnd.getUTCDate() });
@@ -51,5 +56,5 @@ function getPeriod_(range, anchorDate) {
   } else {
     throw new Error('Invalid range');
   }
-  return { from: dateString_(from), to: dateString_(to), label: label, range: range, buckets: buckets };
+  return { from: dateString_(from), to: dateString_(to), label: label, range: range, buckets: buckets, weekStart: weekStart === 'sunday' ? 'sunday' : 'monday' };
 }

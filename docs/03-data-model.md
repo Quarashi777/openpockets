@@ -119,7 +119,7 @@ key-value形式。
 | ai_thinking | adaptive | Anthropic の adaptive thinking を送るか。保存時にモデルの機能から決める |
 | ai_custom_base_url | （無し） | カスタムURLの接続先。カスタムのキーを登録したときに行を足す |
 | anthropic_model / anthropic_effort | （移行元） | 複数社対応の前の設定。`ensureSchema_` が `ai_*` へコピーし、行は戻せるように残す。`ai_provider` の行が無い間はこちらを読む |
-| week_start | monday | 週の開始曜日 |
+| week_start | monday | 週の開始曜日（`monday` / `sunday`）。設定 > `ทั่วไป` で owner が変える。行が無い・不正な値なら `monday`。週の表示の期間と週ごとの区切りに使う（画面とサーバーで同じ値） |
 
 APIキーはシートに置かない。接続先ごとに Script Properties（`ANTHROPIC_API_KEY`、`GEMINI_API_KEY`、`OPENAI_API_KEY`、`XAI_API_KEY`、`OPENROUTER_API_KEY`、`CUSTOM_AI_API_KEY`）に保存する。詳細は `22-multi-provider-ai-design.md` 22.5。
 

@@ -7,7 +7,7 @@ const { loadAppsScript } = require('./helpers/apps-script-env');
 const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spreadsheet');
 
 const SRC = path.resolve(__dirname, '../src');
-const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs'];
+const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'MasterService.gs', 'GeneralSettings.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs'];
 
 function anthropicModel(id, overrides = {}) {
   return {

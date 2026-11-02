@@ -30,7 +30,7 @@ function aggregateDashboard_(transactions, period) {
   active.forEach((transaction) => {
     const amount = Number(transaction.amount);
     summary[transaction.type] += amount;
-    const key = period.range === 'month' ? transaction.date.slice(0, 7) : period.range === 'week' ? weekStartDateString_(transaction.date) : transaction.date;
+    const key = period.range === 'month' ? transaction.date.slice(0, 7) : period.range === 'week' ? weekStartDateString_(transaction.date, period.weekStart) : transaction.date;
     if (bucketsByKey[key]) bucketsByKey[key][transaction.type] += amount;
   });
   const series = period.buckets.map((bucket) => bucketsByKey[bucket.key]);
@@ -44,7 +44,8 @@ function committedReceiptIdsFrom_(receipts) {
 
 function getDashboard(params) {
   return apiCall_(function () {
-    const context = readDashboardContext_();
+    // The week start lives in settings, so the dashboard reads that range in the same batchGet.
+    const context = readDashboardBatch_(['users', 'businesses', 'categories', 'receipts', 'transactions', 'receipt_items', 'settings'], requireUser_);
     const users = context.users;
     params = params || {};
     if (!isValidDateString_(params.anchorDate) || ['day', 'week', 'month'].indexOf(params.range) === -1) {
@@ -55,7 +56,7 @@ function getDashboard(params) {
       throw appError_('VALIDATION_ERROR', 'ไม่พบธุรกิจนี้');
     }
     const categories = context.categories;
-    const period = getPeriod_(params.range, params.anchorDate);
+    const period = getPeriod_(params.range, params.anchorDate, generalSettingsFrom_(context.settings.reduce((result, item) => { result[item.key] = item.value; return result; }, {})).weekStart);
     const committedReceipts = committedReceiptIdsFrom_(context.receipts);
     const transactions = context.transactions.filter((transaction) =>
       committedTransaction_(transaction, committedReceipts) && (params.businessId === 'ALL' || transaction.businessId === params.businessId));

@@ -1,0 +1,95 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const { loadAppsScript } = require('./helpers/apps-script-env');
+const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spreadsheet');
+
+const SRC = path.resolve(__dirname, '../src');
+const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'GeneralSettings.gs', 'DateService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs'];
+
+function subject() {
+  let held = false;
+  let context;
+  context = loadAppsScript(FILES.map((file) => path.join(SRC, file)), {
+    SpreadsheetApp: createSpreadsheetApp(new FakeSpreadsheet()),
+    Session: { getActiveUser: () => ({ getEmail: () => context && context.currentEmail || 'owner@example.com' }) },
+    Utilities: { formatDate: () => '2026-10-19' },
+    LockService: { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) }
+  });
+  context.initializeSheets_();
+  for (const name of ['updateRow_', 'appendRow_']) {
+    const original = context[name];
+    context[name] = (...args) => { if (args[0] === 'settings' && !held) throw new Error('unlocked settings write'); return original(...args); };
+  }
+  return { context, setting: (key) => (context.readAll_('settings').find((row) => row.key === key) || {}).value };
+}
+
+test('general settings default to the current behaviour and ignore unknown values', () => {
+  const { context } = subject();
+  for (const [rows, expected] of [[{}, 'monday'], [{ week_start: 'monday' }, 'monday'], [{ week_start: 'sunday' }, 'sunday'], [{ week_start: 'friday' }, 'monday'], [{ week_start: ' sunday ' }, 'sunday']]) {
+    assert.equal(context.generalSettingsFrom_(rows).weekStart, expected, JSON.stringify(rows));
+  }
+  const admin = JSON.parse(JSON.stringify(context.getAdminData().data.generalSettings));
+  assert.deepEqual(admin, { weekStart: 'monday' });
+  assert.deepEqual(JSON.parse(JSON.stringify(context.getBootstrap().data.general)), { weekStart: 'monday' });
+});
+
+test('the owner saves the week start under the lock, adding the row when an old sheet lacks it', () => {
+  const s = subject();
+  const sheet = s.context.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('settings');
+  sheet.values = sheet.values.filter((row) => row[0] !== 'week_start');
+  assert.equal(s.setting('week_start'), undefined);
+  const result = s.context.updateGeneralSettings({ weekStart: 'sunday' });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, data: { weekStart: 'sunday' } });
+  assert.equal(s.setting('week_start'), 'sunday');
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday' }).ok, true);
+  assert.equal(s.setting('week_start'), 'monday');
+  assert.equal(s.context.readAll_('settings').filter((row) => row.key === 'week_start').length, 1);
+});
+
+test('invalid values and members are refused without writing', () => {
+  const s = subject();
+  for (const payload of [{ weekStart: 'friday' }, { weekStart: '' }, {}, null]) {
+    assert.equal(s.context.updateGeneralSettings(payload).error.code, 'VALIDATION_ERROR');
+  }
+  s.context.withMasterLock_(() => s.context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true, createdAt: '2026-10-19' }));
+  s.context.currentEmail = 'member@example.com';
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'sunday' }).error.code, 'UNAUTHORIZED');
+  assert.equal(s.setting('week_start'), 'monday');
+});
+
+test('client periodBounds matches server getPeriod_ for both week starts', () => {
+  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  vm.runInContext(fs.readFileSync(path.join(SRC, 'ui', 'app.html'), 'utf8').replace(/<\/?script>/g, ''), client);
+  const server = loadAppsScript([path.join(SRC, 'DateService.gs')]);
+  for (const weekStart of ['monday', 'sunday']) {
+    for (const anchor of ['2026-02-01', '2026-03-31', '2026-08-30', '2026-10-13', '2026-11-01', '2027-05-31']) {
+      for (const range of ['day', 'week', 'month']) {
+        const period = server.getPeriod_(range, anchor, weekStart);
+        assert.deepEqual(JSON.parse(JSON.stringify(client.periodBounds(range, anchor, weekStart))), { from: period.from, to: period.to }, `${weekStart} ${range} ${anchor}`);
+      }
+    }
+  }
+  const sunday = server.getPeriod_('week', '2026-10-13', 'sunday');
+  assert.deepEqual([sunday.from, sunday.to], ['2026-09-27', '2026-10-31']);
+  assert.equal(new Date(sunday.from + 'T00:00:00Z').getUTCDay(), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(sunday.buckets.map((bucket) => bucket.key))), ['2026-09-27', '2026-10-04', '2026-10-11', '2026-10-18', '2026-10-25']);
+  // The client follows the loaded bootstrap value when no week start is passed.
+  client.bootstrapData = { general: { weekStart: 'sunday' } };
+  assert.deepEqual(JSON.parse(JSON.stringify(client.periodBounds('week', '2026-10-13'))), { from: '2026-09-27', to: '2026-10-31' });
+  client.bootstrapData = null;
+  assert.deepEqual(JSON.parse(JSON.stringify(client.periodBounds('week', '2026-10-13'))), { from: '2026-09-28', to: '2026-11-01' });
+});
+
+test('weekly dashboard buckets follow the week start', () => {
+  const context = loadAppsScript(['DateService.gs', 'GeneralSettings.gs', 'DashboardService.gs'].map((name) => path.join(SRC, name)));
+  const rows = [{ id: 't1', type: 'expense', date: '2026-10-11', amount: 10, status: 'active', commitState: 'committed' }, { id: 't2', type: 'expense', date: '2026-10-12', amount: 5, status: 'active', commitState: 'committed' }];
+  const monday = context.aggregateDashboard_(rows, context.getPeriod_('week', '2026-10-13', 'monday'));
+  const sunday = context.aggregateDashboard_(rows, context.getPeriod_('week', '2026-10-13', 'sunday'));
+  // Sunday 11 Oct closes the Monday week of 5 Oct but opens the Sunday week of 11 Oct.
+  assert.deepEqual(JSON.parse(JSON.stringify(monday.series.map((item) => item.expense))), [0, 10, 5, 0, 0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sunday.series.map((item) => item.expense))), [0, 0, 15, 0, 0]);
+});

@@ -72,11 +72,13 @@ function getBootstrap() {
       .filter((category) => isTrue_(category.active))
       .map((category) => ({ id: category.id, businessId: category.businessId, type: category.type,
         nameTh: category.nameTh, nameEn: category.nameEn, keywords: category.keywords, sortOrder: category.sortOrder }));
-    const settings = readAll_('settings').reduce((result, setting) => {
+    const settingRows = readAll_('settings');
+    const settings = settingRows.reduce((result, setting) => {
       result[snakeToCamel_(setting.key)] = setting.value;
       return result;
     }, {});
-    return { user: user, businesses: businesses, businessOrder: allBusinesses.map((business) => business.id), categories: categories, settings: settings };
+    const general = generalSettingsFrom_(settingRows.reduce((result, setting) => { result[setting.key] = setting.value; return result; }, {}));
+    return { user: user, businesses: businesses, businessOrder: allBusinesses.map((business) => business.id), categories: categories, settings: settings, general: general };
   });
 }
 
@@ -114,7 +116,7 @@ function archiveBusiness(payload) {
 }
 
 function getAdminData() {
-  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),aiProviders:aiProviderSummaries_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings))};});
+  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),aiProviders:aiProviderSummaries_(),generalSettings:generalSettingsFrom_(settings),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings))};});
 }
 
 function listAiModels(payload) {
@@ -131,6 +133,25 @@ function aiStoredBaseUrl_() { const row = readAll_('settings').find((item) => it
 function aiStoreBaseUrl_(baseUrl) {
   if (readAll_('settings').some((item) => item.key === 'ai_custom_base_url')) updateRow_('settings', 'ai_custom_base_url', { value: baseUrl });
   else appendRow_('settings', { key: 'ai_custom_base_url', value: baseUrl });
+}
+
+// Settings sheets created before a key existed have no row for it yet.
+function upsertSetting_(key, value) {
+  if (readAll_('settings').some((item) => item.key === key)) updateRow_('settings', key, { value: value });
+  else appendRow_('settings', { key: key, value: value });
+}
+
+function updateGeneralSettings(payload) {
+  return apiCall_(function () {
+    requireOwner_();
+    const weekStart = String(payload && payload.weekStart || '');
+    if (GENERAL_WEEK_STARTS.indexOf(weekStart) < 0) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
+    return withMasterLock_(function () {
+      requireOwner_();
+      upsertSetting_('week_start', weekStart);
+      return generalSettingsFrom_({ week_start: weekStart });
+    });
+  });
 }
 
 function updateAiSettings(payload) {
