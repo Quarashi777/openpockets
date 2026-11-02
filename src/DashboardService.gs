@@ -76,8 +76,9 @@ function getDashboard(params) {
       const category = categories.find((item) => item.id === parts[1]) || {};
       return { categoryId: parts[1], businessId: parts[0], businessNameTh: business.nameTh || '', nameTh: category.nameTh || '', amount: categoryTotals[key], ratio: expenseTotal ? categoryTotals[key] / expenseTotal : 0 };
     }).sort((left, right) => right.amount - left.amount);
+    const installmentSources = installmentSourcesByKey_(context.transactions.filter((transaction) => committedTransaction_(transaction, committedReceipts)));
     const recent = active.slice().sort((left, right) => right.date.localeCompare(left.date) || String(right.createdAt).localeCompare(String(left.createdAt)))
-      .slice(0, 10).map((transaction) => transactionForClient_(transaction, businesses, categories, users, productNamesByTransactionId));
+      .slice(0, 10).map((transaction) => transactionForClient_(transaction, businesses, categories, users, productNamesByTransactionId, installmentSources));
     return {
       period: { from: period.from, to: period.to, label: period.label, range: period.range },
       summary: aggregate.summary,

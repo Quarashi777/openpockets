@@ -19,7 +19,9 @@ function buildServer() {
     return { valueRanges: options.ranges.map((range) => {
       const sheet = spreadsheet.getSheetByName(range.match(/'([^']+)'/)[1]);
       const display = sheet.dateDisplay || ((date) => date.toISOString());
-      return { range, majorDimension: 'ROWS', values: sheet.values.map((row) => row.map((value) => (Object.prototype.toString.call(value) === '[object Date]' ? display(value) : value))) };
+      // Like Sheets, only the columns up to the range's last column are returned.
+      const width = range.match(/:([A-Z]+)/)[1].split('').reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
+      return { range, majorDimension: 'ROWS', values: sheet.values.map((row) => row.slice(0, width).map((value) => (Object.prototype.toString.call(value) === '[object Date]' ? display(value) : value))) };
     }) };
   } } } };
   const context = loadAppsScript(FILES.map((name) => path.join(root, 'src', name)), {

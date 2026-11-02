@@ -193,7 +193,7 @@ test('listTransactions reads users and the five data sheets in one batchGet (use
   context.sheetsCalls.length = 0;
   assert.equal(context.listTransactions({ businessId: 'ALL', from: '2026-09-01', to: '2026-09-30' }).ok, true);
   assert.equal(context.sheetsCalls.length, 1);
-  assert.deepEqual(Array.from(context.sheetsCalls[0]), ["'users'!A1:E", "'businesses'!A1:G", "'categories'!A1:H", "'receipts'!A1:AA", "'transactions'!A1:AE", "'receipt_items'!A1:X"]);
+  assert.deepEqual(Array.from(context.sheetsCalls[0]), ["'users'!A1:E", "'businesses'!A1:G", "'categories'!A1:H", "'receipts'!A1:AA", "'transactions'!A1:AF", "'receipt_items'!A1:X"]);
   assert.equal(spreadsheet.getSheets().reduce((sum, sheet) => sum + (sheet.valueReads || 0), 0), 0);
 });
 

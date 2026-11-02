@@ -15,7 +15,18 @@ function productNamesByTransactionId_(receiptItems) {
   }, {});
 }
 
-function transactionForClient_(transaction, businesses, categories, users, productNamesByTransactionId) {
+// Installment rows of one purchase share request_id and business_id with the first row, which alone carries the receipt.
+function installmentSourcesByKey_(transactions) {
+  return transactions.reduce((result, row) => {
+    if (isInstallment_(row) && row.receiptId && row.status === 'active') result[row.requestId + '|' + row.businessId] = row;
+    return result;
+  }, {});
+}
+
+// Later installment rows borrow the first row's product names and receipt link for display only.
+function transactionForClient_(transaction, businesses, categories, users, productNamesByTransactionId, installmentSources) {
+  const source = isInstallment_(transaction) && !transaction.receiptId ? (installmentSources || {})[transaction.requestId + '|' + transaction.businessId] : null;
+  const productNames = (productNamesByTransactionId || {})[transaction.id] || (source && (productNamesByTransactionId || {})[source.id]) || [];
   const business = businesses.find((item) => item.id === transaction.businessId) || {};
   const category = categories.find((item) => item.id === transaction.categoryId) || {};
   const user = users.find((item) => String(item.email).toLowerCase() === String(transaction.createdBy).toLowerCase()) || {};
@@ -28,7 +39,7 @@ function transactionForClient_(transaction, businesses, categories, users, produ
     amount: Number(transaction.amount),
     categoryId: transaction.categoryId,
     categoryNameTh: category.nameTh || '',
-    productName: ((productNamesByTransactionId || {})[transaction.id] || []).join(', '),
+    productName: productNames.join(', ') || (isInstallment_(transaction) ? String(transaction.vendor || '') : ''),
     vendor: transaction.vendor || '',
     note: transaction.note || '',
     paymentMethod: transaction.paymentMethod || '',
@@ -36,6 +47,7 @@ function transactionForClient_(transaction, businesses, categories, users, produ
     receiptTaxSatang: Number(transaction.receiptTaxSatang) || 0,
     inputMethod: transaction.inputMethod,
     receiptUrl: transaction.receiptUrl || '',
+    installmentReceiptUrl: source ? source.receiptUrl || '' : '',
     createdBy: transaction.createdBy,
     createdByName: user.displayName || transaction.createdBy,
     createdAt: transaction.createdAt,
@@ -62,6 +74,7 @@ function listTransactions(params) {
     const users = context.users;
     const productNamesByTransactionId = productNamesByTransactionId_(context.receiptItems);
     const committedReceipts = committedReceiptIds_(context.receipts);
+    const installmentSources = installmentSourcesByKey_(context.transactions.filter((transaction) => transactionIsCommitted_(transaction, committedReceipts)));
     const filtered = context.transactions.filter((transaction) =>
       transaction.status === 'active' &&
       transactionIsCommitted_(transaction, committedReceipts) &&
@@ -77,7 +90,7 @@ function listTransactions(params) {
     const offset = Math.max(0, Number(params.offset) || 0);
     const limit = Math.min(200, Math.max(1, Number(params.limit) || 50));
     return {
-      items: filtered.slice(offset, offset + limit).map((transaction) => transactionForClient_(transaction, businesses, categories, users, productNamesByTransactionId)),
+      items: filtered.slice(offset, offset + limit).map((transaction) => transactionForClient_(transaction, businesses, categories, users, productNamesByTransactionId, installmentSources)),
       total: filtered.length,
       summary: { income: summary.income, expense: summary.expense, net: summary.income - summary.expense }
     };
@@ -615,6 +628,10 @@ function updateTransaction(id, patch) {
       if (parent) current.updatedAt = parent.updatedAt;
       if (current.updatedAt !== patch.expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
       if (isInstallment_(current) && hasInstallments_(patch)) throw appError_('VALIDATION_ERROR', 'รายการนี้แบ่งผ่อนชำระแล้ว');
+      // Only the first installment row can hold the receipt; the others show it for reference.
+      if (isInstallment_(current) && !current.receiptId && (patch.image || Array.isArray(patch.items))) {
+        throw appError_('VALIDATION_ERROR', 'รายการผ่อนชำระนี้แก้ไขใบเสร็จไม่ได้');
+      }
       if (patch.image) {
         if (parent || current.receiptId || current.receiptUrl) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
         const photo = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'photo', installmentMonths: patch.installmentMonths });

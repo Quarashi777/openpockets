@@ -978,3 +978,33 @@ test('editing the first installment of a card receipt keeps its split amount, an
   assert.equal(plain.updateTransaction(plainSaved.id, { ...edit, expectedUpdatedAt: plainParent.updatedAt }).ok, true);
   assert.equal(plain.findById_('transactions', plainSaved.id).amount, 107);
 });
+
+test('later installment rows show the first row\'s products and receipt for reference only', () => {
+  const { context } = subject();
+  const saved = context.createTransaction({ ...detailedPhoto, paymentMethod: 'card', installmentMonths: 3 }).data;
+  const list = () => context.listTransactions({ from: '2026-09-01', to: '2026-12-31', businessId: 'ALL' }).data.items;
+  const first = list().find((item) => item.id === saved.id);
+  const later = list().filter((item) => item.id !== saved.id);
+  assert.equal(later.length, 2);
+  for (const item of later) {
+    assert.deepEqual([item.productName, item.receiptUrl, item.installmentReceiptUrl], ['สินค้า', '', first.receiptUrl]);
+  }
+  assert.equal(first.installmentReceiptUrl, '');
+  const copy = context.findById_('transactions', later[0].id);
+  for (const patch of [{ image: { base64: 'x', mimeType: 'image/jpeg' } }, { items: detailedPhoto.items, receiptSummary: detailedPhoto.receiptSummary }]) {
+    const result = context.updateTransaction(copy.id, { ...patch, expectedUpdatedAt: copy.updatedAt });
+    assert.equal(result.error.message, 'รายการผ่อนชำระนี้แก้ไขใบเสร็จไม่ได้');
+  }
+  assert.equal(context.updateTransaction(copy.id, { date: copy.date, amount: 107, vendor: 'ใหม่', expectedUpdatedAt: copy.updatedAt }).ok, true);
+  assert.equal(context.findById_('transactions', copy.id).receiptId, '');
+  const deleted = context.findById_('transactions', copy.id);
+  assert.equal(context.deleteTransaction(copy.id, deleted.updatedAt).ok, true);
+  assert.equal(context.findById_('receipts', saved.receiptId).status, 'active');
+  assert.equal(context.findById_('transactions', saved.id).status, 'active');
+  assert.equal(context.readAll_('receipt_items').filter((item) => item.status === 'active').length, 1);
+  const firstRow = context.findById_('transactions', saved.id);
+  assert.equal(context.deleteTransaction(saved.id, context.findById_('receipts', saved.receiptId).updatedAt || firstRow.updatedAt).ok, true);
+  const remaining = list();
+  assert.equal(remaining.length, 1);
+  assert.deepEqual([remaining[0].productName, remaining[0].installmentReceiptUrl], ['ร้าน', '']);
+});

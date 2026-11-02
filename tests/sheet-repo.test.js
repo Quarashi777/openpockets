@@ -152,3 +152,13 @@ test('updateRow keeps text such as 7-11 and 0012 as text', () => {
   assert.strictEqual(sheet.values[1][3], 6);
   assert.strictEqual(sheet.values[1][2], '2026-10-10');
 });
+
+test('the dashboard batch ranges cover every schema column', () => {
+  const context = loadAppsScript(['Config.gs', 'SheetRepo.gs'].map((name) => path.resolve(__dirname, '..', 'src', name)), {});
+  const ranges = require('node:vm').runInContext('DASHBOARD_BATCH_RANGES_', context);
+  const schemas = require('node:vm').runInContext('SHEET_SCHEMAS', context);
+  for (const name of Object.keys(ranges)) {
+    const width = ranges[name].match(/:([A-Z]+)/)[1].split('').reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
+    if (schemas[name]) assert.ok(width >= schemas[name].length, `${name}: ${ranges[name]} misses ${schemas[name].slice(width).join(', ')}`);
+  }
+});

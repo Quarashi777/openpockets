@@ -41,6 +41,12 @@ test('the installment fields appear only for card expenses, save every month and
     await page.evaluate((entry) => showManualForm(entry), item);
     assert.equal(await page.inputValue('#form-payment'), 'card');
     assert.equal(await page.isVisible('#form-installment'), false);
+    assert.equal(await page.isVisible('#receipt-select'), false);
+    assert.equal(await page.isVisible('#receipt-capture'), false);
+    const first = await page.evaluate(async () => (await apiRequest('listTransactions', [{ from: '2026-10-13', to: '2026-10-13', businessId: 'ALL' }])).data.items.find((entry) => entry.installmentMonths === 3));
+    await page.evaluate((entry) => showManualForm(entry), first);
+    assert.equal(await page.isVisible('#form-installment'), false);
+    assert.equal(await page.isVisible('#receipt-select'), false);
   } finally {
     await browser.close();
   }

@@ -107,6 +107,8 @@ data = { id }
 - 2回目以降は `request_id` を1回目と同じにし、`input_method='manual'`・レシートなし。各回に総回数を `installment_months` として保存する。レシート付きの場合、レシートと明細は1回目（บัญชีごとの明細）にだけ残り、บัญชีごとに分割する
 - `updateTransaction` の `patch` にも同じ項目を付けられ、更新後の明細を1回目として分割する
 - 分割明細（`installment_months` が入っている行）の編集：`patch` に `installmentMonths` があれば `VALIDATION_ERROR`（`รายการนี้แบ่งผ่อนชำระแล้ว`）。レシート付きでも明細から金額を計算し直さず、保存済みの分割後の金額を残す（同じレシートの他のบัญชีの分割明細は備考も残す）。日付は保存済みの日付のままなら、明日より先でも受け付ける
+- レシートを持たない分割明細に `image` や `items` を送ると `VALIDATION_ERROR`（`รายการผ่อนชำระนี้แก้ไขใบเสร็จไม่ได้`）。レシートは1回目だけが持つ
+- 一覧・ホームの表示：同じ `request_id` と `business_id` を持ち、レシートの付いた有効な分割明細を「1回目」とみなす。2回目以降は1回目の品名を `productName` に、1回目のレシートURLを `installmentReceiptUrl` に入れる（参照表示のみ）。品名が無ければ店名を出す。1回目を削除すると参照は出なくなる
 - 2回目以降は `commit_state='pending'` で追記し、1回目を更新してから `committed` にする。途中で失敗したら追記分を `deleted` にする。手入力の新規作成で失敗したときは1回目も `deleted` にし、再送で分割なしの成功が返らないようにする
 
 ## 5.5 updateTransaction(id, patch)

@@ -47,7 +47,7 @@ function batchGetValues_(spreadsheetId, ranges) {
 
 const DASHBOARD_BATCH_RANGES_ = {
   users: "'users'!A1:E", businesses: "'businesses'!A1:G", categories: "'categories'!A1:H",
-  receipts: "'receipts'!A1:AA", transactions: "'transactions'!A1:AE", receipt_items: "'receipt_items'!A1:X", settings: "'settings'!A1:B"
+  receipts: "'receipts'!A1:AA", transactions: "'transactions'!A1:AF", receipt_items: "'receipt_items'!A1:X", settings: "'settings'!A1:B"
 };
 
 function dashboardRequiredHeaders_(sheetName) {
