@@ -97,6 +97,18 @@ data = { id }
 
 `requestId` はクライアントで作成するUUIDで必須。同じ `requestId` が再送された場合は、新しい行や画像を作らず、最初に作成した `{ id }` を成功として返す。確認と書き込みは同じスクリプトロック内で行う。
 
+### カードの分割払い（`installmentMonths`）
+
+`payload.installmentMonths`（2〜36の整数）を付けると、保存した明細を分割払いの1回目にし、2回目以降を独立した明細として追加する。`type='expense'` かつ `paymentMethod='card'` のときだけ受け付け、それ以外や範囲外は `VALIDATION_ERROR`（`จำนวนเดือนผ่อนชำระไม่ถูกต้อง`）。
+
+- 対象金額は税込みの合計（`amount`）。1回あたりは通貨の最小単位で切り捨て、端数は最終回に寄せて合計を元の金額と一致させる。1回あたりが0になる場合は `VALIDATION_ERROR`
+- n回目の日付は入力日の n-1 か月後の同日。存在しない日はその月の末日にする。明日より先の日付の制限は入力日だけにかかり、自動作成分にはかからない
+- `note` は `NN/MM ผ่อนจ่ายMเดือน 累計/合計` に置き換え、ユーザーの備考があれば半角スペースで後ろに付ける（金額は桁区切りカンマ付き）
+- 2回目以降は `request_id` を1回目と同じにし、`input_method='manual'`・レシートなし。各回に総回数を `installment_months` として保存する。レシート付きの場合、レシートと明細は1回目（บัญชีごとの明細）にだけ残り、บัญชีごとに分割する
+- `updateTransaction` の `patch` にも同じ項目を付けられ、更新後の明細を1回目として分割する
+- 分割明細（`installment_months` が入っている行）の編集：`patch` に `installmentMonths` があれば `VALIDATION_ERROR`（`รายการนี้แบ่งผ่อนชำระแล้ว`）。レシート付きでも明細から金額を計算し直さず、保存済みの分割後の金額を残す（同じレシートの他のบัญชีの分割明細は備考も残す）。日付は保存済みの日付のままなら、明日より先でも受け付ける
+- 2回目以降は `commit_state='pending'` で追記し、1回目を更新してから `committed` にする。途中で失敗したら追記分を `deleted` にする。手入力の新規作成で失敗したときは1回目も `deleted` にし、再送で分割なしの成功が返らないようにする
+
 ## 5.5 updateTransaction(id, patch)
 
 `patch` は変更する項目と `expectedUpdatedAt` を含む。`created_by` と `created_at` は変更しない。保存済みの `updated_at` と `expectedUpdatedAt` が一致するときだけ更新し、`updated_at` を更新する。

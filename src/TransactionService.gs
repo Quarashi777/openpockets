@@ -32,6 +32,7 @@ function transactionForClient_(transaction, businesses, categories, users, produ
     vendor: transaction.vendor || '',
     note: transaction.note || '',
     paymentMethod: transaction.paymentMethod || '',
+    installmentMonths: Number(transaction.installmentMonths) || 0,
     receiptTaxSatang: Number(transaction.receiptTaxSatang) || 0,
     inputMethod: transaction.inputMethod,
     receiptUrl: transaction.receiptUrl || '',
@@ -387,13 +388,94 @@ function addDaysToDateString_(dateString, days) {
   return [date.getUTCFullYear(), String(date.getUTCMonth() + 1).padStart(2, '0'), String(date.getUTCDate()).padStart(2, '0')].join('-');
 }
 
-function validateTransactionPayload_(payload) {
+// Installment dates keep the first date's day, clamped to the last day of shorter months.
+function addMonthsToDateString_(dateString, months) {
+  const parts = dateString.split('-').map(Number);
+  const first = new Date(Date.UTC(parts[0], parts[1] - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return [first.getUTCFullYear(), String(first.getUTCMonth() + 1).padStart(2, '0'), String(Math.min(parts[2], lastDay)).padStart(2, '0')].join('-');
+}
+
+function hasInstallments_(payload) {
+  return payload.installmentMonths !== undefined && payload.installmentMonths !== null && payload.installmentMonths !== '';
+}
+
+function formatInstallmentAmount_(value) {
+  return new Intl.NumberFormat('en-US', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 }).format(value);
+}
+
+// Turns each saved transaction into the first of monthly installments and appends the rest as independent transactions.
+// The remainder goes to the last installment so the parts add up to the original amount.
+// Copies are written pending and committed last; on failure they are marked deleted and the originals are left unchanged.
+function splitIntoInstallments_(transactionIds, months, userNote) {
+  const unit = appGeneralSettings_().currencyFormat.decimals ? 100 : 1;
+  const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const suffix = String(userNote || '').trim();
+  const firsts = [];
+  const copies = [];
+  try {
+    transactionIds.forEach((id) => {
+      const row = findById_('transactions', id);
+      const total = Math.round(Number(row.amount) * unit);
+      const share = Math.floor(total / months);
+      if (share <= 0) throw appError_('VALIDATION_ERROR', 'จำนวนเงินน้อยเกินไปสำหรับการผ่อนชำระ');
+      let paid = 0;
+      for (let index = 0; index < months; index += 1) {
+        const amount = index === months - 1 ? total - share * (months - 1) : share;
+        paid += amount;
+        const note = [String(index + 1).padStart(2, '0') + '/' + String(months).padStart(2, '0') + ' ผ่อนจ่าย' + months + 'เดือน ' +
+          formatInstallmentAmount_(paid / unit) + '/' + formatInstallmentAmount_(total / unit), suffix].filter(Boolean).join(' ');
+        if (index === 0) {
+          firsts.push({ id: id, amount: amount / unit, note: note });
+          continue;
+        }
+        const copyId = Utilities.getUuid();
+        appendRow_('transactions', {
+          id: copyId, businessId: row.businessId, type: row.type, date: addMonthsToDateString_(row.date, index), amount: amount / unit,
+          categoryId: row.categoryId, vendor: row.vendor, note: note, paymentMethod: row.paymentMethod, inputMethod: 'manual',
+          receiptFileId: '', receiptUrl: '', createdBy: row.createdBy, createdAt: now, updatedAt: now, aiConfidence: '', aiModel: '',
+          status: 'active', requestId: row.requestId, commitState: 'pending', hasLineItems: false, installmentMonths: months
+        });
+        copies.push(copyId);
+      }
+    });
+    firsts.forEach((first) => updateRow_('transactions', first.id, { amount: first.amount, note: first.note, updatedAt: now, installmentMonths: months }));
+    copies.forEach((id) => updateRow_('transactions', id, { commitState: 'committed', updatedAt: now }));
+  } catch (error) {
+    try {
+      copies.forEach((id) => updateRow_('transactions', id, { status: 'deleted', updatedAt: now }));
+    } catch (cleanupError) {
+      console.error('Installment cleanup failed');
+    }
+    throw error;
+  }
+  return now;
+}
+
+function isInstallment_(transaction) {
+  return Number(transaction.installmentMonths) > 0;
+}
+
+// Saving a receipt recalculates its transactions from the line items; installment rows keep their split amounts,
+// and rows other than the edited one also keep their own installment note.
+function restoreInstallmentAmounts_(before, editedId) {
+  before.filter(isInstallment_).forEach((row) => {
+    const after = findById_('transactions', row.id);
+    if (!after || after.status !== 'active') return;
+    const fields = { amount: row.amount };
+    if (row.id !== editedId) fields.note = row.note;
+    updateRow_('transactions', row.id, fields);
+  });
+}
+
+// keptDate: an installment row's saved date, which may be in the future and stays valid while unchanged.
+function validateTransactionPayload_(payload, keptDate) {
   if (!payload || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(payload.requestId || ''))) {
     throw appError_('VALIDATION_ERROR', 'คำขอบันทึกไม่ถูกต้อง');
   }
   if (['income', 'expense'].indexOf(payload.type) === -1) throw appError_('VALIDATION_ERROR', 'ประเภทไม่ถูกต้อง');
   const today = Utilities.formatDate(new Date(), appTimezone_(), 'yyyy-MM-dd');
-  if (!isValidDateString_(payload.date) || payload.date > addDaysToDateString_(today, 1)) throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
+  if (!isValidDateString_(payload.date) || (payload.date > addDaysToDateString_(today, 1) && payload.date !== keptDate)) throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
   const amount = Number(payload.amount);
   const decimals = appGeneralSettings_().currencyFormat.decimals;
   if (!(decimals ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(String(payload.amount).trim()) || !Number.isFinite(amount) || amount <= 0 || amount >= 1000000000) {
@@ -409,6 +491,10 @@ function validateTransactionPayload_(payload) {
   if (payload.paymentMethod && ['cash', 'transfer', 'card', 'other'].indexOf(payload.paymentMethod) === -1) {
     throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
   }
+  if (hasInstallments_(payload) && (!Number.isInteger(payload.installmentMonths) || payload.installmentMonths < 2 || payload.installmentMonths > 36 ||
+      payload.type !== 'expense' || payload.paymentMethod !== 'card')) {
+    throw appError_('VALIDATION_ERROR', 'จำนวนเดือนผ่อนชำระไม่ถูกต้อง');
+  }
 }
 
 function createTransaction(payload) {
@@ -419,7 +505,12 @@ function createTransaction(payload) {
     lock.waitLock(30000);
     try {
       const detail = prepareReceiptDetails_(payload);
-      if (detail) return createDetailedReceipt_(payload, detail, user);
+      if (detail) {
+        const replay = hasInstallments_(payload) && readAll_('receipts').some((receipt) => receipt.requestId === payload.requestId && receipt.commitState === 'committed');
+        const created = createDetailedReceipt_(payload, detail, user);
+        if (hasInstallments_(payload) && !replay) splitIntoInstallments_(created.transactionIds, payload.installmentMonths, payload.note);
+        return created;
+      }
       const existing = readAll_('transactions').find((transaction) => transaction.requestId === payload.requestId);
       if (existing && user.role !== 'owner' && existing.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (existing && existing.status !== 'active') throw appError_('CONFLICT', 'รายการนี้ถูกลบแล้ว กรุณาเริ่มรายการใหม่');
@@ -456,6 +547,15 @@ function createTransaction(payload) {
         } catch (error) {
           if (receipt && receipt.file) receipt.file.setTrashed(true);
           throw error;
+        }
+        if (hasInstallments_(payload)) {
+          try {
+            splitIntoInstallments_([id], payload.installmentMonths, payload.note);
+          } catch (error) {
+            // Without this a retry would find the committed row and return success without the installments.
+            updateRow_('transactions', id, { status: 'deleted', updatedAt: now });
+            throw error;
+          }
         }
       }
       return { id: id };
@@ -496,7 +596,7 @@ function updateTransaction(id, patch) {
   return apiCall_(function () {
     const user = requireUser_();
     patch = patch || {};
-    const allowed = ['businessId', 'type', 'date', 'amount', 'categoryId', 'vendor', 'note', 'paymentMethod', 'receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch'];
+    const allowed = ['businessId', 'type', 'date', 'amount', 'categoryId', 'vendor', 'note', 'paymentMethod', 'receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths'];
     const keys = Object.keys(patch).filter((key) => key !== 'expectedUpdatedAt');
     if (patch.image) allowed.push('image', 'aiConfidence', 'aiModel');
     if (!patch.expectedUpdatedAt || keys.some((key) => allowed.indexOf(key) === -1)) {
@@ -514,20 +614,30 @@ function updateTransaction(id, patch) {
       if (parent && user.role !== 'owner' && parent.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (parent) current.updatedAt = parent.updatedAt;
       if (current.updatedAt !== patch.expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
+      if (isInstallment_(current) && hasInstallments_(patch)) throw appError_('VALIDATION_ERROR', 'รายการนี้แบ่งผ่อนชำระแล้ว');
       if (patch.image) {
         if (parent || current.receiptId || current.receiptUrl) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
-        const photo = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'photo' });
-        validateTransactionPayload_(photo);
+        const photo = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'photo', installmentMonths: patch.installmentMonths });
+        validateTransactionPayload_(photo, isInstallment_(current) ? current.date : undefined);
         const photoDetail = prepareReceiptDetails_(photo);
         if (!photoDetail) throw appError_('VALIDATION_ERROR', 'กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ');
-        return attachReceiptToTransaction_(current, photo, photoDetail);
+        const attached = attachReceiptToTransaction_(current, photo, photoDetail);
+        restoreInstallmentAmounts_([current], current.id);
+        if (hasInstallments_(photo)) attached.updatedAt = splitIntoInstallments_(attached.transactionIds, photo.installmentMonths, photo.note);
+        return attached;
       }
-      const merged = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'manual' });
-      validateTransactionPayload_(merged);
+      const merged = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'manual', installmentMonths: patch.installmentMonths });
+      validateTransactionPayload_(merged, isInstallment_(current) ? current.date : undefined);
       const detail = Array.isArray(patch.items) ? prepareReceiptDetails_(Object.assign({}, merged, { inputMethod: 'photo' })) : null;
       if (parent && !detail) throw appError_('VALIDATION_ERROR', 'กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ');
-      if (parent && detail) return createDetailedReceipt_(Object.assign({}, merged, { inputMethod: 'photo' }), detail, user, true);
-      const changes = keys.filter((key) => ['receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch'].indexOf(key) < 0)
+      if (parent && detail) {
+        const siblings = readAll_('transactions').filter((row) => row.receiptId === parent.id && row.status === 'active');
+        const replaced = createDetailedReceipt_(Object.assign({}, merged, { inputMethod: 'photo' }), detail, user, true);
+        restoreInstallmentAmounts_(siblings, id);
+        if (hasInstallments_(merged)) splitIntoInstallments_(replaced.transactionIds, merged.installmentMonths, merged.note);
+        return replaced;
+      }
+      const changes = keys.filter((key) => ['receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths'].indexOf(key) < 0)
         .reduce((result, key) => { result[key] = merged[key]; return result; }, {});
       changes.updatedAt = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
       if (detail) {
@@ -535,6 +645,7 @@ function updateTransaction(id, patch) {
         replaceReceiptItems_(id, detail, changes.updatedAt);
         updateRow_('transactions', id, Object.assign(changes, receiptTransactionFields_(detail), { commitState: 'committed' }));
       } else updateRow_('transactions', id, changes);
+      if (hasInstallments_(merged)) changes.updatedAt = splitIntoInstallments_([id], merged.installmentMonths, merged.note);
       return { id: id, updatedAt: changes.updatedAt };
     } finally {
       lock.releaseLock();

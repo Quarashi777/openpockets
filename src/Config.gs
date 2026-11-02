@@ -1,6 +1,6 @@
 const APP_TIMEZONE = 'Asia/Bangkok';
 const SHEET_SCHEMAS = {
-  transactions: ['id', 'business_id', 'type', 'date', 'amount', 'category_id', 'vendor', 'note', 'payment_method', 'input_method', 'receipt_file_id', 'receipt_url', 'created_by', 'created_at', 'updated_at', 'ai_confidence', 'ai_model', 'status', 'request_id', 'commit_state', 'has_line_items', 'item_subtotal_satang', 'receipt_discount_satang', 'receipt_tax_satang', 'receipt_tax_mode', 'rounding_satang', 'calculated_total_satang', 'payment_total_satang', 'difference_satang', 'reconciliation_status', 'receipt_id'],
+  transactions: ['id', 'business_id', 'type', 'date', 'amount', 'category_id', 'vendor', 'note', 'payment_method', 'input_method', 'receipt_file_id', 'receipt_url', 'created_by', 'created_at', 'updated_at', 'ai_confidence', 'ai_model', 'status', 'request_id', 'commit_state', 'has_line_items', 'item_subtotal_satang', 'receipt_discount_satang', 'receipt_tax_satang', 'receipt_tax_mode', 'rounding_satang', 'calculated_total_satang', 'payment_total_satang', 'difference_satang', 'reconciliation_status', 'receipt_id', 'installment_months'],
   businesses: ['id', 'name_th', 'name_en', 'active', 'sort_order', 'drive_folder_id', 'created_at'],
   categories: ['id', 'business_id', 'type', 'name_th', 'name_en', 'keywords', 'sort_order', 'active'],
   users: ['email', 'display_name', 'role', 'active', 'created_at'],

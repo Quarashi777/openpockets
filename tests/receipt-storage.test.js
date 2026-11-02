@@ -942,3 +942,39 @@ test('folder access failures and other file errors keep RECEIPT_STORAGE_ACCESS',
   assert.equal(result.error.message, 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
   assert.ok(noRows(other.context));
 });
+
+test('a detailed card receipt split into installments keeps the receipt on the first row and the tax-inclusive total across all rows', () => {
+  const { context } = subject();
+  const result = context.createTransaction({ ...detailedPhoto, paymentMethod: 'card', installmentMonths: 3 });
+  assert.equal(result.ok, true);
+  const active = context.readAll_('transactions').filter((row) => row.status === 'active' && row.commitState === 'committed');
+  assert.deepEqual(active.map((row) => [row.date, row.amount, row.note, Boolean(row.receiptId)]), [
+    ['2026-09-10', 35.66, '01/03 ผ่อนจ่าย3เดือน 35.66/107', true],
+    ['2026-10-10', 35.66, '02/03 ผ่อนจ่าย3เดือน 71.32/107', false],
+    ['2026-11-10', 35.68, '03/03 ผ่อนจ่าย3เดือน 107/107', false]
+  ]);
+  assert.equal(context.createTransaction({ ...detailedPhoto, paymentMethod: 'card', installmentMonths: 3 }).ok, true);
+  assert.equal(context.readAll_('transactions').filter((row) => row.status === 'active').length, 3);
+  const copy = active[1];
+  assert.equal(context.deleteTransaction(copy.id, copy.updatedAt).ok, true);
+  assert.equal(context.readAll_('transactions').filter((row) => row.status === 'active').length, 2);
+});
+
+test('editing the first installment of a card receipt keeps its split amount, and a plain receipt is still recalculated', () => {
+  const { context } = subject();
+  const saved = context.createTransaction({ ...detailedPhoto, paymentMethod: 'card', installmentMonths: 3 }).data;
+  const first = context.findById_('transactions', saved.id);
+  assert.equal(first.installmentMonths, 3);
+  const parent = context.findById_('receipts', saved.receiptId);
+  const edit = { expectedUpdatedAt: parent.updatedAt, amount: 107, vendor: 'แก้ไข', receiptSummary: detailedPhoto.receiptSummary, items: detailedPhoto.items };
+  assert.equal(context.updateTransaction(saved.id, edit).ok, true);
+  const edited = context.findById_('transactions', saved.id);
+  assert.deepEqual([edited.amount, edited.vendor, edited.note], [35.66, 'แก้ไข', '01/03 ผ่อนจ่าย3เดือน 35.66/107']);
+
+  const plain = subject().context;
+  const plainSaved = plain.createTransaction(detailedPhoto).data;
+  plain.updateRow_('transactions', plainSaved.id, { amount: 1 });
+  const plainParent = plain.findById_('receipts', plainSaved.receiptId);
+  assert.equal(plain.updateTransaction(plainSaved.id, { ...edit, expectedUpdatedAt: plainParent.updatedAt }).ok, true);
+  assert.equal(plain.findById_('transactions', plainSaved.id).amount, 107);
+});
