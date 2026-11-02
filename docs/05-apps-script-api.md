@@ -153,7 +153,7 @@ data = {
 | updateCategory | `{ id, patch }` | 名称・keywords・sortOrder |
 | archiveCategory | `{ id }` | `active=FALSE` |
 | createUser | `{ email, displayName, role }` | |
-| updateUser | `{ email, patch }` | role / active |
+| updateUser | `{ email, patch }` | role / active。最後の有効な owner を member にする・無効にする変更は `LAST_OWNER`（`ต้องมีเจ้าของที่ใช้งานอย่างน้อยหนึ่งคน`）で何も保存しない（以前から実装済み。2026-10 に仕様へ明記）。有効な owner が2人以上なら、自分を含めどの owner も変更できる |
 
 `owner` 以外が呼んだ場合は `UNAUTHORIZED`。
 

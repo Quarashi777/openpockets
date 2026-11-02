@@ -53,4 +53,15 @@ input,select,textarea{min-height:44px!important;border-radius:var(--radius-sm)!i
 .receipt-box .danger-button,.receipt-item .danger-button{border:1px solid var(--line);background:var(--surface);color:var(--negative)}
 .receipt-item .danger-button{justify-self:start;width:auto}
 #receipt-add-item{margin-top:8px}
+/* Transaction line (home and transactions screen): explicit cells so the amount always sits at the right edge and
+   the receipt link under the detail, whatever the text length. The transactions screen hides the date column. */
+.transaction-row{grid-template-columns:auto minmax(0,1fr) auto;align-items:start}
+.transaction-row .transaction-date{grid-column:1;grid-row:1}
+.transaction-row .transaction-detail{grid-column:2;grid-row:1;min-width:0;overflow-wrap:anywhere}
+.transaction-row .amount{grid-column:3;grid-row:1;justify-self:end;text-align:right;white-space:nowrap}
+.transaction-row .receipt-action{grid-column:2;grid-row:2;justify-self:start;margin-top:-6px}
+.transaction-row.transaction-entry{grid-template-columns:minmax(0,1fr) auto}
+.transaction-entry .transaction-detail,.transaction-entry .receipt-action{grid-column:1}
+.transaction-entry .amount{grid-column:2}
+.settings-row-note{align-self:center;color:var(--muted);font-size:.8rem}
 </style>

@@ -341,17 +341,8 @@ function renderTransactionList(data) {
       const day = document.createElement('div'); day.className = 'transaction-day'; day.textContent = item.date;
       container.appendChild(day); previousDate = item.date;
     }
-    const row = document.createElement('div'); row.className = 'transaction-row transaction-entry';
-    const date = document.createElement('small'); date.className = 'transaction-date'; date.textContent = item.date;
-    const detail = document.createElement('div'); detail.textContent = transactionDisplayDetail(item);
-    const amount = document.createElement('span'); amount.className = 'amount ' + item.type; amount.textContent = (item.type === 'income' ? '+' : '−') + formatMoney(item.amount);
+    const row = transactionRowElement(item, 'transaction-entry');
     row.tabIndex = 0; row.addEventListener('click', function(){ showTransactionForm(item); });
-    row.append(date, detail, amount);
-    if (item.receiptUrl) {
-      const receipt = document.createElement('a'); receipt.className = 'receipt-action'; receipt.href = item.receiptUrl; receipt.target = '_blank'; receipt.rel = 'noopener noreferrer'; receipt.textContent = 'ดูใบเสร็จ';
-      receipt.addEventListener('click', function (event) { event.stopPropagation(); });
-      row.append(receipt);
-    }
     container.appendChild(row);
   });
   setStatus('', data.items.length ? '' : 'ยังไม่มีข้อมูลในช่วงนี้');
@@ -365,6 +356,22 @@ function renderTransactionList(data) {
       button.addEventListener('click', function () { loadTransactions(Math.max(0, transactionOffset + item[2])); }); pager.appendChild(button);
     });
   }
+}
+
+// One transaction line for home (recent) and the transactions screen, so both keep the same layout:
+// date, detail (with the receipt link under it) on the left, amount at the right edge.
+function transactionRowElement(item, extraClass) {
+  const row = document.createElement('div'); row.className = 'transaction-row' + (extraClass ? ' ' + extraClass : '');
+  const date = document.createElement('small'); date.className = 'transaction-date'; date.textContent = item.date;
+  const detail = document.createElement('div'); detail.className = 'transaction-detail'; detail.textContent = transactionDisplayDetail(item);
+  const amount = document.createElement('span'); amount.className = 'amount ' + item.type; amount.textContent = (item.type === 'income' ? '+' : '−') + formatMoney(item.amount);
+  row.append(date, detail, amount);
+  if (item.receiptUrl) {
+    const receipt = document.createElement('a'); receipt.className = 'receipt-action'; receipt.href = item.receiptUrl; receipt.target = '_blank'; receipt.rel = 'noopener noreferrer'; receipt.textContent = 'ดูใบเสร็จ';
+    receipt.addEventListener('click', function (event) { event.stopPropagation(); });
+    row.append(receipt);
+  }
+  return row;
 }
 
 function transactionDisplayDetail(item) {
@@ -441,16 +448,7 @@ function renderDashboard(data) {
   const net = document.getElementById('summary-net'); net.textContent = formatMoney(data.summary.net); net.className = data.summary.net >= 0 ? 'income' : 'expense';
   const recent = document.getElementById('recent-list'); recent.textContent = '';
   data.recent.forEach(function (item) {
-    const row = document.createElement('div'); row.className = 'transaction-row';
-    const date = document.createElement('small'); date.textContent = item.date;
-    const detail = document.createElement('div'); detail.textContent = transactionDisplayDetail(item);
-    const amount = document.createElement('span'); amount.className = 'amount ' + item.type; amount.textContent = (item.type === 'income' ? '+' : '−') + formatMoney(item.amount);
-    row.append(date, detail, amount);
-    if (item.receiptUrl) {
-      const receipt = document.createElement('a'); receipt.href = item.receiptUrl; receipt.target = '_blank'; receipt.rel = 'noopener noreferrer'; receipt.textContent = 'ดูใบเสร็จ';
-      row.append(receipt);
-    }
-    recent.appendChild(row);
+    recent.appendChild(transactionRowElement(item));
   });
   const categoryEmpty = document.getElementById('category-empty');
   const categoryChart = document.getElementById('category-chart');
