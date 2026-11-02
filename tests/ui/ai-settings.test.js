@@ -327,3 +327,43 @@ test('hidden parts of the API key block stay hidden with the page styles applied
     assert.deepEqual(display, ['none', 'none']);
   } finally { await browser.close(); }
 });
+
+test('the AI tab uses the app buttons: a secondary key button beside the key field and a spinning icon button to refresh models', () => withSettings(async (page) => {
+  await page.addStyleTag({ content: fs.readFileSync(path.join(ui, 'styles.html'), 'utf8').replace(/<\/?style>/g, '') });
+  await page.evaluate(() => { appState.adminData.aiProviders.push({ id: 'gemini', label: 'Google Gemini', registered: true, last4: 'AB12' }); document.getElementById('settings-screen').hidden = false; selectSettingsSection('ai'); renderAnthropicSettings(appState.adminData.aiSettings); });
+  await settle(page);
+  const cards = await page.evaluate(() => [...document.querySelectorAll('#ai-key-status li')].map((item) => [item.querySelector('.ai-key-name').textContent, item.querySelector('.ai-key-meta').textContent, item.dataset.active]));
+  assert.deepEqual(cards, [['Anthropic', 'ลงทะเบียนแล้ว ••••WXYZ', 'true'], ['Google Gemini', 'ลงทะเบียนแล้ว ••••AB12', 'false']]);
+  const look = await page.evaluate(() => {
+    const box = (id) => document.getElementById(id).getBoundingClientRect();
+    const refresh = document.getElementById('ai-models-refresh');
+    return {
+      keyClass: document.getElementById('ai-key-save').className,
+      sameRow: Math.abs(box('ai-key-input').top - box('ai-key-save').top) < 1 && Math.abs(box('ai-key-input').height - box('ai-key-save').height) < 1,
+      besideModel: Math.abs(box('anthropic-model').top - box('ai-models-refresh').top) < 1 && box('ai-models-refresh').left > box('anthropic-model').right,
+      refresh: [refresh.title, refresh.getAttribute('aria-label'), refresh.textContent.trim()]
+    };
+  });
+  assert.equal(look.keyClass, 'secondary-button');
+  assert.equal(look.sameRow, true, 'key row');
+  assert.equal(look.besideModel, true, 'refresh beside model');
+  assert.deepEqual(look.refresh, ['อัปเดตรายการโมเดล', 'อัปเดตรายการโมเดล', '↻']);
+
+  // While models load the icon is disabled and spins; it works again afterwards and still asks for a fresh list.
+  let release;
+  await page.exposeFunction('__hold', () => new Promise((resolve) => { release = resolve; }));
+  await page.evaluate(() => { const original = apiRequest; apiRequest = async (name, args) => { if (name === 'listAiModels') await window.__hold(); return original(name, args); }; });
+  await click(page, 'ai-models-refresh');
+  const busy = await page.evaluate(() => [document.getElementById('ai-models-refresh').disabled, getComputedStyle(document.querySelector('#ai-models-refresh span')).animationName, document.getElementById('ai-models-status').textContent]);
+  assert.deepEqual(busy, [true, 'ai-spin', 'กำลังโหลดรายการโมเดล...']);
+  release();
+  await page.waitForFunction(() => !document.getElementById('ai-models-refresh').disabled);
+  assert.deepEqual(await page.evaluate(() => window.calls.filter((call) => call.name === 'listAiModels').slice(-1)[0].args), [{ provider: 'anthropic', refresh: true }]);
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const state = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth <= window.innerWidth, keyLines: Math.round(document.getElementById('ai-key-save').getBoundingClientRect().height) }));
+    assert.equal(state.scroll, true, String(width));
+    assert.equal(state.keyLines, 44, String(width));
+  }
+}));
