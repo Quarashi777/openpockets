@@ -1010,3 +1010,28 @@ test('later installment rows show the first row\'s products and receipt for refe
   assert.equal(remaining.length, 1);
   assert.deepEqual([remaining[0].productName, remaining[0].installmentReceiptUrl], ['ร้าน', '']);
 });
+
+test('a receipt split failing at the second copy leaves nothing listed and a retry completes it once with the receipt reference', () => {
+  const { context } = subject();
+  const original = context.appendRow_;
+  let seen = 0;
+  context.appendRow_ = function (sheet, row) {
+    if (sheet === 'transactions' && row.installmentMonths === 3 && ++seen === 2) throw new Error('write failed');
+    return original.apply(this, arguments);
+  };
+  const payload = { ...detailedPhoto, paymentMethod: 'card', installmentMonths: 3 };
+  assert.equal(context.createTransaction(payload).ok, false);
+  const list = () => context.listTransactions({ from: '2026-01-01', to: '2027-12-31', businessId: 'ALL' }).data.items;
+  assert.deepEqual(list(), []);
+  const saved = context.createTransaction(payload);
+  assert.equal(saved.ok, true);
+  assert.equal(context.createTransaction(payload).ok, true);
+  const items = list().sort((left, right) => left.date.localeCompare(right.date));
+  assert.deepEqual(items.map((item) => [item.date, item.amount, item.note, item.installmentMonths, Boolean(item.receiptUrl), Boolean(item.installmentReceiptUrl)]), [
+    ['2026-09-10', 35.66, '01/03 ผ่อนจ่าย3เดือน 35.66/107', 3, true, false],
+    ['2026-10-10', 35.66, '02/03 ผ่อนจ่าย3เดือน 71.32/107', 3, false, true],
+    ['2026-11-10', 35.68, '03/03 ผ่อนจ่าย3เดือน 107/107', 3, false, true]
+  ]);
+  assert.equal(context.readAll_('receipts').filter((row) => row.status === 'active').length, 1);
+  assert.equal(context.readAll_('receipt_items').filter((row) => row.status === 'active').length, 1);
+});

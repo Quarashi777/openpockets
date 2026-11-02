@@ -287,7 +287,8 @@ function receiptChildFields_(payload, detail, parent, businessId, items, created
     paymentMethod: payload.paymentMethod || '', inputMethod: 'photo', receiptFileId: parent.receiptFileId,
     receiptUrl: parent.receiptUrl, createdBy: createdBy, updatedAt: now,
     aiConfidence: payload.aiConfidence === undefined ? '' : Number(payload.aiConfidence), aiModel: String(payload.aiModel || ''),
-    status: 'active', requestId: payload.requestId, commitState: 'pending', hasLineItems: true, receiptId: parent.id
+    // installmentMonths is cleared so a resumed receipt is split again from its full amounts.
+    status: 'active', requestId: payload.requestId, commitState: 'pending', hasLineItems: true, receiptId: parent.id, installmentMonths: ''
   }, receiptTransactionFields_(detail), { paymentTotalSatang: amountSatang });
 }
 
@@ -342,7 +343,8 @@ function attachReceiptToTransaction_(current, payload, detail) {
   return { id: current.id, receiptId: receiptId, transactionIds: businessIds.map((businessId) => ids[businessId]), updatedAt: now };
 }
 
-function createDetailedReceipt_(payload, detail, user, replaceCommitted) {
+// deferCommit leaves the receipt pending so the caller can commit it after further writes.
+function createDetailedReceipt_(payload, detail, user, replaceCommitted, deferCommit) {
   requireOrderReceiptSchema_(detail);
   let parent = readAll_('receipts').find((receipt) => receipt.requestId === payload.requestId);
   if (parent && user.role !== 'owner' && parent.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
@@ -391,7 +393,7 @@ function createDetailedReceipt_(payload, detail, user, replaceCommitted) {
     appendRow_('receipt_items', Object.assign({}, item, { id: Utilities.getUuid(), transactionId: childId, receiptId: parent.id, status: 'active', createdAt: now, updatedAt: now }));
   });
   transactionIds.forEach((id) => updateRow_('transactions', id, { commitState: 'committed', updatedAt: now }));
-  updateRow_('receipts', parent.id, { commitState: 'committed', updatedAt: now });
+  if (!deferCommit) updateRow_('receipts', parent.id, { commitState: 'committed', updatedAt: now });
   return { id: transactionIds[0], receiptId: parent.id, transactionIds: transactionIds };
 }
 
@@ -419,16 +421,24 @@ function formatInstallmentAmount_(value) {
 
 // Turns each saved transaction into the first of monthly installments and appends the rest as independent transactions.
 // The remainder goes to the last installment so the parts add up to the original amount.
-// Copies are written pending and committed last; on failure they are marked deleted and the originals are left unchanged.
+// A row that is already an installment is skipped, so a retried request only finishes the rows that are missing.
+// Copies left by an earlier failed attempt are removed first. Copies are written pending and committed last; on failure
+// they are marked deleted and the first rows get their original amount and note back.
 function splitIntoInstallments_(transactionIds, months, userNote) {
   const unit = appGeneralSettings_().currencyFormat.decimals ? 100 : 1;
   const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
   const suffix = String(userNote || '').trim();
   const firsts = [];
   const copies = [];
+  const updated = [];
   try {
+    const rows = readAll_('transactions');
     transactionIds.forEach((id) => {
-      const row = findById_('transactions', id);
+      const row = rows.find((candidate) => candidate.id === id);
+      if (isInstallment_(row)) return;
+      rows.filter((candidate) => candidate.id !== id && candidate.requestId === row.requestId && candidate.businessId === row.businessId &&
+        !candidate.receiptId && isInstallment_(candidate) && candidate.status === 'active')
+        .forEach((stale) => updateRow_('transactions', stale.id, { status: 'deleted', updatedAt: now }));
       const total = Math.round(Number(row.amount) * unit);
       const share = Math.floor(total / months);
       if (share <= 0) throw appError_('VALIDATION_ERROR', 'จำนวนเงินน้อยเกินไปสำหรับการผ่อนชำระ');
@@ -439,7 +449,7 @@ function splitIntoInstallments_(transactionIds, months, userNote) {
         const note = [String(index + 1).padStart(2, '0') + '/' + String(months).padStart(2, '0') + ' ผ่อนจ่าย' + months + 'เดือน ' +
           formatInstallmentAmount_(paid / unit) + '/' + formatInstallmentAmount_(total / unit), suffix].filter(Boolean).join(' ');
         if (index === 0) {
-          firsts.push({ id: id, amount: amount / unit, note: note });
+          firsts.push({ row: row, amount: amount / unit, note: note });
           continue;
         }
         const copyId = Utilities.getUuid();
@@ -452,11 +462,15 @@ function splitIntoInstallments_(transactionIds, months, userNote) {
         copies.push(copyId);
       }
     });
-    firsts.forEach((first) => updateRow_('transactions', first.id, { amount: first.amount, note: first.note, updatedAt: now, installmentMonths: months }));
+    firsts.forEach((first) => {
+      updateRow_('transactions', first.row.id, { amount: first.amount, note: first.note, updatedAt: now, installmentMonths: months });
+      updated.push(first.row);
+    });
     copies.forEach((id) => updateRow_('transactions', id, { commitState: 'committed', updatedAt: now }));
   } catch (error) {
     try {
       copies.forEach((id) => updateRow_('transactions', id, { status: 'deleted', updatedAt: now }));
+      updated.forEach((row) => updateRow_('transactions', row.id, { amount: row.amount, note: row.note, updatedAt: row.updatedAt, installmentMonths: '' }));
     } catch (cleanupError) {
       console.error('Installment cleanup failed');
     }
@@ -507,15 +521,23 @@ function createTransaction(payload) {
     try {
       const detail = prepareReceiptDetails_(payload);
       if (detail) {
-        const replay = hasInstallments_(payload) && readAll_('receipts').some((receipt) => receipt.requestId === payload.requestId && receipt.commitState === 'committed');
-        const created = createDetailedReceipt_(payload, detail, user);
-        if (hasInstallments_(payload) && !replay) splitIntoInstallments_(created.transactionIds, payload.installmentMonths, payload.note);
+        // With installments the receipt stays pending, so nothing is listed until every installment is written;
+        // a retry resumes the pending receipt or, once committed, only finishes rows that are not split yet.
+        const created = createDetailedReceipt_(payload, detail, user, false, hasInstallments_(payload));
+        if (hasInstallments_(payload)) {
+          splitIntoInstallments_(created.transactionIds, payload.installmentMonths, payload.note);
+          updateRow_('receipts', created.receiptId, { commitState: 'committed' });
+        }
         return created;
       }
       const existing = readAll_('transactions').find((transaction) => transaction.requestId === payload.requestId);
       if (existing && user.role !== 'owner' && existing.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (existing && existing.status !== 'active') throw appError_('CONFLICT', 'รายการนี้ถูกลบแล้ว กรุณาเริ่มรายการใหม่');
-      if (existing && (existing.commitState === '' || existing.commitState === 'committed')) return { id: existing.id };
+      if (existing && (existing.commitState === '' || existing.commitState === 'committed')) {
+        // Finishes installments of a row committed before this rule (no-op when they are complete).
+        if (hasInstallments_(payload) && !existing.receiptId) splitIntoInstallments_([existing.id], payload.installmentMonths, payload.note);
+        return { id: existing.id };
+      }
       const id = existing ? existing.id : Utilities.getUuid();
       const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
       let receipt = null;
@@ -542,22 +564,21 @@ function createTransaction(payload) {
         aiModel: payload.inputMethod === 'photo' ? String(payload.aiModel || '') : '',
         status: 'active',
         requestId: payload.requestId,
-        commitState: detail ? 'pending' : 'committed',
+        // With installments the row stays pending (not listed) until every installment is written.
+        commitState: hasInstallments_(payload) ? 'pending' : 'committed',
         hasLineItems: false
         });
         } catch (error) {
           if (receipt && receipt.file) receipt.file.setTrashed(true);
           throw error;
         }
-        if (hasInstallments_(payload)) {
-          try {
-            splitIntoInstallments_([id], payload.installmentMonths, payload.note);
-          } catch (error) {
-            // Without this a retry would find the committed row and return success without the installments.
-            updateRow_('transactions', id, { status: 'deleted', updatedAt: now });
-            throw error;
-          }
-        }
+      } else if (hasInstallments_(payload)) {
+        // A retry after a failed split starts again from the amount and note the request asked for.
+        updateRow_('transactions', id, { amount: Number(payload.amount), note: String(payload.note || '').trim(), installmentMonths: '' });
+      }
+      if (hasInstallments_(payload)) {
+        splitIntoInstallments_([id], payload.installmentMonths, payload.note);
+        updateRow_('transactions', id, { commitState: 'committed' });
       }
       return { id: id };
     } finally {

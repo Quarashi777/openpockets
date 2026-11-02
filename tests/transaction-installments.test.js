@@ -121,3 +121,36 @@ test('runEnsureSchema adds the installment column for the owner only', () => {
   assert.equal(context.runEnsureSchema().ok, true);
   assert.equal(sheet.values[0].at(-1), 'installment_months');
 });
+
+// Makes the nth matching write throw once, like a sheet write error in the middle of a split.
+function failOnce(context, name, matches, nth) {
+  const original = context[name];
+  let seen = 0;
+  context[name] = function (...args) {
+    if (matches(...args) && ++seen === nth) throw new Error('write failed');
+    return original.apply(this, args);
+  };
+}
+// Listed rows are the active and committed ones.
+const visibleRows = (context) => context.readAll_('transactions').filter((row) => row.status === 'active' && row.commitState === 'committed');
+
+for (const [label, inject] of [
+  ['the second copy', (context) => failOnce(context, 'appendRow_', (sheet, row) => sheet === 'transactions' && row.installmentMonths === 3, 2)],
+  ['the first row update', (context) => failOnce(context, 'updateRow_', (sheet, _id, patch) => sheet === 'transactions' && patch.installmentMonths === 3, 1)]
+]) {
+  test(`a manual split failing at ${label} leaves nothing listed and a retry saves the three rows once`, () => {
+    const context = subject('2026-10-25');
+    inject(context);
+    const failed = context.createTransaction({ ...base, installmentMonths: 3 });
+    assert.equal(failed.ok, false);
+    assert.deepEqual(visibleRows(context), []);
+    assert.equal(context.createTransaction({ ...base, installmentMonths: 3 }).ok, true);
+    assert.equal(context.createTransaction({ ...base, installmentMonths: 3 }).ok, true);
+    assert.deepEqual(visibleRows(context).map((row) => [row.date, row.amount, row.note, row.installmentMonths]).sort(), [
+      ['2026-10-25', 1000, '01/03 ผ่อนจ่าย3เดือน 1,000/3,000', 3],
+      ['2026-11-25', 1000, '02/03 ผ่อนจ่าย3เดือน 2,000/3,000', 3],
+      ['2026-12-25', 1000, '03/03 ผ่อนจ่าย3เดือน 3,000/3,000', 3]
+    ]);
+    assert.equal(rows(context).filter((row) => row[6] === 'committed').length, 3);
+  });
+}
