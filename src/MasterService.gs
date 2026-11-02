@@ -60,6 +60,16 @@ function ensureSchema_() {
   }
 }
 
+// Run from the editor after a schema change: names ending in _ are not listed in the editor's run menu.
+// Being public it is also callable from google.script.run, so it is limited to the owner like findDuplicateReceiptItems.
+function runEnsureSchema() {
+  return apiCall_(function () {
+    requireOwner_();
+    withMasterLock_(ensureSchema_);
+    return {};
+  });
+}
+
 function getBootstrap() {
   return apiCall_(function () {
     const user = requireUser_();

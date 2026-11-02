@@ -23,7 +23,7 @@
 
    APIキーは、ここに書かずに、デプロイ後に Web アプリの設定 > `การตั้งค่า AI` > `1. ลงทะเบียน API key` から登録してもよい（owner のみ）。キーの先頭の文字で接続先を判別し、その接続先のモデル一覧APIで確かめてから、接続先ごとのプロパティ（`GEMINI_API_KEY`、`OPENAI_API_KEY` など）に保存する。詳細は `22-multi-provider-ai-design.md`
 
-6. エディタから `initializeSheets_()` を2回実行（初回は権限承認。2回目で重複なしを確認）。移行は`ensureSchema_()`を使う。末尾`_`はブラウザから呼べない内部関数の意味であり、公開ラッパーは追加しない。
+6. エディタから `initializeSheets_()` を2回実行（初回は権限承認。2回目で重複なしを確認）。移行は`ensureSchema_()`を使う。末尾`_`はブラウザから呼べない内部関数の意味であり、公開ラッパーは原則追加しない（例外：エディタの実行メニューに出すための`runEnsureSchema()`。ownerのみ実行可）。
 7. `settings` シートの `drive_root_folder_id` に、手順1で控えた `receipts` フォルダIDを入れる
 8. Web アプリの設定 > `การตั้งค่า AI` で、使う接続先とモデルを選んで `ทดสอบและบันทึก` を押し、接続テストが通ることを確認する（`settings` の `ai_provider`、`ai_model`、`ai_effort`、`ai_thinking` に保存される）
 

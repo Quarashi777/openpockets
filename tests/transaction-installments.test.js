@@ -107,3 +107,17 @@ test('a future installment row can be edited while its date is kept, but not mov
   assert.equal(context.updateTransaction(copy.id, { date: copy.date, amount: 999, expectedUpdatedAt: copy.updatedAt }).ok, true);
   assert.equal(context.findById_('transactions', copy.id).amount, 999);
 });
+
+test('runEnsureSchema adds the installment column for the owner only', () => {
+  const context = subject('2026-10-25');
+  const sheet = context.SpreadsheetApp.getActiveSpreadsheet().getSheetByName('transactions');
+  sheet.values = sheet.values.map((row) => row.slice(0, -1));
+  assert.equal(sheet.values[0].includes('installment_months'), false);
+  context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true });
+  context.Session.getActiveUser = () => ({ getEmail: () => 'member@example.com' });
+  assert.equal(context.runEnsureSchema().error.code, 'UNAUTHORIZED');
+  assert.equal(sheet.values[0].includes('installment_months'), false);
+  context.Session.getActiveUser = () => ({ getEmail: () => 'owner@example.com' });
+  assert.equal(context.runEnsureSchema().ok, true);
+  assert.equal(sheet.values[0].at(-1), 'installment_months');
+});
