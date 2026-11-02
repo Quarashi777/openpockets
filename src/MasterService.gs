@@ -153,7 +153,7 @@ function updateGeneralSettings(payload) {
     const weekStart = String(payload && payload.weekStart || '');
     const timezone = String(payload && payload.timezone || '');
     const currency = String(payload && payload.currency || '');
-    if (GENERAL_WEEK_STARTS.indexOf(weekStart) < 0 || GENERAL_TIMEZONES.indexOf(timezone) < 0 || !Object.prototype.hasOwnProperty.call(GENERAL_CURRENCIES, currency)) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
+    if (GENERAL_WEEK_STARTS.indexOf(weekStart) < 0 || !isUsableTimezone_(timezone) || !Object.prototype.hasOwnProperty.call(GENERAL_CURRENCIES, currency)) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
     return withMasterLock_(function () {
       requireOwner_();
       // Stored amounts carry no currency, so changing it would relabel them; it is fixed once any transaction exists.

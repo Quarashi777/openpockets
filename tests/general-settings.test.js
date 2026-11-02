@@ -9,13 +9,19 @@ const { FakeSpreadsheet, createSpreadsheetApp } = require('./helpers/fake-spread
 const SRC = path.resolve(__dirname, '../src');
 const FILES = ['Config.gs', 'SheetRepo.gs', 'ApiResponse.gs', 'AuthService.gs', 'GeneralSettings.gs', 'DateService.gs', 'MasterService.gs', 'AiProviders.gs', 'AiProviderAnthropic.gs', 'AiProviderGemini.gs', 'AiProviderOpenAiCompat.gs', 'ReceiptCalculation.gs', 'ReceiptService.gs', 'TransactionService.gs'];
 
+// Like Apps Script: 'XXX' gives the zone's real offset (Z for UTC) so saved zones pass the Utilities check.
+function fakeOffset(date, zone) {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }).formatToParts(date).find((part) => part.type === 'timeZoneName').value;
+  return name === 'GMT' ? 'Z' : name.slice(3);
+}
+
 function subject() {
   let held = false;
   let context;
   context = loadAppsScript(FILES.map((file) => path.join(SRC, file)), {
     SpreadsheetApp: createSpreadsheetApp(new FakeSpreadsheet()),
     Session: { getActiveUser: () => ({ getEmail: () => context && context.currentEmail || 'owner@example.com' }) },
-    Utilities: { formatDate: () => '2026-10-19' },
+    Utilities: { formatDate: (date, zone, pattern) => pattern === 'XXX' ? fakeOffset(date, zone) : '2026-10-19' },
     LockService: { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) }
   });
@@ -103,7 +109,7 @@ test('weekly dashboard buckets follow the week start', () => {
 test('the server uses the saved timezone for today, timestamps and the receipt prompt, never a fixed zone', () => {
   const s = subject();
   const zones = [];
-  s.context.Utilities.formatDate = (_date, zone) => { zones.push(zone); return '2026-10-19'; };
+  s.context.Utilities.formatDate = (date, zone, pattern) => { if (pattern === 'XXX') return fakeOffset(date, zone); zones.push(zone); return '2026-10-19'; };
   s.context.appTimezone_();
   assert.equal(s.context.receiptToday_(), '2026-10-19');
   assert.deepEqual(zones, ['Asia/Bangkok']);
@@ -175,4 +181,23 @@ test('client money formatting follows the loaded currency and is unchanged for T
   assert.deepEqual(formats('THB'), ['฿0', '฿1,234', '฿1,234.50', '฿1,234.57']);
   assert.deepEqual(formats('JPY'), ['¥0', '¥1,234', '¥1,235', '¥1,235']);
   assert.deepEqual(formats('USD'), ['$0', '$1,234', '$1,234.50', '$1,234.57']);
+});
+
+test('any IANA zone can be saved, but names the runtime or Utilities.formatDate do not know are refused without writing', () => {
+  const s = subject();
+  for (const zone of ['America/Los_Angeles', 'Africa/Nairobi', 'Australia/Adelaide', 'Pacific/Auckland', 'America/St_Johns', 'Asia/Kathmandu', 'UTC']) {
+    assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: zone, currency: 'THB' }).ok, true, zone);
+    assert.equal(s.setting('timezone'), zone);
+    assert.equal(s.context.appTimezone_(), zone);
+  }
+  s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB' });
+  for (const zone of ['Mars/Base', 'asia/tokyo', 'GMT+7', '+07:00', 'ICT', 'Asia/Tokyo; x', '../etc', '', 'Europe/' + 'A'.repeat(80), 42]) {
+    assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: zone, currency: 'THB' }).error.code, 'VALIDATION_ERROR', String(zone));
+  }
+  // Utilities.formatDate silently uses GMT for zones it does not know; such a zone must not be saved.
+  s.context.Utilities.formatDate = (date, zone, pattern) => pattern === 'XXX' ? (zone === 'Europe/Kyiv' ? 'Z' : fakeOffset(date, zone)) : '2026-10-19';
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Europe/Kyiv', currency: 'THB' }).error.code, 'VALIDATION_ERROR');
+  assert.equal(s.setting('timezone'), 'Asia/Bangkok');
+  assert.equal(s.context.generalSettingsFrom_({ timezone: 'Pacific/Auckland' }).timezone, 'Pacific/Auckland');
+  assert.equal(s.context.generalSettingsFrom_({ timezone: 'Mars/Base' }).timezone, 'Asia/Bangkok');
 });

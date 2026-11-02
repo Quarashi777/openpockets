@@ -1,6 +1,6 @@
 // General app settings (week start, ...). Pure: turns settings rows into validated values with the current defaults.
 const GENERAL_WEEK_STARTS = ['monday', 'sunday'];
-// Commonly used IANA zones; the first one is the default and matches the original fixed Asia/Bangkok.
+// The default zone first (the original fixed Asia/Bangkok); the client offers every IANA zone and falls back to this list.
 const GENERAL_TIMEZONES = ['Asia/Bangkok', 'Asia/Ho_Chi_Minh', 'Asia/Jakarta', 'Asia/Singapore', 'Asia/Manila', 'Asia/Shanghai', 'Asia/Tokyo', 'Asia/Seoul', 'Asia/Kolkata', 'Europe/London', 'America/New_York', 'UTC'];
 
 // Amounts are stored as integers of 1/100, so only currencies with at most two decimals are offered (no KWD, BHD, ...).
@@ -29,10 +29,38 @@ function generalSettingsFrom_(settings) {
   const info = GENERAL_CURRENCIES[code];
   return {
     weekStart: GENERAL_WEEK_STARTS.indexOf(weekStart) >= 0 ? weekStart : 'monday',
-    timezone: GENERAL_TIMEZONES.indexOf(timezone) >= 0 ? timezone : GENERAL_TIMEZONES[0],
+    timezone: isIanaTimezone_(timezone) ? timezone : GENERAL_TIMEZONES[0],
     currency: code,
     currencyFormat: { symbol: info.symbol, decimals: info.decimals, name: info.name, unit: info.unit }
   };
+}
+
+// A zone name the runtime's Intl accepts, written as a plain IANA id (Area/City or UTC), not an offset or abbreviation.
+function isIanaTimezone_(zone) {
+  if (typeof zone !== 'string' || !/^(?:UTC|[A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+)$/.test(zone) || zone.length > 64) return false;
+  let resolved;
+  try { resolved = new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone; } catch (error) { return false; }
+  // Intl ignores case; a wrongly cased name such as asia/tokyo is not kept.
+  return resolved === zone || resolved.toLowerCase() !== zone.toLowerCase();
+}
+
+// Minutes east of UTC for zone at date, from Intl.
+function timezoneOffsetMinutes_(zone, date) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(date)
+    .reduce((result, part) => { result[part.type] = Number(part.value); return result; }, {});
+  const local = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  return Math.round((local - Math.floor(date.getTime() / 1000) * 1000) / 60000);
+}
+
+// Saving also needs Utilities.formatDate to know the zone: it silently uses GMT for names it does not know,
+// which would shift "today" and timestamps, so its offset must match Intl's.
+function isUsableTimezone_(zone) {
+  if (!isIanaTimezone_(zone)) return false;
+  const now = new Date();
+  const match = /^([+-])(\d{2}):(\d{2})$|^Z$/.exec(String(Utilities.formatDate(now, zone, 'XXX')));
+  if (!match) return false;
+  const minutes = match[1] ? (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) : 0;
+  return minutes === timezoneOffsetMinutes_(zone, now);
 }
 
 function generalCurrencyOptions_() {

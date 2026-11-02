@@ -162,7 +162,7 @@ data = {
 | 関数 | 引数 | 説明 |
 |---|---|---|
 | getAdminData | なし | `generalSettings`（`general` と同じ形）、`currencyOptions`（`[{ code, symbol, name }]`）、`currencyLocked`（取引が1行でもあるか）も返す |
-| updateGeneralSettings | `{ weekStart, timezone, currency }` | すべて必須。保存済みと違う通貨で、取引が1行でもあれば `CURRENCY_LOCKED`（`มีรายการแล้ว ไม่สามารถเปลี่ยนสกุลเงินได้`）で何も保存しない。`monday` / `sunday` 以外、一覧にないタイムゾーン・通貨は `VALIDATION_ERROR`（`ค่าที่เลือกไม่ถูกต้อง`）。settings の行が無ければ足す。戻り値は保存後の値 |
+| updateGeneralSettings | `{ weekStart, timezone, currency }` | すべて必須。保存済みと違う通貨で、取引が1行でもあれば `CURRENCY_LOCKED`（`มีรายการแล้ว ไม่สามารถเปลี่ยนสกุลเงินได้`）で何も保存しない。`monday` / `sunday` 以外、正しい IANA 名でない（Intl が受け付けない、または `Utilities.formatDate` の時差が Intl と合わない）タイムゾーン、一覧にない通貨は `VALIDATION_ERROR`（`ค่าที่เลือกไม่ถูกต้อง`）。settings の行が無ければ足す。戻り値は保存後の値 |
 
 `getDashboard` は settings も同じ batchGet で読み、`week_start` で週の期間を作る。
 
