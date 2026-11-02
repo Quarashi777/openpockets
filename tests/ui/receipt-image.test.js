@@ -4,10 +4,10 @@ function subject(globals={}){const f=path.resolve(__dirname,'..','..','src','ui'
 function receiptUiHarness(){
   const listeners={};
   function element(id){return{id,value:'',files:[],hidden:false,addEventListener(type,handler){listeners[id+':'+type]=handler;},click(){this.clicks=(this.clicks||0)+1;},removeAttribute(){}};}
-  const ids=['receipt-select','receipt-capture','receipt-file','receipt-camera-file','receipt-preview','receipt-remove','receipt-analyze','receipt-add-item','receipt-advanced','form-errors'];
+  const ids=['receipt-select','receipt-capture','receipt-file','receipt-camera-file','receipt-preview','receipt-remove','receipt-analyze','receipt-business-hint','form-business','receipt-add-item','receipt-advanced','form-errors'];
   const elements=Object.fromEntries(ids.map(id=>[id,element(id)]));
   const document={getElementById(id){return elements[id]||null;},querySelector(){return null;}};
-  const context=subject({document});
+  const context=subject({document,formValue(){return '';}});
   context.renderReceiptPreview=function(){};
   context.renderReceiptDetails=function(){};
   return{context,elements,listeners};

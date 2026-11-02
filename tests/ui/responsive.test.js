@@ -187,7 +187,7 @@ test('receipt preprocessing converts a selected PNG to a JPEG preview', async ()
   try {
     const page = await browser.newPage();
     const receipt = fs.readFileSync(path.resolve(__dirname, '..', '..', 'src', 'ui', 'receipt.html'), 'utf8');
-    await page.setContent('<input id="receipt-file" type="file"><input id="receipt-camera-file" type="file" capture="environment"><button id="receipt-select"></button><button id="receipt-capture"></button><img id="receipt-preview" hidden><button id="receipt-analyze"></button><button id="receipt-remove"></button><div id="form-errors"></div>' + receipt);
+    await page.setContent('<input id="receipt-file" type="file"><input id="receipt-camera-file" type="file" capture="environment"><button id="receipt-select"></button><button id="receipt-capture"></button><img id="receipt-preview" hidden><button id="receipt-analyze"></button><small id="receipt-business-hint" hidden></small><select id="form-business"></select><button id="receipt-remove"></button><div id="form-errors"></div>' + receipt);
     await page.evaluate(() => initializeReceiptUi());
     await page.locator('#receipt-file').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64') });
     await page.waitForFunction(() => document.getElementById('receipt-preview').src.startsWith('data:image/jpeg'));

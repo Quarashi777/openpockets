@@ -503,3 +503,84 @@ test('adding a receipt while editing a transaction without one sends the new ima
   assert.equal(result.args[1].items.length, 1);
   assert.equal(result.args[1].inputMethod, undefined);
 }));
+
+async function autoAnalyzeSetup(page, businessId) {
+  await page.evaluate(id => {
+    appState.businessId = id; showManualForm(null); initializeReceiptUi();
+    preprocessReceiptImage = async file => ({ base64: file.name, mimeType: 'image/jpeg', previewUrl: 'data:image/jpeg;base64,' + file.name });
+    window.calls = []; window.resolvers = {};
+    apiRequest = (name, args) => { calls.push(args[0].base64); return new Promise(resolve => { resolvers[args[0].base64] = resolve; }); };
+    window.select = name => selectReceiptImage({ files: [{ name }] });
+    window.okResult = amount => ({ ok: true, data: { type: 'expense', date: '2026-10-01', amount, vendor: 'Shop', categoryId: 'hh_food' } });
+    window.button = () => { const b = document.getElementById('receipt-analyze'); return { hidden: b.hidden, disabled: b.disabled, text: b.textContent }; };
+  }, businessId);
+}
+
+test('selecting a receipt image starts analysis once and fills the form without saving', () => withApp(async page => {
+  await autoAnalyzeSetup(page, 'household');
+  const result = await page.evaluate(async () => {
+    await select('a');
+    const during = button();
+    const hintHidden = document.getElementById('receipt-business-hint').hidden;
+    await analyzeSelectedReceipt();
+    resolvers.a(okResult(123)); await new Promise(r => setTimeout(r));
+    await analyzeSelectedReceipt();
+    return { calls, during, after: button(), amount: formValue('form-amount'), vendor: formValue('form-vendor'), screen: document.getElementById('app').dataset.screen, hintHidden };
+  });
+  assert.deepEqual(result, { calls: ['a'], during: { hidden: false, disabled: true, text: 'กำลังวิเคราะห์ใบเสร็จ...' },
+    after: { hidden: true, disabled: false, text: 'วิเคราะห์ใบเสร็จ' }, amount: '123', vendor: 'Shop', screen: 'form', hintHidden: true });
+}));
+
+test('replacing the image during analysis keeps only the newer result and its busy button', () => withApp(async page => {
+  await autoAnalyzeSetup(page, 'household');
+  const result = await page.evaluate(async () => {
+    await select('old'); await select('new');
+    resolvers.old(okResult(111)); await new Promise(r => setTimeout(r));
+    const whileNewPending = button();
+    resolvers.new(okResult(222)); await new Promise(r => setTimeout(r));
+    return { calls, whileNewPending, amount: formValue('form-amount') };
+  });
+  assert.deepEqual(result, { calls: ['old', 'new'], whileNewPending: { hidden: false, disabled: true, text: 'กำลังวิเคราะห์ใบเสร็จ...' }, amount: '222' });
+}));
+
+test('a failed analysis shows the error and the analyze button, which retries', () => withApp(async page => {
+  await autoAnalyzeSetup(page, 'household');
+  const result = await page.evaluate(async () => {
+    await select('a');
+    resolvers.a({ ok: false, error: { code: 'AI_FAILED', message: 'ไม่สามารถวิเคราะห์ใบเสร็จได้ กรุณากรอกข้อมูลเอง' } }); await new Promise(r => setTimeout(r));
+    const failed = { button: button(), error: document.getElementById('form-errors').textContent };
+    const retry = analyzeSelectedReceipt();
+    resolvers.a(okResult(50)); await retry;
+    return { calls, failed, after: button(), amount: formValue('form-amount') };
+  });
+  assert.deepEqual(result, { calls: ['a', 'a'], failed: { button: { hidden: false, disabled: false, text: 'วิเคราะห์ใบเสร็จ' },
+    error: 'ไม่สามารถวิเคราะห์ใบเสร็จได้ กรุณากรอกข้อมูลเอง' }, after: { hidden: true, disabled: false, text: 'วิเคราะห์ใบเสร็จ' }, amount: '50' });
+}));
+
+test('changing the form during analysis is treated as a failure with the analyze button shown', () => withApp(async page => {
+  await autoAnalyzeSetup(page, 'household');
+  const result = await page.evaluate(async () => {
+    await select('a');
+    document.getElementById('form-date').value = '2026-01-01';
+    resolvers.a(okResult(77)); await new Promise(r => setTimeout(r));
+    return { button: button(), errorShown: !document.getElementById('form-errors').hidden, amount: formValue('form-amount') };
+  });
+  assert.deepEqual(result, { button: { hidden: false, disabled: false, text: 'วิเคราะห์ใบเสร็จ' }, errorShown: true, amount: '' });
+}));
+
+test('with no business selected the image waits for the analyze button without an error', () => withApp(async page => {
+  await autoAnalyzeSetup(page, 'ALL');
+  const result = await page.evaluate(async () => {
+    const hint = document.getElementById('receipt-business-hint');
+    await select('a');
+    const waiting = { calls: calls.slice(), button: button(), errorShown: !document.getElementById('form-errors').hidden, hint: hint.hidden ? null : hint.textContent };
+    const business = document.getElementById('form-business');
+    business.value = 'household'; business.dispatchEvent(new Event('change'));
+    const chosen = { hint: hint.hidden ? null : hint.textContent };
+    const pending = analyzeSelectedReceipt();
+    resolvers.a(okResult(10)); await pending;
+    return { waiting, chosen, calls, amount: formValue('form-amount') };
+  });
+  assert.deepEqual(result, { waiting: { calls: [], button: { hidden: false, disabled: false, text: 'วิเคราะห์ใบเสร็จ' }, errorShown: false, hint: 'กรุณาเลือกธุรกิจ' },
+    chosen: { hint: null }, calls: ['a'], amount: '10' });
+}));
