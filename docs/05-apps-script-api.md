@@ -102,6 +102,8 @@ data = { id }
 `member` は自分が `created_by` の行のみ更新できる。違反時は `UNAUTHORIZED`。
 一致しない場合は `{ ok:false, error:{ code:'CONFLICT', message:'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่' } }` を返す。
 
+レシートのない取引（`receipt_id` と `receipt_url` が空）に限り、`patch` に `image`（`{ base64, mimeType }`）、`aiConfidence`、`aiModel` を含めて、後からレシートを付けられる。このとき `patch` は取引の全項目と `receiptSummary`・`items` を含むこと（明細がなければ `VALIDATION_ERROR`、`กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ`）。すでにレシートがある取引に `image` を送ると `VALIDATION_ERROR` になる。動作の詳細は `09-receipt-line-items-design.md` の「既存の取引に後からレシートを付ける」を参照。
+
 ## 5.6 deleteTransaction(id, expectedUpdatedAt)
 
 `status='deleted'` に更新するのみ（行は消さない）。権限と競合検出は 5.5 と同じ。

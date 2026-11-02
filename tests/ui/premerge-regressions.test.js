@@ -484,3 +484,22 @@ test('transaction category filter and next page expose records beyond the first 
   await page.waitForFunction(() => listQueries.length === 2);
   assert.equal(await page.evaluate(() => listQueries[1].offset), 50);
 }));
+
+test('adding a receipt while editing a transaction without one sends the new image', () => withApp(async page => {
+  const result = await page.evaluate(async () => {
+    showManualForm({ id: 'saved', updatedAt: 'version', businessId: 'household', categoryId: 'hh_food', type: 'expense', date: '2026-09-10', amount: 320 });
+    receiptImageState = { base64: 'new-image', mimeType: 'image/jpeg', previewUrl: 'data:,', analysis: { confidence: 0.9, model: 'gemini:test' }, detailState: createReceiptDetailState({
+      receiptSummary: { paymentTotalSatang: 32000, paymentStatus: 'confirmed' },
+      items: [{ name: 'Bread', businessId: 'household', categoryId: 'hh_food', finalAmountSatang: 32000 }]
+    }, 'household') };
+    let request;
+    apiRequest = async (name, args) => { request = { name, args }; return { ok: false, error: { code: 'NETWORK_ERROR' } }; };
+    await submitManualForm({ preventDefault() {} });
+    return request;
+  });
+  assert.equal(result.name, 'updateTransaction');
+  assert.deepEqual(result.args[1].image, { base64: 'new-image', mimeType: 'image/jpeg' });
+  assert.equal(result.args[1].aiModel, 'gemini:test');
+  assert.equal(result.args[1].items.length, 1);
+  assert.equal(result.args[1].inputMethod, undefined);
+}));

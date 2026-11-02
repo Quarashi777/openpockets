@@ -285,6 +285,19 @@ script lock内で、親receipt pending作成、画像1件作成、子transaction
 
 記録後の編集はreceiptIdを単位に全明細を読み、変更後の簿帳配分から子transaction群を再構築する。既存子はpending化し、不要になった子と旧明細を論理削除、新しい配分をcommitした後だけ表示する。`expectedUpdatedAt`は親receiptに照合する。一方の子transactionからも同じ親詳細を開く。
 
+### 既存の取引に後からレシートを付ける
+
+レシートのない取引の編集画面で画像を選んで解析し、保存すると、その取引を写真から作った取引と同じ形にする（2026-10-19 追加）。
+
+- 取引の `id`、`created_at`、`created_by`、`request_id` は変えない。新しい取引を作って古いものを消す方式にはしない。
+- script lock 内で、画像を Drive に保存 → 親receiptをpendingで作成（`created_by` は取引の作成者）→ 明細が別の簿帳にも分かれる場合はその簿帳の子transactionをpendingで作成 → 全itemsを作成 → 親と新しい子をcommitted化 → レシートを付ける前にこの取引へ保存されていた明細（`receipt_id` が空。以前の編集で画像なしに保存されたもの）を論理削除 → 最後に既存の取引を1回の書き込みで更新（`receipt_id`、`receipt_url`、`input_method='photo'`、`has_line_items=true` など）。既存の取引は、明細に同じ簿帳があればその簿帳の子になり、なければ最初の簿帳の子になる。
+- 画像の保存に失敗したら、どのシートも変更しない。
+- 画像の保存後にシートへの書き込みが失敗したら、既存の取引は変更前のまま残す。途中まで作った親receipt・子transaction・itemsは論理削除し、保存した画像はゴミ箱に入れる（新規作成の失敗時と同じ扱い。Drive のゴミ箱から30日間は戻せる）。後始末の書き込みまで失敗した場合は途中の行が残ることがあり、実行ログに `Receipt attach cleanup failed` が出る（最後の書き込みの直前に失敗した場合、別簿帳に分けた子transactionが見えることがある）。
+- 最後の書き込みが失敗したら、論理削除した以前の明細は active と元の `updated_at` に戻す。
+- 重複の点検用に、読み取りだけの `findDuplicateReceiptItems()`（ownerのみ）がある。同じ receipt の同じ行番号に active な明細が2つ以上あるもの（`sameLine`）と、receipt の付いた取引に残る `receipt_id` が空の active な明細（`unlinked`）を返し、実行ログにも出す。
+- 解析せず明細がないまま画像だけを付けて保存することはできない（`กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ`）。
+- すでにレシートがある取引の編集は、上の「記録後の編集」のまま変えない。
+
 ## 15. 複数簿帳集計
 
 largest remainder配賦は全明細を対象に一度だけ行い、その後`business_id + category_id`で合算する。各簿帳のdashboard、graph、P&Lは子transactionのamountを収支総額に使い、カテゴリ内訳は対応itemsのallocated_amount_satangを使う。ALLは全子の和であり親支払合計と一致する。親receipt自体を収支へ加算しない。

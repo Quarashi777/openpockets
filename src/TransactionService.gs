@@ -264,6 +264,69 @@ function requireOrderReceiptSchema_(detail) {
   });
 }
 
+function receiptChildFields_(payload, detail, parent, businessId, items, createdBy, now) {
+  const amountSatang = items.reduce((sum, item) => sum + item.allocatedAmountSatang, 0);
+  return Object.assign({
+    businessId: businessId, type: payload.type, date: payload.date, amount: amountSatang / 100,
+    categoryId: items[0].categoryId, vendor: String(payload.vendor || '').trim(), note: String(payload.note || '').trim(),
+    paymentMethod: payload.paymentMethod || '', inputMethod: 'photo', receiptFileId: parent.receiptFileId,
+    receiptUrl: parent.receiptUrl, createdBy: createdBy, updatedAt: now,
+    aiConfidence: payload.aiConfidence === undefined ? '' : Number(payload.aiConfidence), aiModel: String(payload.aiModel || ''),
+    status: 'active', requestId: payload.requestId, commitState: 'pending', hasLineItems: true, receiptId: parent.id
+  }, receiptTransactionFields_(detail), { paymentTotalSatang: amountSatang });
+}
+
+// Adds a receipt to an existing transaction without one, keeping its id, createdAt and createdBy.
+// The existing row is written last, so any earlier failure leaves it untouched; partial writes are then marked deleted and the image trashed.
+function attachReceiptToTransaction_(current, payload, detail) {
+  requireOrderReceiptSchema_(detail);
+  const now = Utilities.formatDate(new Date(), APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  const receiptId = Utilities.getUuid();
+  const groups = detail.items.reduce((result, item) => {
+    (result[item.businessId] || (result[item.businessId] = [])).push(item);
+    return result;
+  }, {});
+  const businessIds = Object.keys(groups);
+  const keptBusinessId = groups[current.businessId] ? current.businessId : businessIds[0];
+  const ids = businessIds.reduce((result, businessId) => { result[businessId] = businessId === keptBusinessId ? current.id : Utilities.getUuid(); return result; }, {});
+  const written = { image: null, parent: false, children: [], items: [], retired: [] };
+  try {
+    written.image = saveReceiptImage_(payload, receiptId);
+    const parent = receiptParentFields_(payload, detail, { id: receiptId, fileId: written.image.fileId, url: written.image.url }, { email: current.createdBy }, now);
+    appendRow_('receipts', parent);
+    written.parent = true;
+    businessIds.filter((businessId) => businessId !== keptBusinessId).forEach((businessId) => {
+      appendRow_('transactions', Object.assign({ id: ids[businessId], createdAt: now }, receiptChildFields_(payload, detail, parent, businessId, groups[businessId], current.createdBy, now)));
+      written.children.push(ids[businessId]);
+    });
+    detail.items.forEach((item) => {
+      const id = Utilities.getUuid();
+      appendRow_('receipt_items', Object.assign({}, item, { id: id, transactionId: ids[item.businessId], receiptId: receiptId, status: 'active', createdAt: now, updatedAt: now }));
+      written.items.push(id);
+    });
+    written.children.forEach((id) => updateRow_('transactions', id, { commitState: 'committed', updatedAt: now }));
+    updateRow_('receipts', receiptId, { commitState: 'committed', updatedAt: now });
+    // Items saved on this transaction before it had a receipt are replaced by the receipt's items.
+    readAll_('receipt_items').filter((item) => item.transactionId === current.id && item.status === 'active' && written.items.indexOf(item.id) < 0).forEach((item) => {
+      updateRow_('receipt_items', item.id, { status: 'deleted', updatedAt: now });
+      written.retired.push({ id: item.id, updatedAt: item.updatedAt });
+    });
+    updateRow_('transactions', current.id, Object.assign(receiptChildFields_(payload, detail, parent, keptBusinessId, groups[keptBusinessId], current.createdBy, now), { commitState: 'committed' }));
+  } catch (error) {
+    try {
+      written.retired.forEach((item) => updateRow_('receipt_items', item.id, { status: 'active', updatedAt: item.updatedAt }));
+      written.items.forEach((id) => updateRow_('receipt_items', id, { status: 'deleted', updatedAt: now }));
+      written.children.forEach((id) => updateRow_('transactions', id, { status: 'deleted', updatedAt: now }));
+      if (written.parent) updateRow_('receipts', receiptId, { status: 'deleted', updatedAt: now });
+    } catch (cleanupError) {
+      console.error('Receipt attach cleanup failed');
+    }
+    if (written.image && written.image.file) written.image.file.setTrashed(true);
+    throw error;
+  }
+  return { id: current.id, receiptId: receiptId, transactionIds: businessIds.map((businessId) => ids[businessId]), updatedAt: now };
+}
+
 function createDetailedReceipt_(payload, detail, user, replaceCommitted) {
   requireOrderReceiptSchema_(detail);
   let parent = readAll_('receipts').find((receipt) => receipt.requestId === payload.requestId);
@@ -296,16 +359,8 @@ function createDetailedReceipt_(payload, detail, user, replaceCommitted) {
   const transactionIds = [];
   Object.keys(groups).forEach((businessId) => {
     const items = groups[businessId];
-    const amountSatang = items.reduce((sum, item) => sum + item.allocatedAmountSatang, 0);
     let child = existingChildren.find((row) => row.businessId === businessId);
-    const fields = Object.assign({
-      businessId: businessId, type: payload.type, date: payload.date, amount: amountSatang / 100,
-      categoryId: items[0].categoryId, vendor: String(payload.vendor || '').trim(), note: String(payload.note || '').trim(),
-      paymentMethod: payload.paymentMethod || '', inputMethod: 'photo', receiptFileId: parent.receiptFileId,
-      receiptUrl: parent.receiptUrl, createdBy: child ? child.createdBy : parent.createdBy, updatedAt: now,
-      aiConfidence: payload.aiConfidence === undefined ? '' : Number(payload.aiConfidence), aiModel: String(payload.aiModel || ''),
-      status: 'active', requestId: payload.requestId, commitState: 'pending', hasLineItems: true, receiptId: parent.id
-    }, receiptTransactionFields_(detail), { paymentTotalSatang: amountSatang });
+    const fields = receiptChildFields_(payload, detail, parent, businessId, items, child ? child.createdBy : parent.createdBy, now);
     if (child) updateRow_('transactions', child.id, fields);
     else {
       child = { id: Utilities.getUuid() };
@@ -441,6 +496,7 @@ function updateTransaction(id, patch) {
     patch = patch || {};
     const allowed = ['businessId', 'type', 'date', 'amount', 'categoryId', 'vendor', 'note', 'paymentMethod', 'receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch'];
     const keys = Object.keys(patch).filter((key) => key !== 'expectedUpdatedAt');
+    if (patch.image) allowed.push('image', 'aiConfidence', 'aiModel');
     if (!patch.expectedUpdatedAt || keys.some((key) => allowed.indexOf(key) === -1)) {
       throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     }
@@ -456,6 +512,14 @@ function updateTransaction(id, patch) {
       if (parent && user.role !== 'owner' && parent.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
       if (parent) current.updatedAt = parent.updatedAt;
       if (current.updatedAt !== patch.expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
+      if (patch.image) {
+        if (parent || current.receiptId || current.receiptUrl) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
+        const photo = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'photo' });
+        validateTransactionPayload_(photo);
+        const photoDetail = prepareReceiptDetails_(photo);
+        if (!photoDetail) throw appError_('VALIDATION_ERROR', 'กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ');
+        return attachReceiptToTransaction_(current, photo, photoDetail);
+      }
       const merged = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'manual' });
       validateTransactionPayload_(merged);
       const detail = Array.isArray(patch.items) ? prepareReceiptDetails_(Object.assign({}, merged, { inputMethod: 'photo' })) : null;
@@ -501,5 +565,30 @@ function deleteTransaction(id, expectedUpdatedAt) {
     } finally {
       lock.releaseLock();
     }
+  });
+}
+
+// Read-only report for the owner. Run from the editor; nothing is written.
+// sameLine: one receipt with two or more active items on the same line number.
+// unlinked: active items without a receipt id on a transaction that now has a receipt (left over from editing before the receipt was added).
+function findDuplicateReceiptItems() {
+  return apiCall_(function () {
+    requireOwner_();
+    const items = readAll_('receipt_items').filter((item) => item.status === 'active');
+    const transactions = readAll_('transactions').reduce((result, row) => { result[row.id] = row; return result; }, {});
+    const groups = items.filter((item) => item.receiptId).reduce((result, item) => {
+      const key = item.receiptId + '|' + item.lineNo;
+      (result[key] || (result[key] = [])).push(item);
+      return result;
+    }, {});
+    const sameLine = Object.keys(groups).filter((key) => groups[key].length > 1)
+      .map((key) => ({ receiptId: groups[key][0].receiptId, lineNo: groups[key][0].lineNo, itemIds: groups[key].map((item) => item.id) }));
+    const unlinkedByTransaction = items.filter((item) => !item.receiptId && transactions[item.transactionId] && transactions[item.transactionId].receiptId)
+      .reduce((result, item) => { (result[item.transactionId] || (result[item.transactionId] = [])).push(item.id); return result; }, {});
+    const unlinked = Object.keys(unlinkedByTransaction)
+      .map((id) => ({ transactionId: id, receiptId: transactions[id].receiptId, itemIds: unlinkedByTransaction[id] }));
+    const report = { sameLineCount: sameLine.length, sameLine: sameLine, unlinkedCount: unlinked.length, unlinked: unlinked };
+    console.log('Receipt item duplicates ' + JSON.stringify(report));
+    return report;
   });
 }

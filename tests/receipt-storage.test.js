@@ -677,3 +677,155 @@ test('blank optional receipt values normalize safe defaults without inventing a 
   assert.equal(transaction.receiptTaxSatang, 0);
   assert.equal(transaction.roundingSatang, 0);
 });
+
+const silentConsole = { log() {}, error() {}, warn() {} };
+const allFiles = (folder) => folder.files.concat(...folder.folders.map(allFiles));
+const manual = { ...photo, inputMethod: 'manual', image: undefined, aiConfidence: undefined, aiModel: undefined, amount: 107 };
+function savedManual(context) {
+  const id = context.createTransaction(manual).data.id;
+  context.updateRow_('transactions', id, { createdAt: '2026-09-01T08:00:00+07:00' });
+  return context.findById_('transactions', id);
+}
+const addReceiptPatch = (before) => ({
+  expectedUpdatedAt: before.updatedAt, businessId: 'household', type: 'expense', date: '2026-09-10', amount: 107, categoryId: 'hh_food', vendor: 'ร้าน', note: '', paymentMethod: 'cash',
+  receiptSummary: detailedPhoto.receiptSummary, items: detailedPhoto.items, image: detailedPhoto.image, aiConfidence: 0.8, aiModel: 'test-model'
+});
+
+test('editing a transaction without a receipt can add the image, receipt record and items in place', () => {
+  const { context, root } = subject();
+  context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true });
+  context.Session.getActiveUser = () => ({ getEmail: () => 'member@example.com' });
+  const before = savedManual(context);
+  context.Session.getActiveUser = () => ({ getEmail: () => 'owner@example.com' });
+  const result = context.updateTransaction(before.id, addReceiptPatch(before));
+  assert.equal(result.ok, true);
+  const after = context.findById_('transactions', before.id);
+  assert.deepEqual([after.id, after.createdAt, after.createdBy, after.requestId, after.status], [before.id, '2026-09-01T08:00:00+07:00', 'member@example.com', before.requestId, 'active']);
+  assert.equal(context.readAll_('transactions').length, 1);
+  assert.equal(after.inputMethod, 'photo');
+  assert.equal(after.hasLineItems, true);
+  assert.equal(after.aiModel, 'test-model');
+  const files = allFiles(root);
+  assert.equal(files.length, 1);
+  assert.equal(after.receiptUrl, files[0].getUrl());
+  const parent = context.findById_('receipts', after.receiptId);
+  assert.deepEqual([parent.status, parent.commitState, parent.receiptUrl, parent.createdBy], ['active', 'committed', files[0].getUrl(), 'member@example.com']);
+  assert.equal(context.readAll_('receipt_items').filter((item) => item.transactionId === before.id && item.status === 'active').length, 1);
+  context.Session.getActiveUser = () => ({ getEmail: () => 'member@example.com' });
+  const detail = context.getTransactionDetail(before.id);
+  assert.equal(detail.ok, true);
+  assert.equal(detail.data.receipt.receiptUrl, files[0].getUrl());
+});
+
+test('a failed image upload while adding a receipt leaves the transaction and receipt sheets unchanged', () => {
+  const { context, root } = subject(silentConsole);
+  const before = savedManual(context);
+  const snapshot = (sheet) => JSON.stringify(context.readAll_(sheet));
+  const sheets = ['transactions', 'receipts', 'receipt_items'].map(snapshot);
+  root.createFolder = () => { throw new Error('drive down'); };
+  const result = context.updateTransaction(before.id, addReceiptPatch(before));
+  assert.equal(result.ok, false);
+  assert.deepEqual(['transactions', 'receipts', 'receipt_items'].map(snapshot), sheets);
+});
+
+test('a sheet failure after the upload trashes the image and leaves the transaction unchanged', () => {
+  const { context, root } = subject(silentConsole);
+  const before = savedManual(context);
+  const original = context.appendRow_;
+  context.appendRow_ = (sheet, row) => { if (sheet === 'receipt_items') throw new Error('sheet down'); return original(sheet, row); };
+  const result = context.updateTransaction(before.id, addReceiptPatch(before));
+  assert.equal(result.ok, false);
+  assert.deepEqual(context.findById_('transactions', before.id), before);
+  assert.equal(allFiles(root).length, 1);
+  assert.ok(allFiles(root).every((file) => file.trashed));
+  assert.ok(context.readAll_('receipts').every((row) => row.status === 'deleted'));
+});
+
+test('adding an image needs receipt items and is refused for transactions that already have a receipt', () => {
+  const { context, root } = subject();
+  const before = savedManual(context);
+  const noItems = addReceiptPatch(before); delete noItems.items; delete noItems.receiptSummary;
+  assert.equal(context.updateTransaction(before.id, noItems).error.code, 'VALIDATION_ERROR');
+  assert.equal(context.updateTransaction(before.id, { note: 'x', aiModel: 'm', expectedUpdatedAt: before.updatedAt }).error.code, 'VALIDATION_ERROR');
+  const saved = context.createTransaction(detailedPhoto).data;
+  const parent = context.findById_('receipts', saved.receiptId);
+  const patch = { ...addReceiptPatch(parent), expectedUpdatedAt: parent.updatedAt };
+  assert.equal(context.updateTransaction(saved.id, patch).error.code, 'VALIDATION_ERROR');
+  assert.equal(allFiles(root).length, 1);
+  assert.deepEqual(context.findById_('transactions', before.id), before);
+});
+
+const activeItems = (context) => context.readAll_('receipt_items').filter((item) => item.status === 'active');
+
+test('adding a receipt to a transaction that already got items through the old edit path keeps only the sent items', () => {
+  const { context } = subject();
+  const before = savedManual(context);
+  const old = addReceiptPatch(before); delete old.image; delete old.aiConfidence; delete old.aiModel;
+  assert.equal(context.updateTransaction(before.id, old).ok, true);
+  assert.equal(activeItems(context).length, 1);
+  const current = context.findById_('transactions', before.id);
+  assert.equal(context.updateTransaction(before.id, addReceiptPatch(current)).ok, true);
+  assert.equal(activeItems(context).length, 1);
+  assert.equal(context.getTransactionDetail(before.id).data.items.length, 1);
+});
+
+test('saving an attached receipt keeps one active row per sent item', () => {
+  const { context } = subject();
+  const before = savedManual(context);
+  const twoItems = { ...addReceiptPatch(before), items: [{ ...detailedPhoto.items[0], finalAmountSatang: 5000 }, { ...detailedPhoto.items[0], lineNo: 2, finalAmountSatang: 5000 }] };
+  assert.equal(context.updateTransaction(before.id, twoItems).ok, true);
+  assert.equal(activeItems(context).length, 2);
+  const parentId = context.findById_('transactions', before.id).receiptId;
+  const save = (items) => {
+    const detail = context.getTransactionDetail(before.id).data;
+    const { image, aiConfidence, aiModel, ...patch } = twoItems;
+    return context.updateTransaction(before.id, { ...patch, expectedUpdatedAt: detail.receipt.updatedAt, items });
+  };
+  assert.equal(save(twoItems.items).ok, true);
+  assert.equal(activeItems(context).length, 2);
+  assert.equal(save([{ ...detailedPhoto.items[0] }]).ok, true);
+  assert.equal(activeItems(context).length, 1);
+  assert.ok(activeItems(context).every((item) => item.receiptId === parentId));
+});
+
+test('a failure on the final transaction write restores items saved before the receipt was added', () => {
+  const { context, root } = subject(silentConsole);
+  const before = savedManual(context);
+  const old = addReceiptPatch(before); delete old.image; delete old.aiConfidence; delete old.aiModel;
+  context.updateTransaction(before.id, old);
+  const current = context.findById_('transactions', before.id);
+  const oldItems = JSON.stringify(activeItems(context));
+  const original = context.updateRow_;
+  context.updateRow_ = (sheet, id, fields) => { if (sheet === 'transactions' && id === before.id && fields.receiptId) throw new Error('sheet down'); return original(sheet, id, fields); };
+  assert.equal(context.updateTransaction(before.id, addReceiptPatch(current)).ok, false);
+  assert.equal(JSON.stringify(activeItems(context)), oldItems);
+  assert.deepEqual(context.findById_('transactions', before.id), current);
+  assert.ok(allFiles(root).every((file) => file.trashed));
+});
+
+test('the duplicate receipt item report is read-only and lists both duplicate patterns', () => {
+  const { context } = subject(silentConsole);
+  const before = savedManual(context);
+  const old = addReceiptPatch(before); delete old.image; delete old.aiConfidence; delete old.aiModel;
+  context.updateTransaction(before.id, old);
+  const current = context.findById_('transactions', before.id);
+  const item = activeItems(context)[0];
+  context.appendRow_('receipt_items', { ...item, id: 'copy', receiptId: 'r1' });
+  context.appendRow_('receipt_items', { ...item, id: 'copy2', receiptId: 'r1' });
+  context.updateRow_('transactions', current.id, { receiptId: 'r1' });
+  const sheets = JSON.stringify(['transactions', 'receipts', 'receipt_items'].map((name) => context.readAll_(name)));
+  const report = context.findDuplicateReceiptItems();
+  assert.equal(report.ok, true);
+  assert.equal(report.data.sameLineCount, 1);
+  assert.equal(report.data.unlinkedCount, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(report.data.sameLine[0].itemIds)).sort(), ['copy', 'copy2']);
+  assert.deepEqual(JSON.parse(JSON.stringify(report.data.unlinked[0].itemIds)), [item.id]);
+  assert.equal(JSON.stringify(['transactions', 'receipts', 'receipt_items'].map((name) => context.readAll_(name))), sheets);
+});
+
+test('members cannot run the duplicate receipt item report', () => {
+  const { context } = subject();
+  context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true });
+  context.Session.getActiveUser = () => ({ getEmail: () => 'member@example.com' });
+  assert.equal(context.findDuplicateReceiptItems().error.code, 'UNAUTHORIZED');
+});

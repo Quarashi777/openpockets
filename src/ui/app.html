@@ -361,6 +361,7 @@ async function submitManualForm(event){
     if(editingTransaction){
       const patch=buildManualPayload(form,'');delete patch.requestId;delete patch.inputMethod;patch.expectedUpdatedAt=editingTransaction.updatedAt;
       if(receiptImageState&&receiptImageState.detailState)attachReceiptDetails(patch,receiptImageState.detailState);
+      if(receiptImageState&&receiptImageState.base64&&!receiptImageState.existingReceiptId){patch.image={base64:receiptImageState.base64,mimeType:receiptImageState.mimeType};if(receiptImageState.analysis){patch.aiConfidence=receiptImageState.analysis.confidence;patch.aiModel=receiptImageState.analysis.model||'';}}
       saveStage='NETWORK_ERROR';result=await apiRequest('updateTransaction',[editingTransaction.id,patch]);
     }else{
       draftRequestId=draftRequestIdFor(draftRequestId,function(){return crypto.randomUUID();});let payload=buildManualPayload(form,draftRequestId);
