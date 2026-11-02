@@ -93,15 +93,15 @@ test('going back to a business already shown renders at once without asking the 
 test('stepping to the previous month and back reuses the stored lists', async () => {
   const { page, browser, calls } = await openTransactions();
   try {
-    // The page opens on 1st..today; the arrows move by whole months, so the first visit to October as a whole is a miss.
+    // The page opens on the whole of October, so coming back to October is already a hit.
     await page.click('#period-prev');
     await page.waitForFunction(() => /ยังไม่มีข้อมูล/.test(document.getElementById('status').textContent));
     await page.click('#period-next');
     await page.waitForFunction(() => document.getElementById('status').hidden && document.querySelectorAll('#transaction-list .transaction-entry').length === 6);
-    assert.equal(listCalls(calls), 3);
+    assert.equal(listCalls(calls), 2);
     assert.deepEqual(await clickAndRead(page, '#period-prev'), { rows: 0, status: 'ยังไม่มีข้อมูลในช่วงนี้' });
     assert.deepEqual(await clickAndRead(page, '#period-next'), { rows: 6, status: '' });
-    assert.equal(listCalls(calls), 3);
+    assert.equal(listCalls(calls), 2);
   } finally { await browser.close(); }
 });
 

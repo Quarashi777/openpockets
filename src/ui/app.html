@@ -147,6 +147,16 @@ function periodBounds(range, anchorDate) {
   };
 }
 
+var PERIOD_MONTHS_TH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+// Same text as dashboardPeriodLabel(getDashboard().period), built from the client state so it never waits for the server.
+function periodLabelText(range, anchorDate) {
+  const parts = anchorDate.split('-').map(Number);
+  if (range === 'month') return String(parts[0]);
+  const bounds = periodBounds(range, anchorDate);
+  return dashboardPeriodLabel({ range: range, label: PERIOD_MONTHS_TH[parts[1] - 1] + ' ' + parts[0], from: bounds.from, to: bounds.to });
+}
+function displayDate(dateString) { const parts = dateString.split('-'); return parts[2] + '/' + parts[1] + '/' + parts[0]; }
+
 var appState = createInitialState(typeof document === 'undefined' ? '2026-09-10' : todayInBangkok());
 var bootstrapData = null;
 var dashboardDataLoaded = false;
@@ -215,6 +225,7 @@ function showScreen(screen) {
   document.getElementById('profit-screen').hidden = screen !== 'profit';
   document.getElementById('settings-screen').hidden = screen !== 'settings';
   updateNavigationState_();
+  renderPeriodLabel();
   if (screen === 'dashboard' && dashboardStale) { dashboardStale = false; loadDashboard(); }
   if (screen === 'transactions') loadTransactions();
   if (screen === 'profit') loadProfitLoss();
@@ -348,7 +359,7 @@ function refreshFormCategories(){const select=document.getElementById('form-cate
 function showManualForm(item){formGeneration+=1;if(typeof clearReceiptImage==='function')clearReceiptImage();document.getElementById('form-errors').hidden=true;clearSaveFailure();document.getElementById('form-save').disabled=false;document.getElementById('form-save').textContent='บันทึก';editingTransaction=item||null;if(!item)draftRequestId=draftRequestIdFor(null,function(){return crypto.randomUUID();});showScreen('form');const business=document.getElementById('form-business');business.textContent='';const blank=document.createElement('option');blank.value='';blank.textContent='กรุณาเลือกธุรกิจ';business.appendChild(blank);bootstrapData.businesses.forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;business.appendChild(option);});document.getElementById('form-type').value=item?item.type:'expense';business.value=item?item.businessId:(appState.businessId==='ALL'?'':appState.businessId);document.getElementById('form-date').value=item?item.date:todayInBangkok();document.getElementById('form-amount').value=item?item.amount:'';document.getElementById('form-vendor').value=item?item.vendor:'';document.getElementById('form-payment').value=item?item.paymentMethod:'';document.getElementById('form-note').value=item?item.note:'';refreshFormCategories();document.getElementById('form-category').value=item?item.categoryId:'';document.getElementById('form-delete').hidden=!item;document.getElementById('form-title').textContent=item?'แก้ไขรายการ':'เพิ่มรายการ';}
 function renderSavedTransaction(target){const business=bootstrapData.businesses.find(function(item){return item.id===target.businessId;});document.getElementById('saved-transaction-summary').textContent=target.date+' · '+(business?business.nameTh:target.businessId)+' · '+formatMoney(target.amount);}
 async function showTransactionForm(item){showManualForm(item);const generation=formGeneration;if(!item||!item.receiptUrl)return;const result=await apiRequest('getTransactionDetail',[item.id]);if(generation!==formGeneration||appState.screen!=='form')return;if(!result||!result.ok){const box=document.getElementById('form-errors');box.hidden=false;box.textContent=result&&result.error?result.error.message:'ไม่สามารถโหลดใบเสร็จได้';return;}const detail=result.data;const state=typeof receiptStateFromSavedDetail==='function'?receiptStateFromSavedDetail(detail,item.businessId):null;if(!state)return;editingTransaction=Object.assign({},item,{updatedAt:detail.receipt?detail.receipt.updatedAt:item.updatedAt});receiptImageState={previewUrl:(detail.receipt&&detail.receipt.receiptUrl)||item.receiptUrl,detailState:state,existingReceiptId:detail.receipt&&detail.receipt.id};document.getElementById('form-amount').value=state.receiptSummary.paymentTotalSatang/100;renderReceiptPreview();renderReceiptDetails();}
-async function viewSavedTransaction(){if(!savedTransaction)return;appState.businessId=savedTransaction.businessId;appState.anchorDate=savedTransaction.date;renderTabs();document.getElementById('filter-from').value=savedTransaction.date;document.getElementById('filter-to').value=savedTransaction.date;showScreen('transactions');}
+async function viewSavedTransaction(){if(!savedTransaction)return;appState.businessId=savedTransaction.businessId;appState.anchorDate=savedTransaction.date;renderTabs();document.getElementById('filter-from').value=savedTransaction.date;document.getElementById('filter-to').value=savedTransaction.date;customListRange={from:savedTransaction.date,to:savedTransaction.date};dashboardStale=true;showScreen('transactions');}
 async function submitManualForm(event){
   event.preventDefault();if(!formSubmitGuard.begin())return;
   const button=document.getElementById('form-save');const errorBox=document.getElementById('form-errors');
@@ -445,15 +456,33 @@ function loadDashboard(isRefresh) {
   return dashboardRequestController.request({ businessId: appState.businessId, range: appState.range, anchorDate: appState.anchorDate });
 }
 
+// Hand-typed list dates ({from, to}) that differ from the period; null while the list follows the period.
+var customListRange = null;
+function syncListDatesToPeriod() {
+  customListRange = null;
+  const bounds = periodBounds(appState.range, appState.anchorDate);
+  document.getElementById('filter-from').value = bounds.from; document.getElementById('filter-to').value = bounds.to;
+}
+function renderPeriodLabel() {
+  document.getElementById('period-label').textContent = appState.screen === 'transactions' && customListRange
+    ? 'ช่วงที่กำหนดเอง: ' + displayDate(customListRange.from) + ' – ' + displayDate(customListRange.to)
+    : periodLabelText(appState.range, appState.anchorDate);
+}
+function applyListFilters() {
+  const from = document.getElementById('filter-from').value;
+  const to = document.getElementById('filter-to').value;
+  const bounds = periodBounds(appState.range, appState.anchorDate);
+  customListRange = from === bounds.from && to === bounds.to ? null : { from: from, to: to };
+  renderPeriodLabel();
+  loadTransactions(0, true);
+}
+
 function reloadCurrentScreen(periodChanged) {
+  // Every screen shares one period, so the list dates and the label follow it wherever it was moved.
+  if (periodChanged) { syncListDatesToPeriod(); renderPeriodLabel(); }
   if (appState.screen === 'dashboard') scheduleDashboard();
-  else if (appState.screen === 'transactions') {
-    if (periodChanged) {
-      const bounds = periodBounds(appState.range, appState.anchorDate);
-      document.getElementById('filter-from').value = bounds.from; document.getElementById('filter-to').value = bounds.to;
-    }
-    loadTransactions();
-  } else if (appState.screen === 'profit') { if (!periodChanged) loadProfitLoss(); }
+  else if (appState.screen === 'transactions') { dashboardStale = true; loadTransactions(); }
+  else if (appState.screen === 'profit') { dashboardStale = true; if (!periodChanged) loadProfitLoss(); }
   else dashboardStale = true;
 }
 
@@ -487,8 +516,8 @@ function showStartupError(error) {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('DOMContentLoaded', function () {
-    const month = appState.anchorDate.slice(0, 7); document.getElementById('filter-from').value = month + '-01'; document.getElementById('filter-to').value = appState.anchorDate;
-    document.getElementById('apply-filters').addEventListener('click', function () { loadTransactions(0, true); });
+    syncListDatesToPeriod();
+    document.getElementById('apply-filters').addEventListener('click', applyListFilters);
     document.getElementById('add-transaction').addEventListener('click', function(){showManualForm(null);});
     document.getElementById('form-business').addEventListener('change',refreshFormCategories);document.getElementById('form-type').addEventListener('change',refreshFormCategories);
     document.getElementById('transaction-form').addEventListener('submit',submitManualForm);document.getElementById('form-cancel').addEventListener('click',function(){formGeneration+=1;clearReceiptImage();showScreen('dashboard');});document.getElementById('form-delete').addEventListener('click',deleteFromForm);
