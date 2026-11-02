@@ -144,7 +144,10 @@ test('period buttons on the profit screen do not leave a loading status behind',
   try {
     await page.click('#bottom-nav button[data-screen=profit]');
     await page.waitForFunction(() => document.getElementById('status').hidden && document.getElementById('profit-table').children.length > 0);
-    await page.click('#range-tabs [data-range=month]');
+    // The dashboard period controls are hidden on this screen (it has its own month); a script click must still not leave a status.
+    assert.equal(await page.isVisible('#range-tabs'), false);
+    assert.equal(await page.isVisible('#business-tabs'), true);
+    await page.evaluate(() => document.querySelector('#range-tabs [data-range=month]').click());
     await settled(page);
     assert.doesNotMatch(await statusText(page), /กำลังโหลด/);
   } finally { await browser.close(); }

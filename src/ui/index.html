@@ -27,9 +27,9 @@
       <div class="dashboard-skeleton" aria-hidden="true"><div class="skeleton-summary"></div><div class="skeleton-panel"></div><div class="skeleton-panel"></div><div class="skeleton-panel skeleton-recent"></div></div>
       <div class="dashboard-content">
       <div class="summary-strip dashboard-summary">
-        <article><span>รายรับ</span><strong id="summary-income">฿0</strong></article>
-        <article><span>รายจ่าย</span><strong id="summary-expense">฿0</strong></article>
-        <article><span>กำไรสุทธิ</span><strong id="summary-net">฿0</strong></article>
+        <article><span>รายรับ</span><strong id="summary-income">—</strong></article>
+        <article><span>รายจ่าย</span><strong id="summary-expense">—</strong></article>
+        <article><span>กำไรสุทธิ</span><strong id="summary-net">—</strong></article>
       </div>
       <section class="panel"><h1 class="screen-heading">รายรับ-รายจ่าย</h1><div class="chart-frame"><canvas id="cashflow-chart"></canvas></div></section>
       <section class="panel"><h2 id="category-chart-title">สัดส่วนรายจ่ายตามหมวดหมู่</h2><div class="chart-frame chart-frame-small"><canvas id="category-chart"></canvas><p id="category-empty" class="chart-empty" hidden>ไม่มีข้อมูลรายจ่ายในช่วงนี้</p></div></section>
@@ -38,7 +38,7 @@
     </section>
     <section id="transactions-screen" hidden>
       <div class="panel filters"><label>วันที่เริ่มต้น<input id="filter-from" type="date"></label><label>วันที่สิ้นสุด<input id="filter-to" type="date"></label><label>ประเภท<select id="filter-type"><option value="">ทั้งหมด</option><option value="income">รายรับ</option><option value="expense">รายจ่าย</option></select></label><label>หมวดหมู่<select id="filter-category"><option value="">ทั้งหมด</option></select></label><button id="apply-filters">ค้นหา</button></div>
-      <div class="summary-strip"><article><span>รวมรายรับ</span><strong id="list-income">฿0</strong></article><article><span>รวมรายจ่าย</span><strong id="list-expense">฿0</strong></article><article><span>กำไรสุทธิ</span><strong id="list-net">฿0</strong></article></div>
+      <div class="summary-strip"><article><span>รวมรายรับ</span><strong id="list-income">—</strong></article><article><span>รวมรายจ่าย</span><strong id="list-expense">—</strong></article><article><span>กำไรสุทธิ</span><strong id="list-net">—</strong></article></div>
       <section class="panel"><h1 class="screen-heading">รายการ</h1><div id="transaction-list"></div><div id="transaction-pager" class="form-actions"></div></section>
     </section>
     <section id="transaction-form-screen" hidden>

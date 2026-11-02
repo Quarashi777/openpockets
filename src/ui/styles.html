@@ -42,4 +42,8 @@ input,select,textarea{min-height:44px!important;border-radius:var(--radius-sm)!i
 .danger-button,:is(.form-actions,.settings-row,.inline-form,.settings-actions) .danger-button{color:var(--negative)}
 .secondary-button:hover,.danger-button:hover,.form-actions button:not(.primary):hover,.inline-form button:hover,.settings-row button:hover{border-color:currentColor}
 .secondary-button:disabled,.danger-button:disabled,.form-actions button:disabled{cursor:default;opacity:.55}
+/* Screens that do not use the dashboard period: the form and saved screens hide the whole bar, profit keeps only the business tabs. */
+.app-shell[data-screen=form] .dashboard-chrome,.app-shell[data-screen=saved] .dashboard-chrome,.app-shell[data-screen=profit] .period-controls{display:none}
+.business-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;vertical-align:middle}
+#transaction-pager[hidden]{display:none}
 </style>

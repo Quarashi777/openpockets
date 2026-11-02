@@ -358,6 +358,8 @@ function renderTransactionList(data) {
   const pager = document.getElementById('transaction-pager');
   if (pager) {
     pager.textContent = '';
+    // One page only: both buttons would be disabled, so the pager is not shown.
+    pager.hidden = transactionOffset === 0 && data.total <= 50;
     [['transactions-prev', 'ก่อนหน้า', -50, transactionOffset === 0], ['transactions-next', 'ถัดไป', 50, transactionOffset + 50 >= data.total]].forEach(function (item) {
       const button = document.createElement('button'); button.id = item[0]; button.textContent = item[1]; button.disabled = item[3];
       button.addEventListener('click', function () { loadTransactions(Math.max(0, transactionOffset + item[2])); }); pager.appendChild(button);
