@@ -343,6 +343,7 @@ test('real bootstrap and Thai-only boundary reach unopened save with the unique 
       dashboardRequestController.request = async () => {};
       await startApp();
       showManualForm(null);
+      document.getElementById('form-payment').value = 'cash';
       document.getElementById('form-business').value = 'workshop';
       refreshFormCategories();
       preprocessReceiptImage = async () => ({ base64: 'fixture', mimeType: 'image/jpeg', previewUrl: '' });

@@ -39,11 +39,12 @@ test('fields run top to bottom in the requested order on both widths, and no fie
     const { page, browser } = await openForm(width);
     try {
       await page.evaluate(() => showManualForm(null));
-      const ids = ['receipt-select', 'form-payment-chips', 'form-type-chips', 'form-business-chips', 'form-category-chips', 'form-date', 'form-amount', 'form-vendor', 'form-note'];
+      const ids = ['form-payment-chips', 'receipt-select', 'form-type-chips', 'form-business-chips', 'form-category-chips', 'form-date', 'form-amount', 'form-vendor', 'form-note'];
       const tops = [];
       for (const id of ids) tops.push((await page.locator('#' + id).boundingBox()).y);
       if (width === 390) assert.deepEqual(tops, [...tops].sort((a, b) => a - b));
-      else assert.deepEqual(tops.slice(1), tops.slice(1).sort((a, b) => a - b));
+      // At 1200px the receipt and the type chips share a row, side by side.
+      else { assert.ok(tops[0] < tops[1]); assert.deepEqual(tops.slice(2), tops.slice(2).sort((a, b) => a - b)); }
       assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
       assert.equal(await page.getAttribute('#form-amount', 'inputmode'), 'decimal');
       assert.equal(await page.getAttribute('#form-type-chips [data-value=expense]', 'aria-pressed'), 'true');
@@ -186,6 +187,7 @@ test('a manual entry saves without a receipt and the type chips switch the categ
     await page.fill('#form-amount', '77');
     await page.fill('#form-vendor', 'manual-entry');
     await page.locator('#form-category-chips button').first().click();
+    await page.click('#form-payment-chips [data-value=cash]');
     await page.click('#form-save');
     await page.waitForSelector('#saved-add-another', { state: 'visible' });
     assert.equal(activeRows(server).find((row) => row.vendor === 'manual-entry').amount, 77);

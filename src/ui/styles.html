@@ -54,12 +54,15 @@ input,select,textarea{min-height:44px!important;border-radius:var(--radius-sm)!i
 .receipt-box .danger-button,.receipt-item .danger-button{border:1px solid var(--line);background:var(--surface);color:var(--negative)}
 .receipt-item .danger-button{justify-self:start;width:auto}
 #receipt-add-item{margin-top:8px}
-/* Transaction form: one top-to-bottom column; from 900px the receipt preview takes its own column on the left. */
+/* Transaction form: one top-to-bottom column; from 900px the payment method spans both columns above the receipt (left) and the other fields (right). */
 .transaction-form{grid-template-columns:minmax(0,1fr)}
 .transaction-form select[hidden]{display:none}
 .transaction-form .receipt-box{grid-column:auto;align-self:start}
 .form-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;align-content:start}
 .form-field{min-width:0}
+.form-payment-block{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.form-payment-block label{max-width:360px}
+.choice-chips[aria-invalid=true]{margin:-6px;padding:6px;border:1px solid var(--red);border-radius:var(--control-radius);background:#fff8f7}
 .form-field-label{display:block;margin-bottom:5px;font-size:.82rem;color:var(--muted)}
 .choice-chips{display:flex;flex-wrap:wrap;gap:8px}
 .choice-chip{min-height:var(--control-height);border:1px solid var(--line);border-radius:999px;padding:0 14px;background:var(--surface);color:var(--ink);font:inherit;font-size:.92rem;cursor:pointer}
