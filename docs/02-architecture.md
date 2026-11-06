@@ -89,6 +89,7 @@ src/
 ## 2.8 外部ライブラリ
 
 - Chart.js（cdnjsからCDN読み込み、バージョン固定）：棒グラフとドーナツグラフのみ使用
+- Plus Jakarta Sans 800（Google Fonts、`text=OpenPockets` で文字を絞って読み込む）：ヘッダーのワードマークのみ。読めない時は Noto Sans Thai / Tahoma で表示する
 - それ以外のフレームワークは使わない（素のJavaScript）
 
 ## 2.9 設定画面
