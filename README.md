@@ -1,4 +1,10 @@
-# OpenPockets
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/openpockets-icon-dark.svg">
+    <img src="assets/openpockets-icon.svg" width="40" height="40" alt="" align="absmiddle">
+  </picture>
+  OpenPockets
+</h1>
 
 家計と小規模事業（および今後追加する事業）の収支を、ひとつの仕組みで記録・可視化するアプリ。
 

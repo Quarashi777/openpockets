@@ -1,6 +1,6 @@
 function doGet() {
   return HtmlService.createTemplateFromFile('ui/index').evaluate()
-    .setTitle('บัญชีรายรับรายจ่าย')
+    .setTitle('OpenPockets')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

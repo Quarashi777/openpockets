@@ -15,6 +15,10 @@ test('a failed text replacement is logged, keeps the page as it was, and startAp
   try {
     const before = await page.evaluate(() => {
       // An attribute name with a space makes setAttribute throw after the title text was already replaced.
+      // The header name is fixed text, so give the test its own translated element.
+      const title = document.createElement('span');
+      title.setAttribute('data-i18n', 'app.title');
+      document.body.appendChild(title);
       const broken = document.createElement('span');
       broken.setAttribute('data-i18n-attr', 'bad name:app.title');
       document.body.appendChild(broken);

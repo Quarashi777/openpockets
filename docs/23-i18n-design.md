@@ -263,6 +263,7 @@
 - 追加：`src/ui/i18n.html`（`t()`・`applyI18n()`・`setLanguage()`）、`src/ui/i18n-en.html`・`i18n-th.html`・`i18n-ja.html`、`docs/i18n-review.json`（日本語の未レビューの記録）、`tests/i18n.test.js`。
 - 画面への組み込み：`index.html` が3辞書と `i18n` を `app` の前に埋め込む。起動時に `data-i18n` を置き換え、`getBootstrap` の `language` で `setLanguage()` を呼ぶ（`app.html` の `startApp` に1行）。
 - 辞書のキーは `app.title`（ヘッダーのアプリ名）の1件だけにした。起動・読み込み中・起動エラーの文言は `app.html` にあり、自分用アプリ側の不具合修正の移植を待つため、段階1では動かしていない（下の要確認）。
+- 2026-11-06: ヘッダーのアプリ名はロゴ（アイコン＋ワードマーク「OpenPockets」）の固定表記に変えたため、`app.title` を使う画面はなくなった。キーは辞書に残し、多言語化の起動の確認（tests/ui/i18n-startup.test.js）はテスト内で作る要素で行う。
 - サーバー：`appLanguageFrom_()`（読み取り。行が無い・値が不正なら `th`）、`saveAppLanguage_()`（`upsertSetting_` で保存。公開関数と画面は段階7）。`getBootstrap` が `language` を返す。
 - `INITIAL_SETTINGS` と `ensureSchema_` には `language` 行を足していない。読み取りが既定値に戻るので行が無くても動き、既存のテスト（設定の行を完全一致で確かめるもの）を変えずに済むため。`week_start` と同じく、保存したときに行ができる。
 - 直書き検査：`npm run lint` がファイルごとの件数を警告として出す（失敗にはしない）。
