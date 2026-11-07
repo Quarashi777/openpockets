@@ -1,3 +1,5 @@
+**English** | [日本語](README.ja.md) | [ไทย](README.th.md)
+
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/openpockets-icon-dark.svg">
@@ -6,76 +8,76 @@
   OpenPockets
 </h1>
 
-家計と小規模事業（および今後追加する事業）の収支を、ひとつの仕組みで記録・可視化するアプリ。
+An app that records and visualizes the income and expenses of a household and small businesses (and any businesses added later) in one place.
 
-## コンセプト（絶対条件）
+## Concept (must-haves)
 
-- 使いやすく、見やすく、ぱっと見ですぐ理解できる、手間がかからない
-- 日別・週別・月別で視覚的に見られる
-- 全事業の合計と事業別の内訳を切り替えて見られる
-- 支出はレシート写真からAIが自動分類。レシートがない場合は手入力
-- 収入は手入力（給料など）
-- 収支データから損益表を自動生成
-- 事業（簿帳）を追加・アーカイブでき、共通の取引台帳で管理する
-- データはGoogle Driveに保管
+- Easy to use, easy to read, understandable at a glance, and low effort
+- Visual views by day, week, and month
+- Switch between the total of all businesses and a per-business breakdown
+- Expenses are categorized automatically by AI from a receipt photo; without a receipt, they are entered by hand
+- Income is entered by hand (salary, etc.)
+- A profit and loss statement is generated automatically from the income and expense data
+- Businesses (ledgers) can be added and archived, and are managed in one shared transaction ledger
+- Data is stored in Google Drive
 
-## 構成（フェーズ1）
+## Architecture (phase 1)
 
-| 役割 | 実体 |
+| Role | Implementation |
 |---|---|
-| データ保管 | Google スプレッドシート（Google Drive上） |
-| レシート画像保管 | Google Drive フォルダ |
-| サーバー | Google Apps Script（スプレッドシートにバインド） |
-| 画面 | Apps Script Web アプリ（HtmlService / レスポンシブ） |
-| レシートAI分類 | Anthropic Claude API（Vision） |
-| ログイン | Googleアカウント（Web アプリのアクセス制御） |
+| Data storage | Google Sheets (on Google Drive) |
+| Receipt image storage | Google Drive folder |
+| Server | Google Apps Script (bound to the spreadsheet) |
+| Screens | Apps Script web app (HtmlService / responsive) |
+| Receipt AI categorization | Anthropic Claude API (Vision) |
+| Sign-in | Google account (web app access control) |
 
-## 言語ルール
+## Language rules
 
-- アプリのUI文言・カテゴリ名・記録データ：**タイ語**
-- タイ語以外が必要な箇所（コード内の識別子、コメント、ドキュメント）：**英語**
-- 開発時のやり取り・設計ドキュメント：**日本語**
+- App UI text, category names, and recorded data: **Thai**
+- Places where something other than Thai is needed (code identifiers, comments, documentation): **English**
+- Development discussions and design documents: **Japanese**
 
-## スマホのホーム画面に追加する
+## Add to your phone's home screen
 
-### 基本の追加手順
+### Basic steps
 
-- **iPhone**：Safari でアプリの URL を開く → 共有 →「ホーム画面に追加」。Chrome では、この項目が出ないことが多いので、Safari を使ってください。
-- **Android**：Chrome でアプリの URL を開く → メニュー（︙）→「ホーム画面に追加」。
+- **iPhone**: Open the app URL in Safari → Share → "Add to Home Screen". Chrome often does not show this option, so use Safari.
+- **Android**: Open the app URL in Chrome → menu (︙) → "Add to Home screen".
 
-### アイコンと表示について
+### About the icon and display
 
-- Apps Script の制約で、ホーム画面のアイコンは、アプリ名の頭文字（OpenPockets なら「O」）になります。Apps Script の Web アプリは、ホーム画面のアイコン（apple-touch-icon）を外側のページに書けないためです。
-- 全画面で開きます。画面の上に Google の警告バー（This application was created by a Google Apps Script user）が出ますが、×で閉じられます。このバーは開くたびに出ます。Google が付けるもので、アプリからは消せません。
+- Because of an Apps Script limitation, the home screen icon is the first letter of the app name ("O" for OpenPockets). An Apps Script web app cannot put a home screen icon (apple-touch-icon) on the outer page.
+- The app opens full screen. A Google warning bar (This application was created by a Google Apps Script user) appears at the top; you can close it with ×. It appears every time you open the app. Google adds it, and the app cannot remove it.
 
-### ロゴのアイコンを使いたい場合（任意）：ランチャー
+### If you want the logo icon (optional): launcher
 
-GitHub Pages に、ロゴのアイコン付きの入口ページ（ランチャー）を置き、それをホーム画面に追加する方法もあります。テンプレートは [docs/launcher/](docs/launcher/) にあります。
+You can also put an entry page with the logo icon (a launcher) on GitHub Pages and add that to your home screen instead. The template is in [docs/launcher/](docs/launcher/).
 
-1. `docs/launcher/` の `index.html` と `apple-touch-icon-180.png` を、自分の公開リポジトリにコピーする。
-2. `index.html` の冒頭の `APP_URL` を、自分の Web アプリの URL に変える（**ここを自分の URL に変える**）。
-3. GitHub Pages を有効にし、公開 URL を iPhone の Safari で開いて「ホーム画面に追加」する。
+1. Copy `index.html` and `apple-touch-icon-180.png` from `docs/launcher/` to your own public repository.
+2. Change `APP_URL` at the top of `index.html` to your own web app URL (**change this to your URL**).
+3. Turn on GitHub Pages, open the published URL in Safari on your iPhone, and choose "Add to Home Screen".
 
-詳しい手順は [docs/launcher/README.md](docs/launcher/README.md) にあります。
+See [docs/launcher/README.md](docs/launcher/README.md) for detailed steps.
 
-**注意（省略せずに読んでください）**
+**Caution (please read all of this)**
 
-- ロゴのアイコンにはなりますが、起動後に script.google.com へ移動するため、iPhone が上下にバーを付け、**全画面にはなりません**。
-- GitHub Pages の公開ページに、**自分のアプリの URL が載ります**。URL が分かっても、アプリを使うには Google アカウントでのログインと、`users` シートへの登録が要ります。
+- You get the logo icon, but after launch the page moves to script.google.com, so the iPhone adds bars at the top and bottom and the app is **not full screen**.
+- **Your app URL appears** on the public GitHub Pages page. Even if someone knows the URL, they still need to sign in with a Google account and be registered in the `users` sheet to use the app.
 
-「全画面＋頭文字のアイコン」（基本の追加手順）と、「バー付き＋ロゴのアイコン」（ランチャー）のどちらにするかは、好みで選んでください。
+Choose whichever you prefer: "full screen + first-letter icon" (the basic steps) or "with bars + logo icon" (the launcher).
 
-## ドキュメント
+## Documentation
 
-| ファイル | 内容 |
+| File | Contents |
 |---|---|
-| [docs/01-requirements.md](docs/01-requirements.md) | 確定仕様・スコープ・非スコープ |
-| [docs/02-architecture.md](docs/02-architecture.md) | システム構成とデータの流れ |
-| [docs/03-data-model.md](docs/03-data-model.md) | スプレッドシートのスキーマと初期データ |
-| [docs/04-screens.md](docs/04-screens.md) | 画面仕様（タイ語UI文言つき） |
-| [docs/05-apps-script-api.md](docs/05-apps-script-api.md) | サーバー関数のAPI仕様 |
-| [docs/06-receipt-ai.md](docs/06-receipt-ai.md) | レシートAI分類の仕様とプロンプト |
-| [docs/07-implementation-plan.md](docs/07-implementation-plan.md) | 実装手順と各ステップの検証条件 |
-| [docs/08-setup-guide.md](docs/08-setup-guide.md) | 初回セットアップ手順 |
-| [docs/09-receipt-line-items-design.md](docs/09-receipt-line-items-design.md) | 商品明細、保存整合性、複数簿帳レシートの拡張設計 |
-| [docs/10-receipt-line-items-implementation-plan.md](docs/10-receipt-line-items-implementation-plan.md) | 商品明細・保存後導線の実装計画 |
+| [docs/01-requirements.md](docs/01-requirements.md) (Japanese only) | Confirmed specification, scope, and out of scope |
+| [docs/02-architecture.md](docs/02-architecture.md) (Japanese only) | System architecture and data flow |
+| [docs/03-data-model.md](docs/03-data-model.md) (Japanese only) | Spreadsheet schema and initial data |
+| [docs/04-screens.md](docs/04-screens.md) (Japanese only) | Screen specifications (with Thai UI text) |
+| [docs/05-apps-script-api.md](docs/05-apps-script-api.md) (Japanese only) | API specification of the server functions |
+| [docs/06-receipt-ai.md](docs/06-receipt-ai.md) (Japanese only) | Receipt AI categorization specification and prompts |
+| [docs/07-implementation-plan.md](docs/07-implementation-plan.md) (Japanese only) | Implementation steps and the verification conditions for each step |
+| [docs/08-setup-guide.md](docs/08-setup-guide.md) (Japanese only) | First-time setup steps |
+| [docs/09-receipt-line-items-design.md](docs/09-receipt-line-items-design.md) (Japanese only) | Extension design for line items, save consistency, and receipts across multiple ledgers |
+| [docs/10-receipt-line-items-implementation-plan.md](docs/10-receipt-line-items-implementation-plan.md) (Japanese only) | Implementation plan for line items and the flow after saving |

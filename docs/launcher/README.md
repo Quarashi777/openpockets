@@ -1,16 +1,18 @@
-# ランチャー（ロゴのホーム画面アイコン用の入口ページ）
+**English** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
-iPhone のホーム画面に OpenPockets のロゴのアイコンで追加するための、任意の入口ページです。ホーム画面のアイコンから起動すると、自分の OpenPockets（Apps Script の Web アプリ）へ移動します。
+# Launcher (an entry page for a logo home screen icon)
 
-**注意**：ロゴのアイコンにはなりますが、起動後に script.google.com へ移動するため、iPhone が上下にバーを付け、全画面にはなりません。また、GitHub Pages の公開ページに自分のアプリの URL が載ります（URL が分かっても、アプリを使うには Google アカウントでのログインと `users` シートへの登録が要ります）。詳しくはリポジトリの README の「スマホのホーム画面に追加する」を見てください。
+An optional entry page for adding OpenPockets to your iPhone home screen with the logo icon. When you launch it from the home screen icon, it moves to your own OpenPockets (the Apps Script web app).
 
-## 使い方
+**Caution**: You get the logo icon, but after launch the page moves to script.google.com, so the iPhone adds bars at the top and bottom and the app is not full screen. Also, your app URL appears on the public GitHub Pages page (even if someone knows the URL, they still need to sign in with a Google account and be registered in the `users` sheet to use the app). For details, see "Add to your phone's home screen" in the repository [README](../../README.md).
 
-1. GitHub で新しい**公開**リポジトリを作る（GitHub Pages を無料プランで使うには公開リポジトリが必要）。
-2. このフォルダの `index.html` と `apple-touch-icon-180.png` を、そのリポジトリのルートにコピーする。
-3. `index.html` の冒頭にある `var APP_URL = '';` の `''` の中に、自分の Web アプリの URL（`https://script.google.com/macros/s/<デプロイID>/exec`）を入れて、コミット・push する。
-4. リポジトリの **Settings → Pages** で、Source を「Deploy from a branch」、Branch を `main`、フォルダを `/ (root)` にして保存する。
-5. 数分後に表示される公開 URL（`https://<ユーザー名>.github.io/<リポジトリ名>/`）を、iPhone の Safari で開く。移動せずにロゴと案内が表示される。
-6. 共有 →「ホーム画面に追加」を押す。追加したアイコンから起動すると、アプリへ移動する。
+## How to use
 
-`APP_URL` が空のまま開くと、「Set APP_URL in index.html to your web app URL.」と表示され、移動しません。
+1. Create a new **public** repository on GitHub (GitHub Pages on the free plan needs a public repository).
+2. Copy `index.html` and `apple-touch-icon-180.png` from this folder to the root of that repository.
+3. Put your web app URL (`https://script.google.com/macros/s/<deployment ID>/exec`) inside the `''` of `var APP_URL = '';` at the top of `index.html`, then commit and push.
+4. In the repository's **Settings → Pages**, set Source to "Deploy from a branch", Branch to `main`, and the folder to `/ (root)`, then save.
+5. After a few minutes, open the published URL (`https://<username>.github.io/<repository name>/`) in Safari on your iPhone. The page shows the logo and instructions without moving.
+6. Tap Share → "Add to Home Screen". When you launch from the added icon, it moves to the app.
+
+If you open the page with `APP_URL` still empty, it shows "Set APP_URL in index.html to your web app URL." and does not move.
