@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
 const playwright = require('playwright');
 const { openApp } = require('../helpers/live-page');
 
