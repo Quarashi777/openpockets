@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+// Set this to your own web app URL: https://script.google.com/macros/s/<your deployment ID>/exec
+var APP_URL = '';
+</script>
+<title>OpenPockets</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OpenPockets">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0E2B28">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png">
+<link rel="icon" type="image/png" href="apple-touch-icon-180.png">
+<script>
+// Launched from the home screen: go straight to the app without showing the guide.
+if (navigator.standalone === true && APP_URL) {
+  document.documentElement.className = 'launching';
+  location.replace(APP_URL);
+}
+</script>
+<style>
+html,body{margin:0;min-height:100%;background:#0E2B28}
+html.launching body{visibility:hidden}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:100vh;padding:24px;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;color:#F2F7F5;text-align:center}
+img{width:96px;height:96px;border-radius:22px}
+h1{margin:0;font-size:1.5rem;font-weight:800;letter-spacing:-.025em}
+p{margin:0;max-width:320px;line-height:1.6;opacity:.9}
+a{display:inline-block;margin-top:8px;padding:12px 20px;border-radius:999px;background:#34D1BF;color:#0E2B28;font-weight:700;text-decoration:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<img src="apple-touch-icon-180.png" alt="" aria-hidden="true">
+<h1>OpenPockets</h1>
+<p id="guide" hidden>In Safari, tap Share, then “Add to Home Screen”.</p>
+<a id="open-app" hidden>Open the app</a>
+<p id="not-set" hidden>Set APP_URL in index.html to your web app URL.</p>
+<script>
+if (APP_URL) {
+  document.getElementById('guide').hidden = false;
+  var link = document.getElementById('open-app');
+  link.href = APP_URL;
+  link.hidden = false;
+} else {
+  document.getElementById('not-set').hidden = false;
+}
+</script>
+</body>
+</html>

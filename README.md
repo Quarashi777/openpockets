@@ -36,6 +36,35 @@
 - タイ語以外が必要な箇所（コード内の識別子、コメント、ドキュメント）：**英語**
 - 開発時のやり取り・設計ドキュメント：**日本語**
 
+## スマホのホーム画面に追加する
+
+### 基本の追加手順
+
+- **iPhone**：Safari でアプリの URL を開く → 共有 →「ホーム画面に追加」。Chrome では、この項目が出ないことが多いので、Safari を使ってください。
+- **Android**：Chrome でアプリの URL を開く → メニュー（︙）→「ホーム画面に追加」。
+
+### アイコンと表示について
+
+- Apps Script の制約で、ホーム画面のアイコンは、アプリ名の頭文字（OpenPockets なら「O」）になります。Apps Script の Web アプリは、ホーム画面のアイコン（apple-touch-icon）を外側のページに書けないためです。
+- 全画面で開きます。画面の上に Google の警告バー（This application was created by a Google Apps Script user）が出ますが、×で閉じられます。このバーは開くたびに出ます。Google が付けるもので、アプリからは消せません。
+
+### ロゴのアイコンを使いたい場合（任意）：ランチャー
+
+GitHub Pages に、ロゴのアイコン付きの入口ページ（ランチャー）を置き、それをホーム画面に追加する方法もあります。テンプレートは [docs/launcher/](docs/launcher/) にあります。
+
+1. `docs/launcher/` の `index.html` と `apple-touch-icon-180.png` を、自分の公開リポジトリにコピーする。
+2. `index.html` の冒頭の `APP_URL` を、自分の Web アプリの URL に変える（**ここを自分の URL に変える**）。
+3. GitHub Pages を有効にし、公開 URL を iPhone の Safari で開いて「ホーム画面に追加」する。
+
+詳しい手順は [docs/launcher/README.md](docs/launcher/README.md) にあります。
+
+**注意（省略せずに読んでください）**
+
+- ロゴのアイコンにはなりますが、起動後に script.google.com へ移動するため、iPhone が上下にバーを付け、**全画面にはなりません**。
+- GitHub Pages の公開ページに、**自分のアプリの URL が載ります**。URL が分かっても、アプリを使うには Google アカウントでのログインと、`users` シートへの登録が要ります。
+
+「全画面＋頭文字のアイコン」（基本の追加手順）と、「バー付き＋ロゴのアイコン」（ランチャー）のどちらにするかは、好みで選んでください。
+
 ## ドキュメント
 
 | ファイル | 内容 |
