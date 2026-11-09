@@ -117,7 +117,7 @@ test('shipping validation explains missing and ambiguous category candidates', (
 
   const missing = c.validateReceiptDetailState(state, { categories: base, type: 'expense' });
   assert.equal(missing.errors['shippingAllocation.categoryByBusiness.workshop'],
-    'ไม่พบหมวดหมู่ค่าจัดส่งที่ใช้งานสำหรับสมุดบัญชีนี้ กรุณาเพิ่มหรือเลือกหมวดหมู่');
+    'ไม่พบหมวดหมู่ค่าจัดส่งที่ใช้งานสำหรับบัญชีนี้ กรุณาเพิ่มหรือเลือกหมวดหมู่');
 
   const ambiguous = c.validateReceiptDetailState(state, { categories: base.concat([
     { id: 'ship_a', businessId: 'workshop', type: 'expense', active: true, nameEn: 'Shipping' },

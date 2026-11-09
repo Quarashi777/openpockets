@@ -14,11 +14,11 @@ An app that records and visualizes the income and expenses of a household and sm
 
 - Easy to use, easy to read, understandable at a glance, and low effort
 - Visual views by day, week, and month
-- Switch between the total of all businesses and a per-business breakdown
+- Switch between the total of all ledgers and a per-ledger breakdown
 - Expenses are categorized automatically by AI from a receipt photo; without a receipt, they are entered by hand
 - Income is entered by hand (salary, etc.)
 - A profit and loss statement is generated automatically from the income and expense data
-- Businesses (ledgers) can be added and archived, and are managed in one shared transaction ledger
+- Ledgers can be added and archived, and all of them share one transaction register
 - Data is stored in Google Drive
 
 ## Architecture (phase 1)

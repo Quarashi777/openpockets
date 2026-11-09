@@ -56,7 +56,7 @@ function validateReceiptDetailState(state, options) {
   (state.items || []).forEach(function(raw,index) {
     const item = normalizeReceiptItem_(raw,''); const prefix = 'items.' + index + '.';
     if (!String(item.name || '').trim()) errors[prefix+'name'] = 'กรุณากรอกชื่อสินค้า';
-    if (!item.businessId) errors[prefix+'businessId'] = 'กรุณาเลือกสมุดบัญชี';
+    if (!item.businessId) errors[prefix+'businessId'] = 'กรุณาเลือกบัญชี';
     if (!item.categoryId) errors[prefix+'categoryId'] = 'กรุณาเลือกหมวดหมู่';
     if (!Number.isSafeInteger(item.finalAmountSatang) || item.finalAmountSatang < 0) errors[prefix+'finalAmountSatang'] = 'กรุณากรอกยอดสุทธิสินค้า';
   });
@@ -69,13 +69,13 @@ function validateReceiptDetailState(state, options) {
         let message = 'กรุณาเลือกหมวดหมู่ค่าจัดส่ง';
         if (options && Array.isArray(options.categories)) {
           const matches = shippingCategoryCandidates_(options.categories,businessId,options.type);
-          if (matches.length === 0) message = 'ไม่พบหมวดหมู่ค่าจัดส่งที่ใช้งานสำหรับสมุดบัญชีนี้ กรุณาเพิ่มหรือเลือกหมวดหมู่';
+          if (matches.length === 0) message = 'ไม่พบหมวดหมู่ค่าจัดส่งที่ใช้งานสำหรับบัญชีนี้ กรุณาเพิ่มหรือเลือกหมวดหมู่';
           else if (matches.length > 1) message = 'พบหมวดหมู่ค่าจัดส่งที่ใช้งานหลายรายการ กรุณาเลือกหมวดหมู่ที่ถูกต้อง';
         }
         errors['shippingAllocation.categoryByBusiness.'+businessId] = message;
       }
     });
-    if (needsZeroBasisShipping_(state) && !state.shippingAllocation.zeroBasisBusinessId) errors['shippingAllocation.zeroBasisBusinessId'] = 'กรุณาเลือกสมุดบัญชีสำหรับค่าจัดส่ง';
+    if (needsZeroBasisShipping_(state) && !state.shippingAllocation.zeroBasisBusinessId) errors['shippingAllocation.zeroBasisBusinessId'] = 'กรุณาเลือกบัญชีสำหรับค่าจัดส่ง';
   }
   return {valid:Object.keys(errors).length===0,errors:errors};
 }
@@ -201,7 +201,7 @@ function renderReceiptDetails() {
       input.type = field[2] === 'text' ? 'text' : 'number';
       input.inputMode = field[2] === 'text' ? 'text' : 'decimal';
     });
-    const business = receiptField_(card, 'businessId', 'สมุดบัญชี', item.businessId,
+    const business = receiptField_(card, 'businessId', 'บัญชี', item.businessId,
       bootstrapData.businesses.map(function(value) { return [value.id,value.nameTh]; }), function(value) {
         markReceiptEdited_(); item.businessId = value;
         renderReceiptDetails();
@@ -246,7 +246,7 @@ function renderReceiptShippingAllocation_(state) {
     select.dataset.shippingBusinessId = businessId;
   });
   if (zeroBasis) {
-    const select = receiptField_(allocation, 'shippingAllocation.zeroBasisBusinessId', 'สมุดบัญชีค่าจัดส่งเมื่อฐานแบ่งเป็นศูนย์',
+    const select = receiptField_(allocation, 'shippingAllocation.zeroBasisBusinessId', 'บัญชีค่าจัดส่งเมื่อฐานแบ่งเป็นศูนย์',
       state.shippingAllocation.zeroBasisBusinessId || '', [['','— กรุณาเลือก —']].concat(bootstrapData.businesses.map(function(business) { return [business.id,business.nameTh]; })),
       function(value) { markReceiptEdited_(); state.zeroBasisAuto = false; state.shippingAllocation.zeroBasisBusinessId = value; refreshReceiptDefaultsAndReconciliation_(); });
     select.id = 'receipt-zero-basis-business'; select.parentElement.className = 'receipt-zero-basis';
