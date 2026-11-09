@@ -31,7 +31,7 @@
 | スクリプトの種類 | **スプレッドシートにバインドされたスクリプト**。`SpreadsheetApp.getActiveSpreadsheet()` を `initializeSheets_`・`ensureSchema_`・`SheetRepo.gs` が使い、`SpreadsheetApp.openById` は使わない。Web アプリ（`doGet`）からも同じ呼び出しで動いている | 実績 |
 | データの場所 | バインド先のスプレッドシート自身。ID は保存せず、実行時に決まる | 実績 |
 | receipts フォルダの場所 | `settings` シートの `drive_root_folder_id`（初期値は空文字）。保存時に `DriveApp.getFolderById` で開く。未設定なら `CONFIG_ERROR`（`ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ`） | 実績（`src/Config.gs`、`src/ReceiptService.gs`、`src/MasterService.gs`） |
-| 事業フォルダ | `receipts/<事業ID>/<年月>/` を保存時に自動作成。`businesses.drive_folder_id` に事業フォルダの ID を保持 | 実績 |
+| 簿帳フォルダ | `receipts/<簿帳ID>/<年月>/` を保存時に自動作成。`businesses.drive_folder_id` に簿帳フォルダの ID を保持 | 実績 |
 | Script Properties | `ANTHROPIC_API_KEY` だけ（手動設定、`docs/08-setup-guide.md`）。ほかの設定は `settings` シート | 実績 |
 | `initializeSheets_()` | `onOpen` やメニューからは呼ばれず、エディタから手動実行する想定。末尾 `_` の内部関数。`Session.getActiveUser()` のメールが取れなければ失敗。`transactions`・`businesses`・`categories`・`users`・`settings`・`receipt_items`・`receipts` の7シートを作り、`businesses`（household）・`categories`（household 11件）・`users`（実行者を owner で1行）・`settings`（`currency`、`timezone`、`drive_root_folder_id`、`anthropic_model`、`anthropic_effort`、`week_start`）に初期値を入れる。既に全シートがあれば何もしない。一部だけある場合は `ensureSchema_` か `Spreadsheet schema is incomplete` で失敗する | 実績 |
 | 現在のマニフェスト | `webapp: { access: "ANYONE", executeAs: "USER_ACCESSING" }`。`oauthScopes` は `drive`、`script.external_request`、`spreadsheets`、`userinfo.email`。Advanced Service は Sheets v4 | 実績（`src/appsscript.json`） |
@@ -171,7 +171,7 @@
 1. `requireOwner_()` は `createUser` の先頭で実行済み。
 2. `shareWithMember_` の先頭で再度、実行者が **スプレッドシートの Drive 上の owner**（またはドキュメントで許可した共有権限者）であることを確認する。
 3. スプレッドシートに `addEditor(email)`（または Drive API の `permissions.create`、`role: writer`）。
-4. `settings.drive_root_folder_id` の `receipts` フォルダにも `addEditor(email)`（フォルダに付けた権限は配下の事業フォルダ・月フォルダ・画像にも継承される）。
+4. `settings.drive_root_folder_id` の `receipts` フォルダにも `addEditor(email)`（フォルダに付けた権限は配下の簿帳フォルダ・月フォルダ・画像にも継承される）。
 5. `Finance` フォルダ自体は共有しない（メンバーに他のファイルを見せない）。
 
 ### owner 以外が実行できないようにする方法

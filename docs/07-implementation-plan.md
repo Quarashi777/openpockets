@@ -12,7 +12,7 @@
 
 - UI・カテゴリ・利用者向けエラーはタイ語。識別子・コードコメント・ログは英語、設計とコミットは日本語。
 - THB固定、Asia/Bangkok、週は月曜開始。金額は正数で保存し、収支は`type`で区別する。
-- 取引削除は`status='deleted'`、事業・カテゴリは`active=FALSE`。`ALL`は読取専用で保存しない。
+- 取引削除は`status='deleted'`、簿帳・カテゴリは`active=FALSE`。`ALL`は読取専用で保存しない。
 - 外部ライブラリは固定版Chart.jsだけ。APIキー、認証情報、`.clasp.json`、`.env`をコミットしない。
 - 書込APIはスクリプトロックを使い、作成は`requestId`で冪等、更新・削除は`expectedUpdatedAt`で競合検出する。
 - ローカル検証とGoogle実環境検証を区別する。Google確認だけが残る工程は`awaiting-live-verification`とし、後続のローカル実装を継続する。
@@ -41,7 +41,7 @@
 **目的:** 5シートと初期マスタを冪等に作る。
 **前提:** 1。
 **対象ファイル:** `src/Config.gs`、`src/MasterService.gs`、`tests/master-initialize.test.js`。
-**実装内容:** 全ヘッダー、初期事業・カテゴリ・設定、実行者ownerを一括作成する`initializeSheets()`を実装する。既存シートは変更せず、不完全構造は明示エラーにする。
+**実装内容:** 全ヘッダー、初期簿帳・カテゴリ・設定、実行者ownerを一括作成する`initializeSheets()`を実装する。既存シートは変更せず、不完全構造は明示エラーにする。
 **確認方法:** 空ブック、2回目無変更、全初期値、実行者メールなしをテストし、実シートでも2回実行する。
 **ローカル完了条件:** フェイクシートで仕様どおり作られ、重複しない。
 **実環境完了条件:** 実シートで2回実行し、同じ結果を確認する。
@@ -62,7 +62,7 @@
 **前提:** 3。
 **対象ファイル:** `src/AuthService.gs`、`src/ApiResponse.gs`、`src/MasterService.gs`、`src/Code.gs`、`tests/auth-bootstrap.test.js`。
 **実装内容:** 現在利用者、active/owner判定、共通応答、`getBootstrap()`、`doGet()`、`include()`を実装する。
-**確認方法:** owner/member/未登録/無効/メール空をサーバーレベルでテストし、有効事業順・カテゴリ・設定と実ownerアカウントを確認する。
+**確認方法:** owner/member/未登録/無効/メール空をサーバーレベルでテストし、有効簿帳順・カテゴリ・設定と実ownerアカウントを確認する。
 **ローカル完了条件:** Sessionフェイクにより画面に依存せず全利用者区分で仕様どおり応答する。
 **実環境完了条件:** owner/member/未登録の実Googleアカウントで同じ権限制御を確認する。
 
@@ -72,7 +72,7 @@
 **前提:** 4。
 **対象ファイル:** `src/TransactionService.gs`、`tests/transaction-list.test.js`。
 **実装内容:** `listTransactions`の検証、deleted除外、降順、ページング、表示名結合、全結果の合計を実装する。
-**確認方法:** 個別/`ALL`、境界日、種別、カテゴリ、ページング、空、不正期間、アーカイブ事業の過去取引をテストする。
+**確認方法:** 個別/`ALL`、境界日、種別、カテゴリ、ページング、空、不正期間、アーカイブ簿帳の過去取引をテストする。
 **完了条件:** 件数・順序・合計・表示名が手計算と一致する。
 
 ## 6. 手入力による取引作成
@@ -81,7 +81,7 @@
 **前提:** 5。
 **対象ファイル:** `src/TransactionService.gs`、`tests/transaction-create.test.js`。
 **実装内容:** `createTransaction`、全入力検証、監査列、ロック、`requestId`冪等処理をmanual作成について実装する。
-**確認方法:** 正常収支、金額・日付境界、事業/カテゴリ不整合、`ALL`、未認証、同一requestId二重送信をテストする。
+**確認方法:** 正常収支、金額・日付境界、簿帳/カテゴリ不整合、`ALL`、未認証、同一requestId二重送信をテストする。
 **完了条件:** 正常行が正しく、異常はタイ語エラー、二重送信は1行だけになる。
 
 ## 7. 取引の編集
@@ -116,13 +116,13 @@
 **目的:** 全簿帳と個別簿帳を同じAPIで正確に切り替える。
 **前提:** 9。
 **対象ファイル:** `src/DashboardService.gs`、`tests/dashboard-business-scope.test.js`。
-**実装内容:** `getDashboard`の事業scope、支出カテゴリ比率、最近10件、事業名、アーカイブ事業履歴を実装する。
-**確認方法:** ALLと個別和、同名カテゴリ分離、比率・順序、最近10件、アーカイブ、未知事業をテストする。
+**実装内容:** `getDashboard`の簿帳scope、支出カテゴリ比率、最近10件、簿帳名、アーカイブ簿帳履歴を実装する。
+**確認方法:** ALLと個別和、同名カテゴリ分離、比率・順序、最近10件、アーカイブ、未知簿帳をテストする。
 **完了条件:** 全/個別結果が整合し、過去簿帳も欠落しない。
 
 ## 11. ダッシュボード基本画面
 
-**目的:** 初期ロード、共通ナビ、事業・期間切替、サマリーと状態表示を提供する。
+**目的:** 初期ロード、共通ナビ、簿帳・期間切替、サマリーと状態表示を提供する。
 **前提:** 10。
 **対象ファイル:** `src/ui/index.html`、`styles.html`、`app.html`、`tests/ui/dashboard.test.js`。
 **実装内容:** タイ語layout、ownerのみ設定、tabs、期間移動、summary、recent、loading/empty/error/unauthorized、API wrapperを実装する。
@@ -134,7 +134,7 @@
 **目的:** 棒・ドーナツグラフで集計を表示する。
 **前提:** 11。
 **対象ファイル:** `src/ui/charts.html`、`index.html`、`styles.html`、`tests/ui/charts.test.js`。
-**実装内容:** 固定版Chart.js、再描画destroy、収支2系列、支出上位6件＋อื่นๆ、ALLの事業付き凡例、空状態を実装する。
+**実装内容:** 固定版Chart.js、再描画destroy、収支2系列、支出上位6件＋อื่นๆ、ALLの簿帳付き凡例、空状態を実装する。
 **確認方法:** 入力変換、連続切替、0件、長い凡例、両画面幅を確認する。
 **完了条件:** 数値・凡例がAPIと一致し、重複canvasや横あふれがない。
 
@@ -143,7 +143,7 @@
 **目的:** 取引を検索し合計とともに閲覧する。
 **前提:** 12。
 **対象ファイル:** `src/ui/index.html`、`app.html`、`styles.html`、`tests/ui/transaction-list.test.js`。
-**実装内容:** 日付・種別・カテゴリfilter、事業別カテゴリgroup、合計、paging、事業・入力者・receipt、全状態を実装する。
+**実装内容:** 日付・種別・カテゴリfilter、簿帳別カテゴリgroup、合計、paging、簿帳・入力者・receipt、全状態を実装する。
 **確認方法:** API引数、ALL、空/失敗、連打時の古い応答破棄、375px/1280pxを確認する。
 **完了条件:** 一覧と合計がAPIと一致し、全状態・両幅で操作できる。
 
@@ -153,7 +153,7 @@
 **前提:** 13。
 **対象ファイル:** `src/ui/index.html`、`app.html`、`styles.html`、`tests/ui/manual-form.test.js`。
 **実装内容:** 新規/編集form、初期値、連動category、タイ語field error、送信無効化、UUID、保存後更新、削除確認、競合案内を実装する。
-**確認方法:** 収支、ALLからの事業必須、空/不正、二重click、失敗時保持、権限、競合、削除cancel/confirmを確認する。
+**確認方法:** 収支、ALLからの簿帳必須、空/不正、二重click、失敗時保持、権限、競合、削除cancel/confirmを確認する。
 **完了条件:** 正常時は即時反映し、異常・重複・競合でデータを壊さない。
 
 ## 15. レシート画像の前処理
@@ -196,14 +196,14 @@
 **確認方法:** 手計算fixtureでcategory和/total/ALL/0除算/archiveと、UI値・切替・両幅を確認する。
 **完了条件:** APIと画面の全数値が一致し、合計/比較/過去簿帳を表示する。
 
-## 19. 事業管理
+## 19. 簿帳管理
 
-**目的:** ownerが事業を追加・アーカイブする。
+**目的:** ownerが簿帳を追加・アーカイブする。
 **前提:** 18。
 **対象ファイル:** `src/MasterService.gs`、`src/ui/settings.html`、`src/ui/app.html`、`src/ui/styles.html`、`tests/business-management.test.js`、`tests/ui/settings-business.test.js`。
 **実装内容:** `createBusiness`、ID正規化・重複suffix、sortOrder、Drive folder、`archiveBusiness`、owner UIを実装する。
 **確認方法:** 全権限、入力、重複、失敗cleanup、archive後tab非表示・過去集計をローカルと実Drive/Sheetで確認する。
-**ローカル完了条件:** ownerだけが管理でき、フェイクDriveと画面に新規事業が現れ、履歴を失わない。
+**ローカル完了条件:** ownerだけが管理でき、フェイクDriveと画面に新規簿帳が現れ、履歴を失わない。
 **実環境完了条件:** 実Sheet/Driveで作成とアーカイブ後の履歴を確認する。
 
 ## 20. カテゴリ管理
@@ -212,7 +212,7 @@
 **前提:** 19。
 **対象ファイル:** `src/MasterService.gs`、`src/ui/settings.html`、`src/ui/app.html`、`tests/category-management.test.js`、`tests/ui/settings-category.test.js`。
 **実装内容:** `createCategory`、`updateCategory`、`archiveCategory`、ID重複、patch許可list、sortOrder、owner UIを実装する。
-**確認方法:** 全操作の権限、事業/type/名称/重複/archive、取引form反映、過去取引表示を確認する。
+**確認方法:** 全操作の権限、簿帳/type/名称/重複/archive、取引form反映、過去取引表示を確認する。
 **完了条件:** owner操作だけが反映され、候補はactiveのみ、過去取引を解釈できる。
 
 ## 21. ユーザー管理

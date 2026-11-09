@@ -26,9 +26,9 @@ data = {
 }
 ```
 
-`businesses` には実在する有効な事業だけを返す。フロントが先頭に `{ id: 'ALL', nameTh: 'ทั้งหมด' }` を仮想タブとして追加する。
+`businesses` には実在する有効な簿帳だけを返す。フロントが先頭に `{ id: 'ALL', nameTh: 'ทั้งหมด' }` を仮想タブとして追加する。
 
-`businessOrder` はアーカイブ済みを含む全事業のIDを、シートの行順（作成順）で返す。事業ごとのグラフ色の割り当てに使い、アーカイブしても他の事業の色が変わらないようにする。
+`businessOrder` はアーカイブ済みを含む全簿帳のIDを、シートの行順（作成順）で返す。簿帳ごとのグラフ色の割り当てに使い、アーカイブしても他の簿帳の色が変わらないようにする。
 
 `users` に登録がない、または `active=FALSE` の場合は `{ ok:false, error:{ code:'UNAUTHORIZED', ... } }`。
 
@@ -56,7 +56,7 @@ data = {
 }
 ```
 
-`businessId='ALL'` の場合、事業で絞らず全取引を集計する。アーカイブ済み事業も、対象期間に取引があれば含める。`byCategory` はカテゴリIDごとに集計し、フロントは事業名を併記する。
+`businessId='ALL'` の場合、簿帳で絞らず全取引を集計する。アーカイブ済み簿帳も、対象期間に取引があれば含める。`byCategory` はカテゴリIDごとに集計し、フロントは簿帳名を併記する。
 
 ## 5.3 listTransactions(params)
 
@@ -77,7 +77,7 @@ data = {
   createdBy, createdByName, createdAt, updatedAt, aiConfidence }
 ```
 
-`businessId='ALL'` の場合、事業で絞らず、アーカイブ済み事業を含む全取引を対象にする。並び順・ページング・合計は、事業横断後の結果に対して適用する。
+`businessId='ALL'` の場合、簿帳で絞らず、アーカイブ済み簿帳を含む全取引を対象にする。並び順・ページング・合計は、簿帳横断後の結果に対して適用する。
 
 ## 5.4 createTransaction(payload)
 
@@ -149,7 +149,7 @@ data = {
 params = { businessId: string | 'ALL', month: 'YYYY-MM' }
 data = {
   period: { month: '2026-09', label: 'กันยายน 2026' },
-  columns: [{ businessId, nameTh }],       // businessId='ALL' のときは事業ごとに列
+  columns: [{ businessId, nameTh }],       // businessId='ALL' のときは簿帳ごとに列
   income: [{ categoryId, nameTh, amounts: [..列ごとの金額..] }],
   expense: [{ categoryId, nameTh, amounts: [...] }],
   totals: { income: [...], expense: [...], net: [...] },
@@ -157,7 +157,7 @@ data = {
 }
 ```
 
-`businessId='ALL'` のとき、`columns` には有効な事業に加え、対象月に取引があるアーカイブ済み事業も含める。全事業合計表示では各配列の合計値を使い、比較トグルがONのときは事業ごとの列を表示する。
+`businessId='ALL'` のとき、`columns` には有効な簿帳に加え、対象月に取引があるアーカイブ済み簿帳も含める。全簿帳合計表示では各配列の合計値を使い、比較トグルがONのときは簿帳ごとの列を表示する。
 
 ## 5.9 マスタ操作（ownerのみ）
 
@@ -206,7 +206,7 @@ data = {
 | image | 10MB以下、`image/jpeg` のみ（画面側で JPEG に変換して送る） | ไฟล์รูปไม่ถูกต้อง |
 | requestId | UUID形式 | คำขอบันทึกไม่ถูกต้อง |
 
-`businessId='ALL'` は `getDashboard`、`listTransactions`、`getProfitLoss` の読み取り時のみ許可する。取引作成・更新およびマスタ操作では実在し `active=TRUE` の事業IDを必須とする。
+`businessId='ALL'` は `getDashboard`、`listTransactions`、`getProfitLoss` の読み取り時のみ許可する。取引作成・更新およびマスタ操作では実在し `active=TRUE` の簿帳IDを必須とする。
 
 ## 5.11 実装上の注意
 
@@ -218,6 +218,6 @@ data = {
 
 ## レシート画像の保存（2026-10 追記）
 
-- 保存先は `drive_root_folder_id` / 事業フォルダ / `YYYY-MM`（取引の `date` の年月）。年月のフォルダが無ければ作る
+- 保存先は `drive_root_folder_id` / 簿帳フォルダ / `YYYY-MM`（取引の `date` の年月）。年月のフォルダが無ければ作る
 - ファイルの作成（file_create）が Drive の容量の上限で失敗したときは `RECEIPT_STORAGE_QUOTA`（`พื้นที่ Google Drive ของบัญชีคุณเต็มแล้ว กรุณาลบไฟล์ที่ไม่ใช้หรือเพิ่มพื้นที่ แล้วลองบันทึกอีกครั้ง`）。アプリは使う人の権限で動くので、owner のフォルダに保存してもファイルは保存した本人の容量を使う。DriveApp の例外にはエラーコードが無く、文はアカウントの言語で変わるため、まず本人の `DriveApp.getStorageUsed()` / `getStorageLimit()` で容量がいっぱい（上限の99.9%以上）かを見て、加えて例外の文の「上限を超えた」表現（タイ語 `เกินขีดจำกัด`、英語 `Limit Exceeded` / `storage quota` / `quota exceeded`、日本語 `上限` / `容量`）でも見分ける。どちらでもなければ下の `RECEIPT_STORAGE_ACCESS`。どちらの場合も取引・レシートの行は書かない
 - それ以外で画像の保存に失敗したときは `RECEIPT_STORAGE_ACCESS`（`ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ`）を返し、取引の行は書かない。画面には段階名やDriveのエラーを出さず、実行ログに `Receipt image storage issue at <段階>: <Driveのエラー>` を残す（段階: root_folder / business_folder / month_folder / image_decode / file_create / file_metadata。保存を止めない問題は business_folder_id など）

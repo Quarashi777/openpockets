@@ -62,7 +62,7 @@ Never invent a value that is not visible on the receipt.
 
 ## 6.6 ユーザーメッセージのテキスト部（テンプレート）
 
-`{{CATEGORIES}}` には、その事業の `active=TRUE` の収入・支出カテゴリを
+`{{CATEGORIES}}` には、その簿帳の `active=TRUE` の収入・支出カテゴリを
 `- <type> | <id> | <name_en> | <keywords>` の形で1行ずつ入れる。
 `{{TODAY}}` には Asia/Bangkok の今日の日付を入れる。
 
@@ -97,7 +97,7 @@ Rules:
 1. `content[0].text` を取り出す
 2. 前後の空白やコードフェンスを除去してから `JSON.parse`
 3. パースに失敗した場合、または `amount` が null の場合は `AI_FAILED` を返す
-4. `type` が `income` / `expense` でない場合、または `category_id` が同じ `type` のリストに存在しない場合は、その事業・推定種別の `_other` カテゴリに置き換え、`confidence` を0.3に下げる。種別も決められない場合は `AI_FAILED` を返す
+4. `type` が `income` / `expense` でない場合、または `category_id` が同じ `type` のリストに存在しない場合は、その簿帳・推定種別の `_other` カテゴリに置き換え、`confidence` を0.3に下げる。種別も決められない場合は `AI_FAILED` を返す
 5. `date` が未来日の場合は今日の日付に置き換える
 6. 結果はそのまま保存せず、必ず画面で確認させてから `createTransaction()` で保存する
 
