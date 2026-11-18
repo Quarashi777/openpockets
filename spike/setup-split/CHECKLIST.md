@@ -36,7 +36,7 @@
 
 | 期待結果 | 実際の結果 | メモ（承認画面の権限の文言、再実行が必要だったか） |
 |---|---|---|
-| 初回は承認画面が出る。承認後に完了ダイアログが出る（再実行が必要な可能性あり） | | |
+| 初回は承認画面が出る。承認後に完了ダイアログが出る（再実行が必要な可能性あり） | 期待どおり。「Authorization required」→ OK → 別ウィンドウで承認 → 承認後そのまま完了ダイアログ | 再実行は不要。権限の文言は owner役側では未記録（member役の文言は f を参照） |
 
 ### j. メニューに末尾 `_` の関数を指定して動くか
 
@@ -48,7 +48,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| メニュー：normal は動く。trailing underscore は不明。エディタの選択欄：normal は出る。trailing underscore は不明（どちらも、これを確かめる項目） | メニュー（normal）：<br>メニュー（underscore）：<br>選択欄に出るか（underscore）：<br>選択欄から実行できるか（underscore）： | |
+| メニュー：normal は動く。trailing underscore は不明。エディタの選択欄：normal は出る。trailing underscore は不明（どちらも、これを確かめる項目） | メニュー（normal）：動く<br>メニュー（underscore）：動く（`probeUnderscore_ was called.`）<br>選択欄に出るか（underscore）：出ない<br>選択欄から実行できるか（underscore）：選択欄に出ないので実行不可 | 選択欄の一覧：onOpen, setupSpike, shareWithMember, unshareMember, showState, probeNormal, cleanupSpike, noopTrigger, doGet |
 
 ### b. `getActiveUser().getEmail()` が取れるか（個人 gmail.com）
 
@@ -60,7 +60,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| メニュー実行時：取れる（要検証）。Web アプリ実行時：アクセスした本人のメールが取れる | メニュー：<br>Web（owner役）：<br>Web（member役）： | |
+| メニュー実行時：取れる（要検証）。Web アプリ実行時：アクセスした本人のメールが取れる | メニュー：取れた（2つ同じ値＝owner役）<br>Web（owner役）：取れた（2つ同じ値＝owner役）<br>Web（member役）：取れた（2つ同じ値＝member役） | 個人 gmail.com のみで確認 |
 
 ### c. Finance フォルダ・データ用スプレッドシート・receipts が owner役の Drive に作られるか
 
@@ -71,7 +71,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| マイドライブ直下に `Finance`、中に `Spike Data` と `receipts`。共有は owner のみ | | |
+| マイドライブ直下に `Finance`、中に `Spike Data` と `receipts`。共有は owner のみ | 期待どおり。`Spike App` は Finance の外（マイドライブ直下） | 作成直後は共有なし |
 
 ### d. member役への共有で通知メールが届くか
 
@@ -82,7 +82,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| ダイアログ：app=false / data=true / receipts=true。通知メール：届く（要検証。通数も不明） | ダイアログ：<br>通知メール： | |
+| ダイアログ：app=false / data=true / receipts=true。通知メール：届く（要検証。通数も不明） | ダイアログ：期待どおり（false / true / true）<br>通知メール：2通（スプレッドシート分とフォルダ分） | |
 
 ### e. 手動デプロイが USER_ACCESSING / ANYONE で設定できるか
 
@@ -95,7 +95,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| 実行ユーザー＝アクセスしているユーザー、アクセス＝Google アカウントを持つ全員、で設定できて `/exec` の URL が出る | | |
+| 実行ユーザー＝アクセスしているユーザー、アクセス＝Google アカウントを持つ全員、で設定できて `/exec` の URL が出る | 期待どおり。最初からマニフェストの値（アクセスしているユーザー / Google アカウントを持つ全員）が入っていた | デプロイ時の追加承認なし |
 
 ### f. member役が Web アプリを開いたとき、承認・読み書き・ファイル作成ができるか
 
@@ -110,7 +110,7 @@
 
 | 期待結果 | 実際の結果 | メモ（承認画面の文言、ファイルの所有者、extra 行の結果） |
 |---|---|---|
-| 承認画面が出る。結果表は OK が並ぶ：getActiveUser＝member役、Script Property は readable、データの追記と読み取り、receipts へのファイル作成。値は画面に出ない | | |
+| 承認画面が出る。結果表は OK が並ぶ：getActiveUser＝member役、Script Property は readable、データの追記と読み取り、receipts へのファイル作成。値は画面に出ない | 期待どおり。owner役・member役とも7行すべて OK | 承認画面（member役）：「Untitled project (Unverified)」→ Drive の全ファイルの表示・編集・作成・削除／Sheets の全スプレッドシートの表示・編集・作成・削除／Google アプリ内のプロンプトとサイドバーで外部コンテンツを表示・実行。**receipts に member役が作ったファイルの所有者は member役**（容量は member役側、member役を外しても残る）。extra 行は member役でも OK（opened）。注：member役が途中で Spike App へのアクセスをリクエスト→承認してしまい一時的に編集者になった。共有を外したあとに member役で再確認して OK |
 
 ### g. member役が、アプリ用スプレッドシートとスクリプトエディタを開けないこと
 
@@ -121,7 +121,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| どちらも開けない（アクセス権が必要、という画面が出る） | スプレッドシート：<br>スクリプトエディタ： | |
+| どちらも開けない（アクセス権が必要、という画面が出る） | スプレッドシート：開けない（アクセス権が必要の画面）<br>スクリプトエディタ：開けない | 誤って「アクセス権をリクエスト」→ owner役側で承認してしまった。直後に共有を外して元に戻した |
 
 ### h. 共有を外したあと、Web アプリでの読み書きが失敗すること
 
@@ -132,7 +132,7 @@
 
 | 期待結果 | 実際の結果 | メモ（エラー文言をそのまま） |
 |---|---|---|
-| ダイアログは 3 行とも false。Web アプリ：データの追記・読み取りと receipts へのファイル作成が FAIL。getActiveUser と Script Property の行は OK のまま | ダイアログ：<br>Web アプリ： | |
+| ダイアログは 3 行とも false。Web アプリ：データの追記・読み取りと receipts へのファイル作成が FAIL。getActiveUser と Script Property の行は OK のまま | ダイアログ：期待どおり（3行とも false）<br>Web アプリ：**想定と違う**。行ごとの FAIL ではなく、Web アプリ全体が `You do not have permission to access the requested document.` で開けない | data と receipts だけを再共有（app は共有しない）すると、member役で再び表が出た。→ アプリ用を共有しなくても動くことを再確認。共有を外すと Web アプリ全体が止まる（安全側の違い） |
 
 ### i. アプリ用スプレッドシートを別アカウントでコピーしたとき、Script Properties・トリガー・デプロイがコピーされるか
 
@@ -155,7 +155,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| スクリプト本体：コピーされる。Script Properties：コピーされない（コミュニティ情報・要検証）。トリガー：コピーされない（要検証）。デプロイ：コピーされない（要検証）。承認：コピー側で新たに必要 | スクリプト：<br>Properties：<br>トリガー：<br>デプロイ：<br>承認： | |
+| スクリプト本体：コピーされる。Script Properties：コピーされない（コミュニティ情報・要検証）。トリガー：コピーされない（要検証）。デプロイ：コピーされない（要検証）。承認：コピー側で新たに必要 | スクリプト：コピーされる（Code.gs 202行、メニュー Spike も出る）<br>Properties：コピーされない（空）<br>トリガー：コピーされない（0件）<br>デプロイ：コピーされない（未デプロイ）<br>承認：未確認（コピー側でメニューを実行していない） | 閲覧者のコピー画面に「The attached Apps Script file and functionality will also be copied」と「View Apps Script file」リンクが出る＝**閲覧者にもスクリプトのコードは見える**。appsscript.json の webapp 値は未確認 |
 
 ### k. 現行のバインド構成で、編集者が Script Properties の値を見られるか
 
@@ -176,7 +176,7 @@
 
 | 期待結果 | 実際の結果 | メモ |
 |---|---|---|
-| エディタが開き、プロパティの名前と値が見え、編集もできる（docs/21 の B-2 と B-5 からの想定。要検証） | エディタが開くか：<br>値が見えるか：<br>編集できるか： | |
+| エディタが開き、プロパティの名前と値が見え、編集もできる（docs/21 の B-2 と B-5 からの想定。要検証） | エディタが開くか：開く<br>値が見えるか：見える（名前も値も）<br>編集できるか：「Edit script properties」が押せる状態 | 期待どおり＝現行構成では編集者に API キーが見える。後片付けとして member役の共有を外した |
 
 ### l. 分離構成の本体で、メンバーが AI 解析まで使えるか（分離構成の実装後に行う）
 
@@ -199,6 +199,11 @@
 ## 4. 追加で気づいたこと
 
 想定外の画面、エラー文言、予想と違った点があれば自由に書く。
+
+- 実施日 2026-11-18。owner役は PC の Chrome、member役は iPhone の Chrome シークレットタブ／Claude デスクトップアプリの内蔵ブラウザで実施
+- 1つの Chrome に2アカウントでログインしたままだと、`拡張機能 > Apps Script` もメンバーの `/exec` も「ファイルを開けません」になる（マルチログインの問題）。メニュー `Spike` も出ない
+- 最初の試行で、スプレッドシートにつながっていない単体の「Untitled project」が owner役の Drive に1つできた（後片付けで削除する）
+- 設計で検討したい点：(1) member役の承認画面が Drive 全体の権限を求める（drive.file などに絞れるか）、(2) member役が作った receipts のファイルは member役の所有になる、(3) 閲覧者にもスクリプトのコードは見える
 
 ## 5. 後片付け
 
