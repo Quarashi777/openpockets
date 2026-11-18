@@ -1,6 +1,6 @@
 # 21. セットアップ自動化 設計書
 
-最終更新：2026-10-14（設計のみ。コードは未実装）
+最終更新：2026-11-18（実機検証 spike/setup-split の結果を反映。設計のみ。コードは未実装）
 
 後で英語化する前提で、日本語で書く。コードの識別子・関数名・設定キーは英語のまま。
 
@@ -23,6 +23,7 @@
 | 実績 | 本リポジトリの実装・運用記録、または `node_modules/@google/clasp` のコードで確認できる |
 | コミュニティ | 公式ではない投稿・記事。参考情報として扱う |
 | 要検証 | 公式ドキュメントで確認できなかった。実際の Google アカウントで試すまで断定しない（21.12 に集約） |
+| 実機 | `spike/setup-split/CHECKLIST.md` の実機検証（2026-11-18、個人 gmail.com の owner役・member役。Workspace は未確認）で確認した。項目の記号を添える |
 
 ## 21.2 現状（事実）
 
@@ -46,10 +47,11 @@
 |---|---|---|
 | バインドスクリプト本体 | コピーされる。コピーした人がスプレッドシートとスクリプトの owner になる（「`they become the owner of the copy and can see and run a copy of the script`」） | 公式 |
 | スクリプトの編集権限 | コンテナ（スプレッドシート）の共有設定に従う。「`Only users who have permission to edit a container can run its bound script`」「`All container-bound scripts use the same owner, viewer, and editor access list defined for the container file`」 | 公式 |
-| Script Properties | コピーされない。「`The data in Properties Service will never get copied`」（Script・Document・User のすべて） | コミュニティ（Google Apps Script Community の投稿）。公式の記載は見つからず、**要検証** |
-| インストール型トリガー | コピーされない（作成者のアカウントに紐付くため）。単純トリガー（`onOpen`）はコードの一部なので動く | コミュニティ。**要検証** |
-| Web アプリのデプロイ | コピーされるかどうかの記載は見つからなかった。コピー先は新しい独立したプロジェクトなので、デプロイは新規に作る必要があると想定する | **要検証** |
-| 承認（OAuth） | 各コピーは別プロジェクトとして新たに承認が必要 | コミュニティ。**要検証** |
+| Script Properties | コピーされない。「`The data in Properties Service will never get copied`」（Script・Document・User のすべて） | コミュニティ（Google Apps Script Community の投稿）＋**実機（項目 i：コピー先の Script Properties は空）** |
+| インストール型トリガー | コピーされない（作成者のアカウントに紐付くため）。単純トリガー（`onOpen`）はコードの一部なので動く | コミュニティ＋**実機（項目 i：トリガー0件、コピー先でメニュー `Spike` が出た）** |
+| Web アプリのデプロイ | コピーされない。コピー先は未デプロイの状態で、デプロイは新規に作る必要がある | **実機（項目 i）** |
+| 承認（OAuth） | 各コピーは別プロジェクトとして新たに承認が必要 | コミュニティ。**要検証**（項目 i ではコピー側でメニューを実行しておらず未確認） |
+| スクリプトのコードの見え方 | **閲覧者にもスクリプトのコードが見える**。閲覧者のコピー画面に「The attached Apps Script file and functionality will also be copied」と「View Apps Script file」リンクが出た。したがって **API キーなどの秘密は、コードにもシートにも書かず Script Properties にだけ置く**（現行どおり。コードは公開リポジトリと同じなので見えても問題ない） | **実機（項目 i）** |
 | `settings` シートの値 | シートのデータなのでコピーされる。**テンプレートの `settings.drive_root_folder_id` と `users` に作成者の値を入れたまま配布してはならない** | 実績（シートはデータ） |
 
 **帰結：** テンプレートは、7シートを持たない（または全7シートが無い）空のスプレッドシート＋スクリプトにする。部分的にシートがあると `initializeSheets_` が失敗する（21.2）。`ANTHROPIC_API_KEY` は各利用者が設定する。
@@ -61,10 +63,10 @@
 | メニューの作成 | バインドスクリプトの `onOpen` で `SpreadsheetApp.getUi().createMenu(...).addItem(...).addToUi()` により作る。メニュー項目は関数名に結び付く。「`Only bound scripts can create menus`」 | 公式 |
 | `onOpen` の権限 | 単純トリガーは認可が必要なサービスにアクセスできない（「`They can't access services that require authorization`」）。バインド先のファイルは変更できるが他のファイルには触れない。30秒の制限、閲覧専用で開いた場合は動かない。通常 `AuthMode.LIMITED` で実行される | 公式 |
 | `onOpen` で呼べない処理 | `DriveApp`・`UrlFetchApp`・`ScriptApp` のトークン取得は `onOpen` では使わない。`onOpen` はメニュー作成だけにする | 公式（上記からの設計判断） |
-| メニュー項目の実行時の権限 | メニュー項目から実行される関数は、承認後は通常の（`FULL`）権限で動く。初回は承認画面が出る | 公式（Editor アドオンの文書にあり）。**バインドスクリプトにそのまま当てはまるかは要検証** |
+| メニュー項目の実行時の権限 | メニュー項目から実行される関数は、承認後は通常の（`FULL`）権限で動く。初回は承認画面が出る。バインドスクリプトでも、初回は「Authorization required」→ 別ウィンドウで承認 → **再実行せずにそのまま完了**した（`DriveApp`・`SpreadsheetApp.create`・Script Properties を使用） | 公式（Editor アドオンの文書）＋**実機（項目 a）** |
 | 承認画面の警告 | 未検証のスクリプトでは「`unverified`」の警告画面が出ることがある。「`Web apps and other scripts that use sensitive scopes are subject to review by Google`」 | 公式 |
 | `1クリック` | メニューから Setup を選ぶ → 承認画面（初回のみ）→ 実行、までは自動化できる。承認画面そのものは利用者の操作が必要で、省略できない | 公式（承認は利用者が行う） |
-| 実行者のメール | メニュー実行時に `Session.getActiveUser().getEmail()` が取れるかは、アカウント種別（個人の gmail.com など）で差が出る可能性がある | **要検証** |
+| 実行者のメール | メニュー実行時も、Web アプリ（`USER_ACCESSING`）を owner役・member役が開いたときも、`Session.getActiveUser().getEmail()` は本人のメールが取れた（`getEffectiveUser` と同じ値） | **実機（項目 b、個人 gmail.com のみ。Workspace は未確認）** |
 
 **Setup に必要なスコープ（現行の範囲で足りるもの）：** `drive`（フォルダ作成・スプレッドシートの移動・共有）、`spreadsheets`（シート作成）、`userinfo.email`（実行者の特定）。**現行マニフェストで追加不要。**
 
@@ -90,9 +92,9 @@
 | 編集者の追加 | `DriveApp.getFileById(id).addEditor(email)`／`DriveApp.getFolderById(id).addEditor(email)`。スコープは `https://www.googleapis.com/auth/drive`（現行マニフェストにある） | 公式 |
 | 共有できる人 | ファイルの owner、または編集者に共有を許している場合の編集者。`setShareableByEditors(false)` で編集者による共有・権限変更を禁止できる（owner が設定） | 公式（メソッドの記載。`setShareableByEditors` の細部は**要検証**） |
 | `USER_ACCESSING` で実行されるのが owner 本人であることの保証 | ① アプリ側：`requireOwner_()`（`users` シートの `role=owner` と `Session.getActiveUser()` の突き合わせ）。`USER_ACCESSING` では `Session.getActiveUser()` はアクセスしている本人なので、なりすましはできない。② Drive 側：共有の実行自体が実行者の Drive 権限で行われるため、権限の無い人が実行しても失敗する。③ 追加の防御：Setup で `setShareableByEditors(false)` を設定し、共有実行時に `file.getOwner().getEmail()` と実行者を比較する | 実績（`requireOwner_`）＋公式（Drive の権限は実行者のもの） |
-| 通知メール | `DriveApp.addEditor` で通知メールが送られるか・止められるかは、公式のリファレンスに記載が見つからなかった。Drive API v3 の `permissions.create` には `sendNotificationEmail`（既定 `true`）と `emailMessage` があり、Advanced Drive Service の公式サンプルでは `sendNotificationEmail: false` で通知なしに編集者を追加している。スコープは `drive` または `drive.file` | `DriveApp` は**要検証**。Drive API は公式 |
-| 通知の扱い（設計上の選択肢） | Advanced Drive Service（Drive v3）を有効にして `permissions.create` を使えば、通知の有無と本文（Web アプリの URL を載せる等）を制御できる。2つの共有対象（スプレッドシート・フォルダ）それぞれに通知が出るので、通知ありなら2通届く | 公式（API）。メールの見え方は**要検証** |
-| 重要な前提 | バインドスクリプトの編集権限は「コンテナの編集権限」と同じ（B-2）。つまり、メンバーにスプレッドシートの編集権限を与えると、**メンバーはスクリプトのコードと Script Properties（`ANTHROPIC_API_KEY`）を見られる・書き換えられる可能性がある**。`docs/08-setup-guide.md` §4 にも同じ制約が書かれている。自動共有はこの状態を自動で作る | 公式（編集者の定義）＋実績（既存ドキュメント）。**信頼できる共同利用者に限る前提を維持する** |
+| 通知メール | `DriveApp.addEditor` では通知メールが送られる（スプレッドシート分とフォルダ分の2通。実機・項目 d）。止められるかは、公式のリファレンスに記載が見つからなかった。Drive API v3 の `permissions.create` には `sendNotificationEmail`（既定 `true`）と `emailMessage` があり、Advanced Drive Service の公式サンプルでは `sendNotificationEmail: false` で通知なしに編集者を追加している。スコープは `drive` または `drive.file` | 送られることは**実機（項目 d）**。`DriveApp` で止められるかは**要検証**。Drive API は公式 |
+| 通知の扱い（設計上の選択肢） | Advanced Drive Service（Drive v3）を有効にして `permissions.create` を使えば、通知の有無と本文（Web アプリの URL を載せる等）を制御できる。2つの共有対象（スプレッドシート・フォルダ）それぞれに通知が出るので、通知ありなら2通届く | 公式（API）＋**実機**（`DriveApp` でも2通届いた、項目 d）。本文の見え方は**要検証** |
+| 重要な前提 | バインドスクリプトの編集権限は「コンテナの編集権限」と同じ（B-2）。つまり、メンバーにスプレッドシートの編集権限を与えると、**メンバーはスクリプトのコードと Script Properties（`ANTHROPIC_API_KEY`）を見られる・書き換えられる可能性がある**。`docs/08-setup-guide.md` §4 にも同じ制約が書かれている。自動共有はこの状態を自動で作る。**実機で確認：編集者はスクリプトエディタを開け、Script Properties の名前と値が見え、「Edit script properties」が押せる（編集できる）**（項目 k）。このため公開前に分離構成（21.15・21.16）へ移す | 公式（編集者の定義）＋実績（既存ドキュメント）＋**実機（項目 k）** |
 
 ### B-6. `drive.file` への縮小（ステップ6）との両立
 
@@ -233,7 +235,7 @@
 | `tests/public-api-boundary.test.js` | 変更 | メニュー用の公開関数（`onOpen`・`openPocketsSetup`・`openPocketsDeploy`）を許可リストに別枠で追加 |
 | `docs/08-setup-guide.md` | 変更 | 手動手順を維持したまま、メニュー手順を追加 |
 
-メニュー項目の関数名に末尾 `_` を付けられるか（非公開関数をメニューから呼べるか）は公式ドキュメントで確認できていない（要検証）。付けられるなら公開関数を増やさずに済む。
+メニュー項目の関数名に末尾 `_` を付けられる：メニューからは動き、スクリプトエディタの関数の選択欄には出ない（実機・項目 j）。よってメニュー用の関数は末尾 `_` にでき、公開関数を増やさずに済む（許可リストへの追加は `onOpen` などに限られる見込み。実装時に決める）。
 
 ### テスト方針
 
@@ -262,6 +264,21 @@
 ## 21.12 要検証事項（実際の Google アカウントで試す）
 
 優先度の高い順。テスト用の個人 Google アカウント（gmail.com）と、可能なら Workspace アカウントの両方で、テンプレートのコピーを使って確認する。
+
+**2026-11-18 の実機検証（`spike/setup-split`、個人 gmail.com のみ）で分かったこと：**
+
+| # | 結果 | 項目 |
+|---|---|---|
+| 3 | Script Properties・トリガー・デプロイはコピーされない。スクリプトはコピーされ、メニューも出る | i |
+| 4 | メニュー初回実行で承認画面が出て、承認後そのまま完了（`DriveApp` は使えた）。`UrlFetchApp`・`getOAuthToken`・`script.*` スコープは未確認 | a |
+| 5 | 取れる | b |
+| 7 | `DriveApp.addEditor` で通知メールが届く（2通）。止める方法は未確認 | d |
+| 9 | 分離構成では、データ用スプレッドシートと `receipts` の編集権限だけで読み書き・ファイル作成ができた（アプリ用の共有は不要） | f・h |
+| 10・15 | メニューからは動く。エディタの選択欄には出ない | j |
+| 13 | 見える。編集もできる | k |
+| 14 | 最小構成では成立（f）。メンバーはアプリ用スプレッドシートとスクリプトエディタを開けない（g）。AI 解析は未確認（l、実装後） | f・g |
+
+#1・#2・#6・#8・#11・#12 は未実施。#12（`drive.file`）の検証手順案は `spike/setup-split/CHECKLIST-scope.md`（21.16 の未決事項2）。
 
 1. **（最重要）スクリプト内から、既定の Cloud プロジェクトのトークン（`ScriptApp.getOAuthToken()`）で `projects.versions.create`／`projects.deployments.create` が成功するか。** 失敗する場合のエラー文（Cloud プロジェクトで API が無効、等）と、個人設定をオンにしただけで通るか。
 2. API 経由で作ったデプロイが、マニフェストの `webapp`（`executeAs: USER_ACCESSING`、`access: ANYONE`）どおりになるか（応答の `entryPoints[].webApp.entryPointConfig` を確認）。
@@ -322,11 +339,11 @@
 
 ## 21.15 情報の置き場所（2026-11-03 追加）
 
-実際の値は書かない。種類と置き場所だけを示す。「分離構成」は公開計画で決定済みの構成（アプリ用スプレッドシートにバインドスクリプトだけを置いて owner 以外に共有せず、データ用スプレッドシートと `receipts` フォルダを owner の Drive の `Finance` に作ってメンバーにはこちらだけ共有する）。本書の 21.2〜21.11 はまだバインド構成のままで、分離構成への書き直しは実機検証の後に行う。
+実際の値は書かない。種類と置き場所だけを示す。「分離構成」は公開計画で決定済みの構成（アプリ用スプレッドシートにバインドスクリプトだけを置いて owner 以外に共有せず、データ用スプレッドシートと `receipts` フォルダを owner の Drive の `Finance` に作ってメンバーにはこちらだけ共有する）。本書の 21.2〜21.11 はまだバインド構成のままで、分離構成への書き直しは実装の作業で行う。実機検証の結果と、分離構成の実装前に決める点は 21.16 にまとめた。
 
 | 情報 | 公開してよいか | 分離構成での置き場所 | 分離構成でメンバーに見えるか | 現状のコード | 差 |
 |---|---|---|---|---|---|
-| AI の API キー（接続先ごと、6種） | 不可（秘密） | アプリ用スプレッドシートの Script Properties | 見えない（要検証：キットの項目 g・l） | バインド先の Script Properties。メンバーは編集者なので見え得る（要検証：キットの項目 k） | 未実装 |
+| AI の API キー（接続先ごと、6種） | 不可（秘密） | アプリ用スプレッドシートの Script Properties | 見えない（実機：項目 g でメンバーはアプリ用スプレッドシートもスクリプトエディタも開けない。AI 解析までの確認は項目 l） | バインド先の Script Properties。メンバーは編集者なので**見え、編集もできる（実機：項目 k）** | 未実装 |
 | 比較用の設定 `AI_COMPARE_CONFIG`（Drive のファイル ID を含む） | 不可 | アプリ用スプレッドシートの Script Properties | 見えない（要検証） | バインド先の Script Properties | 未実装 |
 | データ用スプレッドシート・`Finance`・`receipts` の ID | 不可 | アプリ用スプレッドシートの Script Properties（検証キットの方式。本書には未記載） | 見えない（要検証） | なし（データは同じスプレッドシート。`receipts` の ID は `settings` シート） | 未実装 |
 | カスタム URL（`ai_custom_base_url`） | 不可（接続先） | 未決定（要確認） | 未決定 | `settings` シート。`getBootstrap` でメンバーにも返る | 要確認 |
@@ -335,7 +352,7 @@
 | アカウント（`businesses`）・カテゴリ | 不可（利用者のデータ） | データ用スプレッドシート | 見える | 同上 | 未実装（場所だけ） |
 | 利用者の一覧（`users`：メールアドレス・表示名・役割） | 不可（個人情報） | データ用スプレッドシート | 見える（シートを直接開いた場合。アプリでは owner だけ） | 同上 | 未実装（場所だけ） |
 | アカウントごとのフォルダ ID（`businesses.drive_folder_id`） | 不可 | データ用スプレッドシートの `businesses`（予定。要確認） | 見える（シートを直接開いた場合） | `businesses` シート。`createBusiness` が `receipts` の下にフォルダを作って保存し、レシート画像の保存先に使う | 未実装（場所だけ） |
-| レシート画像 | 不可 | owner の Drive の `Finance/receipts` | 見える（共有されたフォルダ） | `drive_root_folder_id` のフォルダの下の、アカウントごとのフォルダと年月のフォルダ（手動で共有） | 未実装（場所だけ）。メンバーが保存したファイルの所有者は要検証（キットの項目 f） |
+| レシート画像 | 不可 | owner の Drive の `Finance/receipts` | 見える（共有されたフォルダ） | `drive_root_folder_id` のフォルダの下の、アカウントごとのフォルダと年月のフォルダ（手動で共有） | 未実装（場所だけ）。**メンバーが保存したファイルの所有者はメンバー**（実機：項目 f）。扱いは 21.16 の未決事項1 |
 | 設定の各項目（通貨・タイムゾーン・週の始まり・言語・AI の接続先・モデル・effort・thinking） | 不可（利用者のデータ。秘密ではない） | データ用スプレッドシートの `settings` | 見える | `settings` シート。`getBootstrap` で全行を返す | 返す項目を絞るのは多言語化の段階7 |
 | `web_app_url`（21.13 #7） | 不可 | 未決定（要確認5） | 見える（メンバーへの案内に使う） | なし | 未実装 |
 | 実行ログ（`console` の出力） | 不可 | アプリ用スクリプトの実行ログ | 見えない（要検証） | バインド先のスクリプトの実行ログ。編集者に見え得る（要検証） | 未実装 |
