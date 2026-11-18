@@ -336,6 +336,11 @@
 | Properties がコピーされない（コミュニティ） | https://groups.google.com/g/google-apps-script-community/c/PjXqSOb3Ttg |
 | `usersettings` のエラー例（コミュニティ） | https://www.zidooka.com/archives/429 |
 | `clasp` のデプロイ実装（`manifestFileName: 'appsscript'`） | 本リポジトリの `node_modules/@google/clasp/build/src/core/project.js` |
+| ファイルの所有権の移転（個人アカウントは `pendingOwner` と受け入れが必要） | https://developers.google.com/workspace/drive/api/guides/transfer-file |
+| `DriveApp` の各メソッドのスコープ | https://developers.google.com/apps-script/reference/drive/drive-app |
+| `SpreadsheetApp.openById` のスコープ | https://developers.google.com/apps-script/reference/spreadsheet/spreadsheet-app |
+| Sheets のスコープの分類 | https://developers.google.com/workspace/sheets/api/scopes |
+| Apps Script のスコープ設定・granular consent | https://developers.google.com/apps-script/concepts/scopes |
 
 ## 21.15 情報の置き場所（2026-11-03 追加）
 
@@ -367,3 +372,74 @@
 3. `getBootstrap` がメンバーに返す設定の項目（言語の値の重複の整理と一緒に、多言語化の段階7で決める）。
 4. 実行ログの閲覧者：分離構成でメンバーに見えないことを実機で確かめる。
 5. `web_app_url`：保存することは 21.13 #7 の推奨だが未決定。保存する場合の置き場所（データ用の `settings` か、アプリ用の Script Properties か）も決める。
+
+## 21.16 分離構成の実機検証の結果と未決事項（2026-11-18 追加）
+
+`spike/setup-split/CHECKLIST.md`（項目 a〜k）の結果のうち、設計に影響するものをまとめる。条件は個人 gmail.com の owner役・member役で、Workspace は未確認。項目 l（AI 解析）は分離構成の実装後に行う。
+
+### 確認できたこと（実機）
+
+- **分離構成は成り立つ。** メンバーにデータ用スプレッドシートと `receipts` フォルダだけを共有すれば、Web アプリ（`USER_ACCESSING`／`ANYONE`）で、`SpreadsheetApp.openById` による読み書き、`receipts` へのファイル作成、サーバー側での Script Properties の読み取りができる（項目 f）。アプリ用スプレッドシートの共有は不要（項目 h のあとの再共有でも確認）。
+- メンバーはアプリ用スプレッドシートもスクリプトエディタも開けない（項目 g）。
+- 現行構成（メンバーが編集者）では、メンバーが API キーの名前と値を見られ、編集もできる（項目 k）。公開前に分離構成へ移す根拠になる。
+- 閲覧者にもスクリプトのコードは見える（項目 i）。**API キーはコードにもシートにも書かず、Script Properties にだけ置く**方針を維持する。コードは公開リポジトリと同じなので、見えることは問題にしない。
+- メニュー用の関数は末尾 `_` にできる（項目 j）。手動デプロイの画面には、マニフェストの `webapp` の値が最初から入っていた（項目 e）。
+
+### 想定と違った点（項目 h）と設計への影響
+
+- **想定：** 共有を外すと、データの読み書きと `receipts` へのファイル作成の行だけが FAIL になり、`getActiveUser` と Script Property の行は OK のまま。
+- **実際：** 行ごとの FAIL ではなく、Web アプリ全体が `You do not have permission to access the requested document.` で開けなくなった。データ用と `receipts` だけを再共有すると（アプリ用は共有しない）、また使えた。
+- **原因（推測。確かめていない）：** 結果表が一行も出なかったことから、`doGet` の結果が返る前に Google 側でアクセスが拒まれていると考えられる。何を基準に拒まれたかは確認していない。
+- **設計への影響：**
+  - 安全側の違い。共有を外したメンバーはアプリ自体を使えなくなる（21.13 #4「無効化時に共有を解除する」の効果がより強い）。
+  - アプリ側でエラーを捕まえて「共有が外れています」と案内することは、この結果からはできない見込み。案内は Google の英語のエラー画面になる。owner 向けの手順書に「メンバーがこの画面になったら、データ用スプレッドシートと `receipts` の共有を確認する」と書く。
+  - 共有が片方だけ（データ用だけ、`receipts` だけ）外れた場合の挙動は未確認。
+
+### 運用上の注意（セットアップ手順に入れる案）
+
+- **1つのブラウザに複数の Google アカウントでログインしていると、`拡張機能 > Apps Script` やメンバーの Web アプリ（`/exec`）が「ファイルを開けません」になり、メニューも出ない**（検証中に発生）。アカウントごとに Chrome のプロファイルかシークレットウィンドウを分けると開ける。
+- 書く場所の提案（今回は README・`docs/08-setup-guide.md` を変更しない）：
+  1. `docs/08-setup-guide.md` の、Web アプリの URL を開く手順（§4・§5）の直前に「注意」として置く。owner・メンバーの両方が読む場所なので第一候補
+  2. README のセットアップ手順（3言語）にも1行で入れ、詳細は 08 へ案内する
+  3. Setup ダイアログ（21.4 #12）の URL 表示の下に、短い注意を出す（実装時に検討）
+
+### 未決事項1：メンバーが作ったファイルの所有者
+
+**事実（実機・項目 f）：** `receipts` にメンバーが Web アプリ（`USER_ACCESSING`）経由で作ったファイルは、所有者がメンバーになる。容量はメンバーの Drive から使われ、メンバーを共有から外してもファイルはメンバーのものとして残る（共有を外したあと、owner 側の `receipts` にそのファイルが見え続けるかは未確認）。
+
+**所有権の移転に関する公式の制約：**
+
+- `DriveApp` の `File.setOwner`：スコープは `drive`。所有者の変更は Workspace アカウントで使え、個人の gmail.com アカウントが所有する項目の所有者変更には Drive が対応していない旨の記載がある（公式：https://developers.google.com/apps-script/reference/drive/file ）。
+- Drive API：個人アカウント間の移転は、現在の所有者が相手の権限を `role=writer`・`pendingOwner=true` にして申し出て、**相手が `role=owner`・`transferOwnership=true` で受け入れるまで移らない**。各段階で通知メールが送られる。移転後、元の所有者は `writer` になる。共有ドライブ内のファイルは移転できない。Workspace では同じ組織内のみ（公式：https://developers.google.com/workspace/drive/api/guides/transfer-file ）。
+
+| 選択肢 | 実現性（Apps Script・個人 gmail.com） | セキュリティ | 実装量 | ユーザー体験 |
+|---|---|---|---|---|
+| A. このまま（メンバー所有） | できる（実機で確認済み） | owner はメンバーを外してもメンバー側のファイルを消せない（メンバーの手元に残る）。それを受け入れる前提 | なし | 変化なし。メンバーの容量を少し使う。手順書に明記が要る |
+| B. メンバーの実行で移転を申し出て、owner 側で受け入れる（Advanced Drive Service：メンバーが保存時に owner の権限を `pendingOwner=true` にし、owner のインストール型トリガーが定期的に `transferOwnership=true` で受け入れる） | 公式の手順上は個人アカウントでもできる。**Advanced Drive Service から `pendingOwner` を扱えるか、owner のトリガーで受け入れられるかは実機検証が必要** | 移転後は owner 所有になり、メンバーは `writer` に下がる。受け入れまでの間はメンバー所有 | 中（Advanced Drive Service の追加、トリガー、失敗時の再試行） | **画像1枚ごとに通知メールが出る**（申し出・受け入れの各段階）。受け入れまで時間差がある |
+| C. owner のトリガーが owner 所有のコピーを作り（`makeCopy`）、元を外す | コピーはできる見込み。**元（メンバー所有）を owner が削除できるかは実機検証が必要**（できない可能性が高い。その場合、元はメンバー側に残る） | 元が残れば A と同じ問題が残る | 中（`receipts` シートの画像の参照の書き換えも要る） | 通知は出ない見込み。参照の切り替えで時間差がある |
+| D. 画像の保存だけを owner の権限で行う（`USER_DEPLOYING` の別デプロイで受ける等） | 技術的には可能。ただし別デプロイでは呼び出し元を `Session.getActiveUser()` で確かめられない場合があり、**誰でも owner の Drive に書き込める入口になる危険**がある。呼び出し元を確かめる別の仕組みが必要 | 入口の認証を誤ると重大 | 大 | メンバーの承認画面から Drive の権限を外せる可能性がある（未決事項2 と関係） |
+| E. 保存先をメンバー自身の Drive にし、データにはリンクだけ記録する | できる | 画像がメンバーごとに分散する。メンバーを外すと owner は画像を見られなくなる | 中 | 所有の分かれ方が A より大きい |
+
+**推奨（決定ではない）：** 当面は **A**。理由：実機で動くことを確認済み。個人 gmail.com では所有権の移転に相手の受け入れが必須で、B は通知メールが増え、C は元が残る可能性が高く、D は危険が大きい。そのうえで、手順書と owner の設定画面の説明に「メンバーが保存したレシート画像はメンバーの Drive の容量を使い、メンバーを外してもメンバーの手元に残る」と明記する。B を採るかは、オーナーの判断と B の実機検証のあとに決める。
+
+### 未決事項2：メンバーの承認画面の権限の広さ
+
+**事実（実機・項目 f）：** メンバーの承認画面に「Drive のすべてのファイルの表示・編集・作成・削除」「すべてのスプレッドシートの表示・編集・作成・削除」「Google アプリ内のプロンプトとサイドバーで外部コンテンツを表示・実行」が出た。最後の1つは検証用マニフェストに入れた `script.container.ui` によるもので、本体（`src/appsscript.json`）には無い。本体には代わりに `script.external_request` がある。
+
+**公式ドキュメントから分かること：**
+
+- `DriveApp` のリファレンスは `drive.file` を挙げていない。`getFolderById`・`getFileById` は `drive.readonly` か `drive`、`createFile`・`createFolder`・`addEditor`・`setOwner` は `drive` だけを挙げている（公式：https://developers.google.com/apps-script/reference/drive/drive-app 、 https://developers.google.com/apps-script/reference/drive/file ）。**`DriveApp` を使う限り、メンバーにも `drive` が必要と考えられる。**
+- `drive.file` の対象は「アプリで作った・開いたファイル」と「利用者が Google Picker などでアプリに共有したファイル」。**他人から共有されただけのファイルは、それだけでは対象にならない**（公式：https://developers.google.com/workspace/drive/api/guides/api-specific-auth ）。owner の実行で作られた `receipts` フォルダとデータ用スプレッドシートは、メンバーにとって「アプリで作ったファイル」に当たらない可能性が高い。
+- `SpreadsheetApp.openById` は `spreadsheets`（すべてのスプレッドシート）を要求する。`spreadsheets.currentonly` は `getActiveSpreadsheet` 用で、分離構成のデータ用スプレッドシートには使えない（公式：https://developers.google.com/apps-script/reference/spreadsheet/spreadsheet-app ）。分類は `spreadsheets` が sensitive、`drive.file` が non-sensitive（公式：https://developers.google.com/workspace/sheets/api/scopes ）、`drive` が restricted（公式：https://developers.google.com/workspace/drive/api/guides/api-specific-auth ）。
+- マニフェストの `oauthScopes` で使うスコープを明示でき、最小のスコープを使うべきとされる。承認画面は項目ごとに許可を選べる形式（granular consent）がある（公式：https://developers.google.com/apps-script/concepts/scopes ）。
+
+| 選択肢 | 実現性 | セキュリティ | 実装量 | ユーザー体験 |
+|---|---|---|---|---|
+| A. 今のまま（`drive`＋`spreadsheets`） | できる（実機で確認済み） | スクリプトは技術的にメンバーの Drive 全体に触れられる。コードは公開されていて確かめられるが、利用者には分かりにくい | なし | 承認画面が強い文言になる。未検証の警告もある |
+| B. Drive だけ `drive.file` に絞る（`DriveApp` をやめて Advanced Drive Service に置き換え、`receipts` は Google Picker でメンバーに一度選んでもらう） | 公式の記述からは、Picker で選んだフォルダには `drive.file` で書ける見込みだが、**フォルダを選んだときにその中へファイルを作れるかの確証は無い。実機検証が必要**。Picker の利用に Cloud プロジェクト側の設定が要り、各利用者の既定 Cloud プロジェクトで使えるかも未確認 | Drive 全体への権限が無くなる | 大（Drive 操作の書き換え、Picker の組み込み、初回の選択手順） | 承認画面の Drive の項目は軽くなるが、初回に「フォルダを選ぶ」手順が増える。`spreadsheets` は残る |
+| C. Sheets も Picker で選ばせ、Sheets API（Advanced Service）と `drive.file` で扱う | `openById` が `spreadsheets` を要求するため、データ層の全面置き換えが必要。**実機検証が必要** | 最も狭い | 最大 | 承認画面は最も軽い。初回の選択が2回 |
+| D. メンバーは Drive に触れない構成にする（画像の保存を owner の権限で行う。未決事項1 の D と同じ） | 未決事項1 の D と同じ危険がある | 入口の認証次第 | 大 | メンバーの承認画面から `drive` を外せる |
+
+**推奨（決定ではない）：** 分離構成の最初の実装は **A のまま**にし、承認画面の文言と理由（スクリプトはデータ用スプレッドシートと `receipts` 以外に触れないこと、コードは公開されていること）を手順書に書く。並行して `spike/setup-split/CHECKLIST-scope.md` の実機検証を行い、B が成り立つと確かめられたら、別の作業で移行を検討する（21.9 のステップ6）。C・D は実装量と危険に見合わないため勧めない。
+
+**オーナーが決めること：** 未決事項1（A〜E のどれにするか）、未決事項2（A〜D のどれにするか）、`CHECKLIST-scope.md` の実機検証を行うか。
