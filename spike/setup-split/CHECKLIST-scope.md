@@ -22,7 +22,7 @@
 
 ## 手順と記入欄
 
-### s4・s5. `drive` を外す（Drive を使わない行の確認）
+### s1・s4・s5. `drive` を外す（この表で s1 の結果も兼ねる）
 
 1. owner役：`appsscript.json` の `oauthScopes` から `https://www.googleapis.com/auth/drive` を消し、`https://www.googleapis.com/auth/drive.file` を足して保存する
 2. 新しいバージョンでデプロイし直す（実行ユーザーとアクセスは変えない）
