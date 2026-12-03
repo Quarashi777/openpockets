@@ -1,0 +1,18 @@
+{
+  // The setup-split spike (Code.ts): a global Apps Script file like src/*.ts, compiled on its own to dist/Code.js by
+  // scripts/build.ts. dist/ (with a copy of appsscript.json) is what gets pasted into the Apps Script editor.
+  "compilerOptions": {
+    "target": "ES2019",
+    "lib": ["ES2019"],
+    "types": ["google-apps-script"],
+    "module": "preserve",
+    "moduleDetection": "legacy",
+    "strict": true,
+    "rootDir": ".",
+    "outDir": "dist",
+    "newLine": "lf",
+    "noEmitOnError": true,
+    "skipLibCheck": false
+  },
+  "include": ["Code.ts"]
+}

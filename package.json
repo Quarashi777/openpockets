@@ -4,14 +4,23 @@
   "private": true,
   "license": "MIT",
   "scripts": {
+    "typecheck": "node scripts/generate-test-types.ts && tsc -p tsconfig.json --noEmit && tsc -p src/client/tsconfig.json --noEmit && tsc -p tests/tsconfig.json && tsc -p scripts/tsconfig.json",
+    "build": "node scripts/build.ts",
+    "postinstall": "node scripts/install-browsers.ts",
+    "pretest": "npm run build",
     "test": "node --test",
-    "lint": "node scripts/verify-source.js lint",
-    "build": "node scripts/verify-source.js build",
+    "lint": "node scripts/verify-source.ts lint && node scripts/check-encoding.ts",
+    "check:migration": "npm run build && node scripts/check-migration.ts",
     "clasp": "clasp"
   },
   "devDependencies": {
     "@google/clasp": "3.0.6-alpha",
+    "@types/google-apps-script": "2.0.18",
+    "@types/node": "24.12.2",
+    "acorn": "8.19.0",
     "chart.js": "4.4.7",
-    "playwright": "^1.63.0"
-  }
+    "playwright": "^1.63.0",
+    "typescript": "7.0.2"
+  },
+  "type": "module"
 }

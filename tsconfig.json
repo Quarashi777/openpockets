@@ -1,0 +1,21 @@
+{
+  // Apps Script finds doGet, google.script.run targets and triggers by global name, so there is no bundler and no
+  // import/export: every src/*.ts is a global script compiled on its own to dist/*.js (scripts/build.ts). The client scripts (src/client) have their own config.
+  "compilerOptions": {
+    // ES2019 syntax is emitted as written; newer syntax would be rewritten for the Apps Script V8 runtime.
+    "target": "ES2019",
+    // Intl.DateTimeFormat hourCycle (src/GeneralSettings.ts) is typed from ES2020; it already runs in Apps Script.
+    "lib": ["ES2020"],
+    "types": ["google-apps-script"],
+    "module": "preserve",
+    "moduleDetection": "legacy",
+    "strict": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "newLine": "lf",
+    "noEmitOnError": true,
+    "skipLibCheck": false
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/client"]
+}

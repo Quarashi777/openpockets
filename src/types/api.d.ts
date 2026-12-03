@@ -1,0 +1,383 @@
+// The google.script.run boundary: what the client (src/ui/*.html, through apiRequest in app.html) may call, with the
+// argument and result types. Declarations only. The server functions are checked against these signatures in
+// api-check.d.ts, and tests/server-api-contract.test.ts checks that the HTML calls exactly the functions in ClientApi.
+// Values cross google.script.run as JSON: a Date or a non-finite number anywhere in a result makes the client get null.
+
+interface ApiError {
+  /** e.g. VALIDATION_ERROR, UNAUTHORIZED, CONFLICT, NOT_FOUND, DATA_READ_FAILED, AI_*, RECEIPT_*, INTERNAL_ERROR. */
+  code: string;
+  /** Thai text for the user. */
+  message: string;
+}
+
+/** Every client-callable function returns this (apiCall_); errors never reach google.script.run's failure handler. */
+type ApiResponse<T> = { ok: true; data: T } | { ok: false; error: ApiError };
+/** The two branches of ApiResponse, for code that has already checked ok (or a test that knows the outcome). */
+type ApiSuccess<T> = Extract<ApiResponse<T>, { ok: true }>;
+type ApiFailure = Extract<ApiResponse<unknown>, { ok: false }>;
+
+/** An Error carrying an ApiError code (appError_). */
+interface AppError extends Error {
+  code: string;
+}
+
+interface MoneySummary {
+  income: number;
+  expense: number;
+  net: number;
+}
+
+// ---- Bootstrap ----
+
+interface Bootstrap {
+  user: AppUser;
+  /** Active businesses (บัญชี) by sortOrder. */
+  businesses: { id: string; nameTh: string; nameEn: string; sortOrder: number }[];
+  /** Active categories. */
+  categories: { id: string; businessId: string; type: TransactionType; nameTh: string; nameEn: string; keywords: string; sortOrder: number }[];
+  /** Every settings row, keyed in camelCase. */
+  settings: Record<string, CellValue>;
+  general: GeneralSettings;
+  /** Ids of every business, active or archived, in sortOrder. */
+  businessOrder: string[];
+  /** The app-wide UI language (settings.language): 'en', 'th' or 'ja'. */
+  language: string;
+}
+
+// ---- Dashboard and lists ----
+
+interface DashboardParams {
+  range: 'day' | 'week' | 'month';
+  /** yyyy-MM-dd inside the period to show. */
+  anchorDate: string;
+  /** A business id, or 'ALL'. */
+  businessId: string;
+}
+
+interface Dashboard {
+  period: { from: string; to: string; label: string; range: string };
+  summary: MoneySummary;
+  series: { label: string; income: number; expense: number }[];
+  byCategory: { categoryId: string; businessId: string; businessNameTh: string; nameTh: string; amount: number; ratio: number }[];
+  recent: ClientTransaction[];
+}
+
+/** A transaction as lists show it (transactionForClient_). */
+interface ClientTransaction {
+  id: string;
+  businessId: string;
+  businessNameTh: string;
+  type: TransactionType;
+  date: string;
+  amount: number;
+  categoryId: string;
+  categoryNameTh: string;
+  /** Product names from the receipt lines, joined with ', '. */
+  productName: string;
+  vendor: string;
+  note: string;
+  paymentMethod: PaymentMethod | '';
+  installmentMonths: number;
+  receiptTaxSatang: Satang;
+  inputMethod: InputMethod;
+  receiptUrl: string;
+  /** For a later installment row: the first row's receipt URL. */
+  installmentReceiptUrl: string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+  updatedAt: string;
+  aiConfidence: number | '';
+}
+
+interface ListTransactionsParams {
+  from: string;
+  to: string;
+  /** A business id, or 'ALL'. */
+  businessId: string;
+  type?: TransactionType | '';
+  categoryId?: string;
+  offset?: number;
+  limit?: number;
+}
+
+interface TransactionList {
+  items: ClientTransaction[];
+  total: number;
+  summary: MoneySummary;
+}
+
+interface TransactionDetail {
+  transaction: TransactionRow;
+  receipt: ReceiptRow | null;
+  /** Every active transaction of the receipt (one per business), or the transaction itself. */
+  transactions: TransactionRow[];
+  items: ReceiptItemRow[];
+}
+
+interface ProfitLossParams {
+  /** yyyy-MM. */
+  month: string;
+  /** A business id, or 'ALL'. */
+  businessId: string;
+}
+
+interface ProfitLossRow {
+  categoryId: string;
+  businessId: string;
+  nameTh: string;
+  /** One amount per column. */
+  amounts: number[];
+  ratios: number[];
+}
+
+interface PaymentBreakdownRow {
+  /** '' collects blank and unknown methods. */
+  method: PaymentMethod | '';
+  income: number;
+  expense: number;
+  net: number;
+  count: number;
+  expenseRatio: number;
+}
+
+interface ProfitLoss {
+  period: { month: string; label: string };
+  columns: { businessId: string; nameTh: string }[];
+  income: ProfitLossRow[];
+  expense: ProfitLossRow[];
+  totals: { income: number[]; expense: number[]; net: number[] };
+  byPayment: PaymentBreakdownRow[];
+}
+
+// ---- Transactions and receipts ----
+
+/** createTransaction's payload; also the shape updateTransaction merges a patch into. */
+interface TransactionPayload {
+  /** A UUID made by the client; a retried request with the same id does not save twice. */
+  requestId: string;
+  businessId: string;
+  type: TransactionType;
+  date: string;
+  /** Up to two decimals (none for zero-decimal currencies), as a number or its text. */
+  amount: number | string;
+  categoryId: string;
+  vendor?: string;
+  note?: string;
+  paymentMethod?: PaymentMethod | '';
+  inputMethod: InputMethod;
+  /** The receipt photo (JPEG) of a photo entry. */
+  image?: ReceiptImage;
+  aiConfidence?: number | '';
+  aiModel?: string;
+  receiptSummary?: ReceiptSummary;
+  items?: ReceiptLineItem[];
+  shippingAllocation?: { categoryByBusiness?: Record<string, string>; zeroBasisBusinessId?: string };
+  /** The user confirmed saving although the receipt total does not match. */
+  confirmMismatch?: boolean;
+  /** 2-36 to split a card expense into monthly installments. */
+  installmentMonths?: number | '' | null;
+}
+
+interface TransactionPatch extends Partial<Omit<TransactionPayload, 'requestId' | 'inputMethod'>> {
+  /** updatedAt of the version being edited; a newer saved version makes the update fail with CONFLICT. */
+  expectedUpdatedAt: string;
+}
+
+interface SavedTransaction {
+  /** The first transaction's id. */
+  id: string;
+  receiptId?: string;
+  /** Every transaction written for the receipt (one per business). */
+  transactionIds?: string[];
+  updatedAt?: string;
+}
+
+/** A saved receipt: its transactions, one per business. */
+interface SavedReceipt extends SavedTransaction {
+  receiptId: string;
+  transactionIds: string[];
+}
+
+/** The receipt photo (base64 and mimeType, JPEG only) and the business it is analyzed for. */
+interface AnalyzeReceiptPayload extends Partial<ReceiptImage> {
+  businessId: string;
+}
+
+/** analyzeReceipt's result: the fields the form is filled in with. */
+interface ReceiptAnalysis {
+  type: TransactionType;
+  /** yyyy-MM-dd, or null when unreadable or in the future. */
+  date: string | null;
+  amount: number;
+  vendor: string;
+  categoryId: string;
+  confidence: number;
+  receiptSummary?: ReceiptSummary;
+  items?: ReceiptLineItem[];
+  /** provider:model, recorded with the saved transaction. */
+  model?: string;
+}
+
+// ---- Settings ----
+
+interface IdPayload {
+  id: string;
+}
+
+interface CreateBusinessPayload {
+  nameTh: string;
+  nameEn: string;
+}
+
+interface CreateCategoryPayload {
+  businessId: string;
+  type: TransactionType;
+  nameTh: string;
+  nameEn: string;
+  keywords?: string;
+}
+
+interface UpdateCategoryPayload {
+  id: string;
+  patch: { nameTh?: string; nameEn?: string; keywords?: string; sortOrder?: number };
+}
+
+interface CreateUserPayload {
+  email: string;
+  displayName: string;
+  role: UserRole;
+}
+
+interface UpdateUserPayload {
+  email: string;
+  patch: { role?: UserRole; active?: boolean };
+}
+
+interface GeneralSettingsPayload {
+  weekStart: WeekStart;
+  timezone: string;
+  currency: string;
+}
+
+interface ListAiModelsPayload {
+  provider: string;
+  /** Skip the cached list. */
+  refresh?: boolean;
+}
+
+interface RegisterAiKeyPayload {
+  key: string;
+  /** Used only when the prefix of the key names no provider; 'custom' always wins. */
+  provider?: string;
+  /** For the custom provider: an https URL that is not a local or private host. */
+  baseUrl?: string;
+}
+
+interface AiProviderSummary {
+  id: string;
+  label: string;
+  registered: boolean;
+  /** Last four characters of the stored key, or ''. The key itself never leaves the server. */
+  last4: string;
+}
+
+interface AdminData {
+  businesses: { id: string; nameTh: string; nameEn: string; active: boolean; sortOrder: number }[];
+  categories: CategoryRow[];
+  users: UserRow[];
+  aiProviders: AiProviderSummary[];
+  generalSettings: GeneralSettings;
+  currencyOptions: { code: string; symbol: string; name: string }[];
+  /** The currency cannot change once any transaction exists. */
+  currencyLocked: boolean;
+  aiSettings: { provider: string; model: string; effort: string; baseUrl: string };
+}
+
+interface AiKeyRegistration extends AiProviderSummary {
+  /** The provider came from the key's prefix rather than the manual choice. */
+  detected: boolean;
+  baseUrl: string;
+}
+
+interface AiConnectionTest {
+  provider: string;
+  model: string;
+  effort: string;
+  usage: object;
+  stopReason: string;
+}
+
+// ---- Editor-only tools ----
+
+interface DuplicateReceiptItemsReport {
+  sameLineCount: number;
+  sameLine: { receiptId: string; lineNo: number; itemIds: string[] }[];
+  unlinkedCount: number;
+  unlinked: { transactionId: string; receiptId: string; itemIds: string[] }[];
+}
+
+/** An AI provider, model and effort level (updateAiSettings, compareReceiptModels). */
+interface ReceiptModelTarget {
+  provider: string;
+  model: string;
+  effort: string;
+}
+
+interface ReceiptModelComparisonRequest {
+  /** Drive file id of a stored receipt image. */
+  fileId: string;
+  businessId: string;
+  /** 1-6 provider/model pairs. */
+  targets: ReceiptModelTarget[];
+}
+
+interface ReceiptModelComparison extends ReceiptModelTarget {
+  ok?: boolean;
+  error?: string;
+  vendor?: string;
+  date?: string | null;
+  amount?: number;
+  categoryId?: string;
+  confidence?: number;
+  items?: { name: string; quantity: number | null | ''; finalAmountSatang: SatangInput; categoryId: string }[];
+  seconds?: number;
+}
+
+// ---- The function lists ----
+
+/** Functions src/ui/*.html calls with apiRequest(name, args) (google.script.run). */
+interface ClientApi {
+  getBootstrap: () => ApiResponse<Bootstrap>;
+  getDashboard: (params: DashboardParams) => ApiResponse<Dashboard>;
+  listTransactions: (params: ListTransactionsParams) => ApiResponse<TransactionList>;
+  getTransactionDetail: (id: string) => ApiResponse<TransactionDetail>;
+  createTransaction: (payload: TransactionPayload) => ApiResponse<SavedTransaction>;
+  updateTransaction: (id: string, patch: TransactionPatch) => ApiResponse<SavedTransaction>;
+  deleteTransaction: (id: string, expectedUpdatedAt: string) => ApiResponse<{ id: string }>;
+  analyzeReceipt: (payload: AnalyzeReceiptPayload) => ApiResponse<ReceiptAnalysis>;
+  getProfitLoss: (params: ProfitLossParams) => ApiResponse<ProfitLoss>;
+  getAdminData: () => ApiResponse<AdminData>;
+  createBusiness: (payload: CreateBusinessPayload) => ApiResponse<{ id: string }>;
+  archiveBusiness: (payload: IdPayload) => ApiResponse<{ id: string }>;
+  createCategory: (payload: CreateCategoryPayload) => ApiResponse<{ id: string }>;
+  updateCategory: (payload: UpdateCategoryPayload) => ApiResponse<{ id: string }>;
+  archiveCategory: (payload: IdPayload) => ApiResponse<{ id: string }>;
+  createUser: (payload: CreateUserPayload) => ApiResponse<{ email: string }>;
+  updateUser: (payload: UpdateUserPayload) => ApiResponse<{ email: string }>;
+  updateGeneralSettings: (payload: GeneralSettingsPayload) => ApiResponse<GeneralSettings>;
+  listAiModels: (payload: ListAiModelsPayload) => ApiResponse<{ models: AiModel[] }>;
+  registerAiKey: (payload: RegisterAiKeyPayload) => ApiResponse<AiKeyRegistration>;
+  updateAiSettings: (payload: ReceiptModelTarget) => ApiResponse<AiConnectionTest>;
+}
+
+/** Public functions the client does not call: the web app entry and owner tools run from the Apps Script editor. */
+interface EditorApi {
+  doGet: () => GoogleAppsScript.HTML.HtmlOutput;
+  runEnsureSchema: () => ApiResponse<Record<string, never>>;
+  findDuplicateReceiptItems: () => ApiResponse<DuplicateReceiptItemsReport>;
+  /** Without targets in the payload, the AI_COMPARE_CONFIG script property is read. */
+  compareReceiptModels: (payload?: ReceiptModelComparisonRequest) => ApiResponse<{ fileId: string; businessId: string; results: ReceiptModelComparison[] }>;
+}
+
+type ServerApi = ClientApi & EditorApi;
