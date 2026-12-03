@@ -42,7 +42,7 @@ const clientOutput = path.join(root, 'tests', 'types', 'client.generated.d.ts');
 const clientDir = fs.mkdtempSync(path.join(os.tmpdir(), 'client-types-'));
 try {
   execFileSync(process.execPath, [tsc, '-p', path.join(root, 'src', 'client', 'tsconfig.json'), '--declaration', '--emitDeclarationOnly', '--outDir', clientDir], { stdio: 'inherit' });
-  const declarations = fs.readdirSync(clientDir).filter((name) => /^[a-z-]+\.d\.ts$/.test(name)).sort()
+  const declarations = fs.readdirSync(clientDir).filter((name) => /^[a-z0-9-]+\.d\.ts$/.test(name)).sort()
     .map((name) => fs.readFileSync(path.join(clientDir, name), 'utf8'));
   // In the page a top-level function is a writable global (tests replace some, e.g. apiRequest), so every name is
   // declared as a var with the type of its declaration, kept in the ClientGlobals namespace.
