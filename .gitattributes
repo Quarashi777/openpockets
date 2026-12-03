@@ -1,2 +1,4 @@
-# Keep Apps Script sources compatible with the LF-only lint after Windows checkout.
-src/** text eol=lf
+# Every text file is stored and checked out with LF, so a Windows checkout does not turn docs, tests or scripts into
+# CRLF (and the LF-only lint of src/ keeps passing). Git decides which files are text; images stay binary.
+* text=auto eol=lf
+*.png binary
