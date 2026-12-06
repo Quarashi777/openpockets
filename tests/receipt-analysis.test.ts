@@ -248,5 +248,5 @@ test('a reply with a sentence around the JSON or a fenced block still parses, an
     assert.equal(s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }).ok, true, text);
   }
   const s = subject({ content: [{ text: 'no json here' }] });
-  assert.equal(s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }).error?.code, 'AI_FAILED');
+  assert.equal((s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }) as ApiFailure).error.code, 'AI_FAILED');
 });
