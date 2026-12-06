@@ -13,8 +13,8 @@
 
 1. スプレッドシートの「拡張機能 → Apps Script」を開く
 2. ローカルで `npx clasp login` を実行し、本人のブラウザでGoogle認証を完了する
-3. リポジトリ直下に、対象プロジェクトのScript IDと `"rootDir": "src"` を持つ `.clasp.json` を作る（このファイルはGit管理しない）
-4. `npx clasp status` で送信対象を確認し、`npx clasp push` 後にApps Scriptエディタで反映を確認する
+3. リポジトリ直下に、対象プロジェクトのScript IDと `"rootDir": "dist"` を持つ `.clasp.json` を作る（このファイルはGit管理しない）。`src/` は TypeScript なので、`npm run build` で作った `dist/` を送る
+4. `npm run build` の後、`npx clasp status` で送信対象を確認し、`npx clasp push` 後にApps Scriptエディタで反映を確認する
 5. プロジェクトの設定 → スクリプト プロパティに以下を追加
 
 | プロパティ名 | 値 |

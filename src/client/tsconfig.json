@@ -1,0 +1,22 @@
+{
+  // The browser scripts of the web app (src/client/*.ts). Like the server code they are global scripts without
+  // import/export: index.html includes them one after another, so they share one global scope. scripts/build.ts
+  // compiles them and wraps each in <script> as dist/ui/<name>.html, the file include_('ui/<name>') reads.
+  "compilerOptions": {
+    // Emitted as written (no syntax is rewritten).
+    "target": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // The app's shared types (src/types) use the GoogleAppsScript namespace.
+    "types": ["google-apps-script"],
+    "module": "preserve",
+    "moduleDetection": "legacy",
+    "strict": true,
+    "rootDir": ".",
+    "newLine": "lf",
+    "noEmitOnError": true,
+    // The Apps Script types declare a global MimeType that the DOM types also declare differently; src/types is checked
+    // by the server config.
+    "skipLibCheck": true
+  },
+  "include": ["*.ts", "../types/models.d.ts", "../types/api.d.ts"]
+}

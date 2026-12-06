@@ -54,8 +54,8 @@ An app that records and visualizes the income and expenses of a household and sm
 
 You can also put an entry page with the logo icon (a launcher) on GitHub Pages and add that to your home screen instead. The template is in [docs/launcher/](docs/launcher/).
 
-1. Copy `index.html` and `apple-touch-icon-180.png` from `docs/launcher/` to your own public repository.
-2. Change `APP_URL` at the top of `index.html` to your own web app URL (**change this to your URL**).
+1. Set `APP_URL` in `docs/launcher/config.ts` to your own web app URL (**change this to your URL**), then run `npm run build`.
+2. Copy `index.html` and `apple-touch-icon-180.png` from `docs/launcher/dist/` to your own public repository.
 3. Turn on GitHub Pages, open the published URL in Safari on your iPhone, and choose "Add to Home Screen".
 
 See [docs/launcher/README.md](docs/launcher/README.md) for detailed steps.
@@ -66,6 +66,28 @@ See [docs/launcher/README.md](docs/launcher/README.md) for detailed steps.
 - **Your app URL appears** on the public GitHub Pages page. Even if someone knows the URL, they still need to sign in with a Google account and be registered in the `users` sheet to use the app.
 
 Choose whichever you prefer: "full screen + first-letter icon" (the basic steps) or "with bars + logo icon" (the launcher).
+
+## Development (TypeScript)
+
+All code is TypeScript. `tsc` compiles it file by file to JavaScript (no bundler).
+
+| Location | Contents |
+|---|---|
+| `src/*.ts` | Apps Script server code. Built to `dist/*.js` |
+| `src/client/*.ts` | Browser scripts. Built to `dist/ui/<name>.html` (one `<script>`), loaded with `include_('ui/<name>')` |
+| `src/types/` | Data shapes and the argument and return types of the functions the screen calls |
+| `spike/setup-split/` | Verification kit. Built to `spike/setup-split/dist/Code.js` |
+| `docs/launcher/` | Launcher. Built to `docs/launcher/dist/index.html` |
+| `tests/`, `scripts/` | Tests and build/check scripts (Node.js strips the types and runs them directly) |
+
+- `npm ci`: install dependencies (also installs the Playwright browser)
+- `npm run build`: create `dist/`. `dist/` is not committed
+- `npm run typecheck` / `npm test` / `npm run lint`: type check, tests, checks
+- To push with clasp, set `rootDir` in `.clasp.json` to `dist` and build before pushing
+
+### File encoding
+
+Edit files that contain Japanese or Thai only in ways that read and write UTF-8 without BOM and LF line endings (an editor, or Node.js fs with `'utf8'`). Do not rewrite them with Windows PowerShell 5.1 `Set-Content` / `Out-File` / `>`, or with sed or perl one-liners. Run `npm run lint` (which includes the encoding check) after editing.
 
 ## Documentation
 

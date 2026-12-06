@@ -2,10 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>
-// Set this to your own web app URL: https://script.google.com/macros/s/<your deployment ID>/exec
-var APP_URL = '';
-</script>
+<!-- script: config -->
 <title>OpenPockets</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,13 +12,7 @@ var APP_URL = '';
 <meta name="theme-color" content="#0E2B28">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png">
 <link rel="icon" type="image/png" href="apple-touch-icon-180.png">
-<script>
-// Launched from the home screen: go straight to the app without showing the guide.
-if (navigator.standalone === true && APP_URL) {
-  document.documentElement.className = 'launching';
-  location.replace(APP_URL);
-}
-</script>
+<!-- script: redirect -->
 <style>
 html,body{margin:0;min-height:100%;background:#0E2B28}
 html.launching body{visibility:hidden}
@@ -39,15 +30,6 @@ a{display:inline-block;margin-top:8px;padding:12px 20px;border-radius:999px;back
 <p id="guide" hidden>In Safari, tap Share, then “Add to Home Screen”.</p>
 <a id="open-app" hidden>Open the app</a>
 <p id="not-set" hidden>Set APP_URL in index.html to your web app URL.</p>
-<script>
-if (APP_URL) {
-  document.getElementById('guide').hidden = false;
-  var link = document.getElementById('open-app');
-  link.href = APP_URL;
-  link.hidden = false;
-} else {
-  document.getElementById('not-set').hidden = false;
-}
-</script>
+<!-- script: page -->
 </body>
 </html>

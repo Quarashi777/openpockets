@@ -1,0 +1,20 @@
+{
+  // The launcher page's scripts (docs/launcher/*.ts). Like the app's browser scripts they are global scripts without
+  // import/export, in the order index.html names them (<!-- script: <name> -->), so they share one global scope.
+  // scripts/build.ts compiles them into docs/launcher/dist/index.html.
+  "compilerOptions": {
+    // Emitted as written (no syntax is rewritten).
+    "target": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "module": "preserve",
+    "moduleDetection": "legacy",
+    "strict": true,
+    "rootDir": ".",
+    "newLine": "lf",
+    "noEmitOnError": true,
+    "skipLibCheck": false
+  },
+  "include": ["*.ts"],
+  "exclude": ["dist"]
+}

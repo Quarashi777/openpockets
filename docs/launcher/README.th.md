@@ -9,10 +9,10 @@
 ## วิธีใช้
 
 1. สร้าง repository ใหม่แบบ**สาธารณะ (public)** บน GitHub (การใช้ GitHub Pages ในแพ็กเกจฟรีต้องเป็น repository สาธารณะ)
-2. คัดลอก `index.html` และ `apple-touch-icon-180.png` จากโฟลเดอร์นี้ไปไว้ที่ root ของ repository นั้น
-3. ใส่ URL ของ web app ของคุณ (`https://script.google.com/macros/s/<deployment ID>/exec`) ไว้ใน `''` ของ `var APP_URL = '';` ที่ส่วนต้นของ `index.html` แล้ว commit และ push
+2. ใส่ URL ของ web app ของคุณ (`https://script.google.com/macros/s/<deployment ID>/exec`) ไว้ใน `''` ของ `var APP_URL: string = '';` ในไฟล์ `config.ts` ของโฟลเดอร์นี้ แล้วรัน `npm run build` ที่ root ของ repository นี้ จะได้ `index.html` และ `apple-touch-icon-180.png` ใน `docs/launcher/dist/` (สคริปต์จะถูกแปลงจาก TypeScript และใส่ไว้ใน `index.html`)
+3. คัดลอก `index.html` และ `apple-touch-icon-180.png` จาก `docs/launcher/dist/` ไปไว้ที่ root ของ repository นั้น แล้ว commit และ push
 4. ที่ **Settings → Pages** ของ repository ตั้ง Source เป็น "Deploy from a branch" ตั้ง Branch เป็น `main` และตั้งโฟลเดอร์เป็น `/ (root)` แล้วกดบันทึก (Save)
 5. รอสักครู่ แล้วเปิด URL ที่เผยแพร่ (`https://<username>.github.io/<repository name>/`) ใน Safari บน iPhone หน้าเว็บจะแสดงโลโก้และคำแนะนำโดยไม่ย้ายไปไหน
 6. กด แชร์ → "เพิ่มไปยังหน้าจอโฮม" เมื่อเปิดจากไอคอนที่เพิ่มไว้ จะย้ายไปที่แอป
 
-ถ้าเปิดหน้าเว็บโดยที่ `APP_URL` ยังว่างอยู่ จะแสดงข้อความ "Set APP_URL in index.html to your web app URL." และจะไม่ย้ายไปไหน
+ถ้าเปิดหน้าเว็บโดยที่ `APP_URL` ยังว่างอยู่ จะแสดงข้อความ "Set APP_URL in index.html to your web app URL." และจะไม่ย้ายไปไหน (ใส่ URL ใน `config.ts` แล้ว build ใหม่อีกครั้ง)

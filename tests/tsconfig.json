@@ -1,0 +1,24 @@
+{
+  // Type check of the tests (npm run typecheck). Node runs the .ts files as they are: it strips the types and does not
+  // check them, so nothing is emitted here. scripts/tsconfig.json extends this file.
+  "compilerOptions": {
+    "target": "ES2024",
+    // DOM: callbacks given to page.evaluate run in the browser, and Playwright's own types use the DOM types.
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    // google-apps-script: the app's types and the server functions use its GoogleAppsScript namespace.
+    "types": ["node", "google-apps-script"],
+    "module": "nodenext",
+    "noEmit": true,
+    // Node needs the .ts extension in relative imports and runs only syntax it can strip (no enum, no namespace code).
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    // The Apps Script types declare a global MimeType that the DOM types also declare, differently. The declaration files
+    // read here are checked where they come from (src/types and the generated file by tsconfig.json, src/client's by
+    // src/client/tsconfig.json); the tests keep their own declarations in .ts files, which are always checked.
+    "skipLibCheck": true
+  },
+  // The app's shared types and the generated declarations of the app (scripts/generate-test-types.ts).
+  "include": ["**/*.ts", "../src/types/models.d.ts", "../src/types/api.d.ts", "../src/client/types.d.ts", "../src/client/chart-types.d.ts"]
+}

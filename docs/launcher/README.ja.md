@@ -9,10 +9,10 @@ iPhone のホーム画面に OpenPockets のロゴのアイコンで追加する
 ## 使い方
 
 1. GitHub で新しい**公開**リポジトリを作る（GitHub Pages を無料プランで使うには公開リポジトリが必要）。
-2. このフォルダの `index.html` と `apple-touch-icon-180.png` を、そのリポジトリのルートにコピーする。
-3. `index.html` の冒頭にある `var APP_URL = '';` の `''` の中に、自分の Web アプリの URL（`https://script.google.com/macros/s/<デプロイID>/exec`）を入れて、コミット・push する。
+2. このフォルダの `config.ts` にある `var APP_URL: string = '';` の `''` の中に、自分の Web アプリの URL（`https://script.google.com/macros/s/<デプロイID>/exec`）を入れ、リポジトリ直下で `npm run build` を実行する。`docs/launcher/dist/` に `index.html` と `apple-touch-icon-180.png` ができる（スクリプトは TypeScript から変換されて `index.html` に入る）。
+3. `docs/launcher/dist/` の `index.html` と `apple-touch-icon-180.png` を、そのリポジトリのルートにコピーして、コミット・push する。
 4. リポジトリの **Settings → Pages** で、Source を「Deploy from a branch」、Branch を `main`、フォルダを `/ (root)` にして保存する。
 5. 数分後に表示される公開 URL（`https://<ユーザー名>.github.io/<リポジトリ名>/`）を、iPhone の Safari で開く。移動せずにロゴと案内が表示される。
 6. 共有 →「ホーム画面に追加」を押す。追加したアイコンから起動すると、アプリへ移動する。
 
-`APP_URL` が空のまま開くと、「Set APP_URL in index.html to your web app URL.」と表示され、移動しません。
+`APP_URL` が空のまま開くと、「Set APP_URL in index.html to your web app URL.」と表示され、移動しません（`config.ts` に URL を入れてから、もう一度ビルドしてください）。

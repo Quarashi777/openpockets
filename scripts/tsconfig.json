@@ -1,0 +1,5 @@
+{
+  // Type check of the build scripts (npm run typecheck); Node runs them as they are, like the tests.
+  "extends": "../tests/tsconfig.json",
+  "include": ["*.ts"]
+}
