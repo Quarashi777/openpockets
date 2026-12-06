@@ -23,7 +23,7 @@
 
    APIキーは、ここに書かずに、デプロイ後に Web アプリの設定 > `การตั้งค่า AI` > `1. ลงทะเบียน API key` から登録してもよい（owner のみ）。キーの先頭の文字で接続先を判別し、その接続先のモデル一覧APIで確かめてから、接続先ごとのプロパティ（`GEMINI_API_KEY`、`OPENAI_API_KEY` など）に保存する。詳細は `22-multi-provider-ai-design.md`
 
-6. エディタの関数選択で `setupOpenPockets` を選んで2回実行する（初回は権限承認。2回目で重複なしを確認）。シートができ、実行したアカウントが `users` に owner として1行入る。実行ログに `{"ok":true,...}` が出れば成功。末尾が`_`の関数（`initializeSheets_` など）はエディタの関数選択に出ない。`setupOpenPockets` はブラウザからも呼べるため、有効な owner がいる場合は owner だけが実行できる（`users` が空のときは、実行した人が最初の owner になる）。列の追加などの移行は `runEnsureSchema`（ownerのみ実行可）を使う。
+6. エディタの関数選択で `setupOpenPockets` を選んで2回実行する（初回は権限承認。2回目で重複なしを確認）。シートができ、実行したアカウントが `users` に owner として1行入る。実行ログに `{"ok":true,...}` が出れば成功。末尾が`_`の関数（`initializeSheets_` など）はエディタの関数選択に出ない。`setupOpenPockets` はブラウザからも呼べるため、`users` に行があれば有効な owner だけが実行できる。`users` が空のときは、実行した人が最初の owner になるので、`users` の行を全部消さないこと。列の追加などの移行は `runEnsureSchema`（ownerのみ実行可）を使う。
 7. `settings` シートの `drive_root_folder_id` に、手順1で控えた `receipts` フォルダIDを入れる
 8. Web アプリの設定 > `การตั้งค่า AI` で、使う接続先とモデルを選んで `ทดสอบและบันทึก` を押し、接続テストが通ることを確認する（`settings` の `ai_provider`、`ai_model`、`ai_effort`、`ai_thinking` に保存される）
 

@@ -64,3 +64,18 @@ test('an empty users sheet takes the runner as the first owner', () => {
   assert.equal(s.context.setupOpenPockets().ok, true);
   assert.deepEqual(users.values.slice(1).map((row) => row.slice(0, 4)), [['first@example.com', 'first@example.com', 'owner', true]]);
 });
+
+test('a users sheet with rows but no active owner lets nobody run it', () => {
+  const s = subject();
+  s.context.setupOpenPockets();
+  s.context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true });
+  const users = s.spreadsheet.getSheetByName('users')!;
+  users.values[1][3] = false;
+  s.spreadsheet.sheets.splice(s.spreadsheet.sheets.findIndex((sheet) => sheet.name === 'receipts'), 1);
+  const before = s.snapshot();
+  for (const email of ['owner@example.com', 'member@example.com', 'stranger@example.com']) {
+    s.as(email);
+    assert.equal((s.context.setupOpenPockets() as ApiFailure).error.code, 'UNAUTHORIZED');
+    assert.equal(s.snapshot(), before);
+  }
+});
