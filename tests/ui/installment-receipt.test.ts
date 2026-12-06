@@ -66,3 +66,29 @@ test('installment rows show their receipt read-only, saving the first keeps 6,32
     await browser.close();
   }
 });
+
+test('saved receipt thumbnails load through getReceiptImage by transaction, never from drive.google.com', async () => {
+  const asked: unknown[] = [];
+  const { page, browser } = await openApp({
+    seed: (server) => { seedInstallments(server); seedPlainReceipt(server); },
+    intercept: (name, args, server) => {
+      if (name !== 'getReceiptImage') return undefined;
+      asked.push(args[0]);
+      // Cast: a Drive fake with only the calls getReceiptImage makes.
+      (server as unknown as { DriveApp: unknown }).DriveApp = { getFileById: () => ({ getBlob: () => ({ getContentType: () => 'image/png', getBytes: () => [137, 80, 78, 71] }) }) };
+      return undefined;
+    }
+  });
+  const driveRequests: string[] = [];
+  page.on('request', (request) => { if (/drive.google.com/.test(request.url())) driveRequests.push(request.url()); });
+  try {
+    await openListed(page, 'n2', '2026-11-13');
+    await page.waitForFunction(() => (document.getElementById('receipt-reference-image') as HTMLImageElement).src.startsWith('data:image/png;base64,'));
+    await openListed(page, 'p1', '2026-10-12');
+    await page.waitForFunction(() => (document.getElementById('receipt-preview') as HTMLImageElement).src.startsWith('data:image/png;base64,'));
+    assert.deepEqual(asked, [{ transactionId: 'n2' }, { transactionId: 'p1' }]);
+    assert.deepEqual(driveRequests, []);
+  } finally {
+    await browser.close();
+  }
+});

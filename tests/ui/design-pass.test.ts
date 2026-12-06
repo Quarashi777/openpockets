@@ -6,12 +6,8 @@ import vm from 'node:vm';
 
 const ui = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui');
 
-test('a saved receipt shows Drive\'s thumbnail of the file instead of the viewer page link', () => {
-  const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
-  vm.runInContext(fs.readFileSync(path.join(ui, 'app.html'), 'utf8').replace(/<\/?script>/g, ''), context);
-  assert.equal(context.receiptThumbnailUrl('https://drive.google.com/file/d/1AbC-d_9/view?usp=drivesdk'), 'https://drive.google.com/thumbnail?id=1AbC-d_9&sz=w1000');
-  assert.equal(context.receiptThumbnailUrl('https://drive.google.com/open?id=XyZ_1'), 'https://drive.google.com/thumbnail?id=XyZ_1&sz=w1000');
-  assert.equal(context.receiptThumbnailUrl('data:image/jpeg;base64,AAAA'), 'data:image/jpeg;base64,AAAA');
+test('saved receipt images never load from drive.google.com directly (iOS blocks its third-party cookies in the app frame)', () => {
+  for (const file of ['app.html', 'receipt.html', 'index.html']) assert.doesNotMatch(fs.readFileSync(path.join(ui, file), 'utf8'), /drive\.google\.com\/thumbnail/, file);
 });
 
 test('every button in the page belongs to the shared button family', () => {

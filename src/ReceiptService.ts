@@ -294,3 +294,40 @@ function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string):
     throw appError_('RECEIPT_STORAGE_ACCESS', 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
   }
 }
+
+// Returns the stored receipt image for the form's thumbnails. The client names a transaction, never a file id, so only
+// the image attached to a record that appears in the shared list can be read. iOS blocks the third-party Google cookies
+// the drive.google.com/thumbnail URL needs inside the app frame, so the bytes come through here.
+const RECEIPT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
+function getReceiptImage(params: ReceiptImageParams): ApiResponse<ReceiptImageData> {
+  return apiCall_(function () {
+    requireUser_();
+    const transactionId = String(params && params.transactionId || '');
+    const invalid = () => appError_('VALIDATION_ERROR', 'ไม่พบรูปใบเสร็จ');
+    if (!transactionId) throw invalid();
+    const transaction = findById_('transactions', transactionId);
+    if (!transaction || transaction.status !== 'active') throw invalid();
+    const committed = (row: TransactionRow) => row.commitState === '' || row.commitState === 'committed';
+    const receiptCommitted = (row: TransactionRow) => !row.receiptId || (() => { const receipt = findById_('receipts', row.receiptId); return Boolean(receipt && receipt.status === 'active' && receipt.commitState === 'committed'); })();
+    if (!committed(transaction) || !receiptCommitted(transaction)) throw invalid();
+    let owner: TransactionRow | null = transaction;
+    // A later installment row shows the first row's receipt, as the list does.
+    if (!transaction.receiptFileId && isInstallment_(transaction) && !transaction.receiptId) {
+      owner = readAll_('transactions').find((row) => isInstallment_(row) && row.receiptId && row.status === 'active' &&
+        row.requestId === transaction.requestId && row.businessId === transaction.businessId) || null;
+      if (!owner || !committed(owner) || !receiptCommitted(owner)) throw invalid();
+    }
+    const fileId = String(owner.receiptFileId || '');
+    if (!fileId) throw invalid();
+    let blob: GoogleAppsScript.Base.Blob;
+    try { blob = DriveApp.getFileById(fileId).getBlob(); } catch (error) {
+      logReceiptStorageIssue_('image_read', error);
+      throw appError_('RECEIPT_IMAGE_UNAVAILABLE', 'โหลดรูปไม่ได้ กรุณาเปิดใน Google Drive');
+    }
+    const mimeType = String(blob.getContentType() || '');
+    const bytes = blob.getBytes();
+    if (!/^image\//.test(mimeType) || bytes.length > RECEIPT_IMAGE_MAX_BYTES) throw appError_('RECEIPT_IMAGE_UNAVAILABLE', 'โหลดรูปไม่ได้ กรุณาเปิดใน Google Drive');
+    return { mimeType: mimeType, base64: Utilities.base64Encode(bytes) };
+  });
+}

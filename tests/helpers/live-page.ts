@@ -51,7 +51,7 @@ function buildServer() {
   const context = loadAppsScript(FILES.map((name) => path.join(root, 'dist', name)), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets,
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
-    Utilities: { formatDate: (date: Date, zone: string, pattern: string) => pattern === 'XXX' ? (new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }).formatToParts(date).find((part) => part.type === 'timeZoneName')!.value.slice(3) || 'Z') : '2026-10-13T12:00:00+07:00', getUuid: () => Math.random().toString(36).slice(2) },
+    Utilities: { formatDate: (date: Date, zone: string, pattern: string) => pattern === 'XXX' ? (new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }).formatToParts(date).find((part) => part.type === 'timeZoneName')!.value.slice(3) || 'Z') : '2026-10-13T12:00:00+07:00', getUuid: () => Math.random().toString(36).slice(2), base64Encode: (bytes: number[]) => Buffer.from(bytes).toString('base64') },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
     console
