@@ -58,8 +58,9 @@ function getDashboard(params: DashboardParams): ApiResponse<Dashboard> {
     const categories = context.categories;
     const period = getPeriod_(params.range, params.anchorDate, generalSettingsFrom_(context.settings!.reduce((result: SettingsMap, item) => { result[item.key] = item.value; return result; }, {})).weekStart);
     const committedReceipts = committedReceiptIdsFrom_(context.receipts);
+    const waiting = waitingInstallmentIds_(context.transactions, (transaction) => committedTransaction_(transaction, committedReceipts));
     const transactions = context.transactions.filter((transaction) =>
-      committedTransaction_(transaction, committedReceipts) && (params.businessId === 'ALL' || transaction.businessId === params.businessId));
+      committedTransaction_(transaction, committedReceipts) && !waiting[transaction.id] && (params.businessId === 'ALL' || transaction.businessId === params.businessId));
     const receiptItems = context.receiptItems;
     const productNamesByTransactionId = productNamesByTransactionId_(receiptItems);
     const aggregate = aggregateDashboard_(transactions, period);
@@ -110,7 +111,9 @@ function getProfitLoss(params: ProfitLossParams): ApiResponse<ProfitLoss> {
     const businesses = readAll_('businesses').sort((a,b)=>Number(a.sortOrder)-Number(b.sortOrder));
     if (params.businessId !== 'ALL' && !businesses.some((item)=>item.id===params.businessId)) throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     const committedReceipts = committedReceiptIds_();
-    const monthTransactions = readAll_('transactions').filter((item)=>committedTransaction_(item,committedReceipts)&&String(item.date).slice(0,7)===params.month);
+    const allTransactions = readAll_('transactions');
+    const waiting = waitingInstallmentIds_(allTransactions,(item)=>committedTransaction_(item,committedReceipts));
+    const monthTransactions = allTransactions.filter((item)=>committedTransaction_(item,committedReceipts)&&!waiting[item.id]&&String(item.date).slice(0,7)===params.month);
     const usedIds = monthTransactions.map((item)=>item.businessId);
     const columns = businesses.filter((item)=>params.businessId==='ALL'?(isTrue_(item.active)||usedIds.indexOf(item.id)>=0):item.id===params.businessId).map((item)=>({businessId:item.id,nameTh:item.nameTh}));
     const columnIds = columns.map((item)=>item.businessId);

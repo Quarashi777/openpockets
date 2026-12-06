@@ -23,6 +23,20 @@ function installmentSourcesByKey_(transactions: TransactionRow[]): Record<string
   }, {});
 }
 
+// Ids of later installment rows whose purchase is not committed yet. The first row (or its receipt) is committed last,
+// so a split stopped part way lists none of its rows. The source is the receipt row from installmentSourcesByKey_ or,
+// for a manual purchase, its first row, which is written before its copies.
+function waitingInstallmentIds_(transactions: TransactionRow[], isCommitted: (transaction: TransactionRow) => boolean): Record<string, boolean> {
+  const active = transactions.filter((row) => row.status === 'active');
+  const sources = installmentSourcesByKey_(active);
+  active.forEach((row) => { if (!row.receiptId && !sources[row.requestId + '|' + row.businessId]) sources[row.requestId + '|' + row.businessId] = row; });
+  return active.reduce((result: Record<string, boolean>, row) => {
+    const source = sources[row.requestId + '|' + row.businessId];
+    if (isInstallment_(row) && !row.receiptId && source !== row && !isCommitted(source)) result[row.id] = true;
+    return result;
+  }, {});
+}
+
 // Later installment rows borrow the first row's product names and receipt link for display only.
 function transactionForClient_(transaction: TransactionRow, businesses: BusinessRow[], categories: CategoryRow[], users: UserRow[], productNamesByTransactionId: Record<string, string[]>, installmentSources: Record<string, TransactionRow>): ClientTransaction {
   const source = isInstallment_(transaction) && !transaction.receiptId ? (installmentSources || {} as Record<string, TransactionRow>)[transaction.requestId + '|' + transaction.businessId] : null;
@@ -75,9 +89,10 @@ function listTransactions(params: ListTransactionsParams): ApiResponse<Transacti
     const productNamesByTransactionId = productNamesByTransactionId_(context.receiptItems);
     const committedReceipts = committedReceiptIds_(context.receipts);
     const installmentSources = installmentSourcesByKey_(context.transactions.filter((transaction) => transactionIsCommitted_(transaction, committedReceipts)));
+    const waiting = waitingInstallmentIds_(context.transactions, (transaction) => transactionIsCommitted_(transaction, committedReceipts));
     const filtered = context.transactions.filter((transaction) =>
       transaction.status === 'active' &&
-      transactionIsCommitted_(transaction, committedReceipts) &&
+      transactionIsCommitted_(transaction, committedReceipts) && !waiting[transaction.id] &&
       transaction.date >= params.from && transaction.date <= params.to &&
       (params.businessId === 'ALL' || transaction.businessId === params.businessId) &&
       (!params.type || transaction.type === params.type) &&
