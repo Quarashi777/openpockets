@@ -64,6 +64,7 @@ function dashboardRequiredHeaders_(sheetName: string): string[] {
 }
 
 function readDashboardBatch_(sheetNames: SheetName[], authorize?: (users: UserRow[]) => AppUser): DashboardContext {
+  if (authorize) requireSetup_();
   const valueRanges = batchGetValues_(SpreadsheetApp.getActiveSpreadsheet().getId(), sheetNames.map((name) => DASHBOARD_BATCH_RANGES_[name]));
   if (valueRanges.length !== sheetNames.length) throw dashboardReadError_();
   // Keyed by the camelCase sheet name (receipt_items -> receiptItems); only the sheets asked for are present.

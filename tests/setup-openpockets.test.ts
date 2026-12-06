@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
-import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
 
 const dist = (name: string) => path.resolve(import.meta.dirname, '..', 'dist', name);
 
@@ -10,8 +10,8 @@ function subject() {
   const spreadsheet = new FakeSpreadsheet();
   const logs: string[] = [];
   let email = 'owner@example.com';
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js'].map(dist), {
-    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => email }) },
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js'].map(dist), {
+    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets: createSheetsService(spreadsheet), Date, Session: { getActiveUser: () => ({ getEmail: () => email }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: { getUuid: () => 'uuid', formatDate: () => '2026-09-10T12:00:00+07:00' },
     console: { log: (text: string) => logs.push(String(text)), warn() {}, error: (text: unknown) => logs.push('error ' + String(text)) }
@@ -108,8 +108,10 @@ test('some sheets without users: nobody becomes owner and nothing is added', () 
 test('before setup, the app endpoints ask for setupOpenPockets instead of failing with an internal error', () => {
   const s = subject();
   s.spreadsheet.insertSheet('Sheet1');
-  for (const name of ['getBootstrap', 'getAdminData', 'runEnsureSchema'] as const) {
-    const result = s.context[name]() as ApiFailure;
+  const calls: [string, () => ApiResponse<unknown>][] = [['getBootstrap', () => s.context.getBootstrap()], ['getAdminData', () => s.context.getAdminData()], ['runEnsureSchema', () => s.context.runEnsureSchema()],
+    ['getDashboard', () => s.context.getDashboard({ period: 'month', date: '2026-09-10' } as unknown as Parameters<typeof s.context.getDashboard>[0])], ['listTransactions', () => s.context.listTransactions({} as unknown as Parameters<typeof s.context.listTransactions>[0])]];
+  for (const [name, call] of calls) {
+    const result = call() as ApiFailure;
     assert.equal(result.ok, false, name);
     assert.equal(result.error.code, 'SETUP_REQUIRED', name);
     assert.match(result.error.message, /setupOpenPockets/, name);
