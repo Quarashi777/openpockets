@@ -10,6 +10,10 @@
 
 An app that records and visualizes the income and expenses of a household and small businesses (and any businesses added later) in one place.
 
+## Releases
+
+Download a release and read its notes on the [Releases](https://github.com/Quarashi777/openpockets/releases) page; changes are listed in [CHANGELOG.md](CHANGELOG.md). Versions before 1.0.0 are pre-releases and may change in incompatible ways.
+
 ## Concept (must-haves)
 
 - Easy to use, easy to read, understandable at a glance, and low effort
