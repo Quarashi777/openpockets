@@ -238,7 +238,9 @@ function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string):
   if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
   let stage = 'business_folder';
   try {
-    const business = findById_('businesses', payload.businessId)!;
+    const business = findById_('businesses', payload.businessId);
+    // An AppError passes through the catch below unchanged, so a missing row is not reported as a folder access problem.
+    if (!business) throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     let businessFolder: GoogleAppsScript.Drive.Folder | null = null;
     // The web app runs as the signed-in user. A stored folder id may point at a folder only the owner can open,
     // so a member falls back to the shared root/<business id> folder instead of failing.

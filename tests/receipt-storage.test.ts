@@ -1050,3 +1050,10 @@ test('a receipt split failing at the second copy leaves nothing listed and a ret
   assert.equal(context.readAll_('receipts').filter((row) => row.status === 'active').length, 1);
   assert.equal(context.readAll_('receipt_items').filter((row) => row.status === 'active').length, 1);
 });
+
+test('a business row that cannot be found while saving the image is reported as a missing business (#84)', () => {
+  const { context, root } = subject({ log() {}, warn() {}, error() {} });
+  assert.throws(() => context.saveReceiptImage_({ businessId: 'no_such_business', date: '2026-09-10', image: { base64: 'AAAA', mimeType: 'image/jpeg' } } as Parameters<Context['saveReceiptImage_']>[0], 'tx-1'),
+    (error: AppError) => error.code === 'VALIDATION_ERROR' && error.message === 'ไม่พบบัญชีนี้');
+  assert.equal(root.folders.length, 0);
+});
