@@ -18,8 +18,8 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npm ci # postinstall installs Chromium with its system libraries
+      - run: npm run typecheck
       - run: npm test
       - run: npm run lint
       - run: npm run build

@@ -63,27 +63,28 @@
 
 ## 2.7 コード構成（Apps Script プロジェクト）
 
-`src/` 配下に置き、claspで同期する。
+`src/` 配下に TypeScript で置き、`npm run build` で `dist/` に変換して、`dist/` を clasp で同期する（`dist/` は Git 管理しない）。
 
 ```
 src/
   appsscript.json        マニフェスト（タイムゾーン、スコープ）
-  Code.gs                doGet / include ヘルパー / ルーティング
-  Config.gs              定数、シート名、Script Properties取得
-  SheetRepo.gs           シート読み書きの共通処理（CRUDの土台）
-  TransactionService.gs  取引のCRUD・バリデーション
-  DashboardService.gs    集計（日/週/月）、損益表
-  MasterService.gs       簿帳・カテゴリ・ユーザーのCRUD
-  ReceiptService.gs      Drive保存、レシート解析（プロンプト・正規化）、比較用の compareReceiptModels
-  AiProviders.gs         AI接続の共通部分（接続先一覧、キーの登録・判別、モデル一覧のキャッシュ、HTTP呼び出し）
-  AiProviderAnthropic.gs Anthropic 用のリクエスト組み立てと応答の読み取り
-  AiProviderGemini.gs    Google Gemini 用
-  AiProviderOpenAiCompat.gs OpenAI互換（OpenAI / xAI / OpenRouter / カスタムURL）用
+  Code.ts                doGet / include ヘルパー / ルーティング
+  Config.ts              定数、シート名、Script Properties取得
+  SheetRepo.ts           シート読み書きの共通処理（CRUDの土台）
+  TransactionService.ts  取引のCRUD・バリデーション
+  DashboardService.ts    集計（日/週/月）、損益表
+  MasterService.ts       簿帳・カテゴリ・ユーザーのCRUD
+  ReceiptService.ts      Drive保存、レシート解析（プロンプト・正規化）、比較用の compareReceiptModels
+  AiProviders.ts         AI接続の共通部分（接続先一覧、キーの登録・判別、モデル一覧のキャッシュ、HTTP呼び出し）
+  AiProviderAnthropic.ts Anthropic 用のリクエスト組み立てと応答の読み取り
+  AiProviderGemini.ts    Google Gemini 用
+  AiProviderOpenAiCompat.ts OpenAI互換（OpenAI / xAI / OpenRouter / カスタムURL）用
   ui/
     index.html           画面本体（テンプレート）
     styles.html          CSS
-    app.html             フロントJS（画面遷移・API呼び出し）
-    charts.html          グラフ描画
+  client/
+    app.ts               フロントJS（画面遷移・API呼び出し）。ビルドで dist/ui/app.html になる
+    charts.ts            グラフ描画。ビルドで dist/ui/charts.html になる
 ```
 
 ## 2.8 外部ライブラリ

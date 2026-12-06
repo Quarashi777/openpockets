@@ -54,8 +54,8 @@
 
 อีกวิธีหนึ่งคือ วางหน้าเว็บทางเข้าที่มีไอคอนโลโก้ (launcher) ไว้บน GitHub Pages แล้วเพิ่มหน้านั้นไว้ที่หน้าจอโฮมแทน เทมเพลตอยู่ที่ [docs/launcher/](docs/launcher/)
 
-1. คัดลอก `index.html` และ `apple-touch-icon-180.png` จาก `docs/launcher/` ไปไว้ใน repository สาธารณะของคุณเอง
-2. เปลี่ยน `APP_URL` ที่ส่วนต้นของ `index.html` เป็น URL ของ web app ของคุณเอง (**เปลี่ยนตรงนี้เป็น URL ของคุณ**)
+1. เปลี่ยน `APP_URL` ใน `docs/launcher/config.ts` เป็น URL ของ web app ของคุณเอง (**เปลี่ยนตรงนี้เป็น URL ของคุณ**) แล้วรัน `npm run build`
+2. คัดลอก `index.html` และ `apple-touch-icon-180.png` จาก `docs/launcher/dist/` ไปไว้ใน repository สาธารณะของคุณเอง
 3. เปิดใช้ GitHub Pages แล้วเปิด URL ที่เผยแพร่ใน Safari บน iPhone และเลือก "เพิ่มไปยังหน้าจอโฮม"
 
 ขั้นตอนโดยละเอียดอยู่ที่ [docs/launcher/README.th.md](docs/launcher/README.th.md)
@@ -66,6 +66,28 @@
 - **URL ของแอปของคุณจะปรากฏ**อยู่บนหน้า GitHub Pages ที่เปิดเป็นสาธารณะ แต่ถึงแม้คนอื่นจะรู้ URL ก็ยังต้องเข้าสู่ระบบด้วยบัญชี Google และต้องมีชื่ออยู่ในชีต `users` จึงจะใช้แอปได้
 
 เลือกได้ตามชอบระหว่าง "เต็มหน้าจอ + ไอคอนตัวอักษรแรก" (ขั้นตอนพื้นฐาน) กับ "มีแถบ + ไอคอนโลโก้" (launcher)
+
+## การพัฒนา (TypeScript)
+
+โค้ดทั้งหมดเขียนด้วย TypeScript และ `tsc` จะแปลงเป็น JavaScript ทีละไฟล์ (ไม่ใช้ bundler)
+
+| ตำแหน่ง | เนื้อหา |
+|---|---|
+| `src/*.ts` | โค้ดฝั่งเซิร์ฟเวอร์ของ Apps Script build แล้วได้ `dist/*.js` |
+| `src/client/*.ts` | สคริปต์ของหน้าจอ build แล้วได้ `dist/ui/<ชื่อ>.html` (`<script>` 1 อัน) และโหลดด้วย `include_('ui/<ชื่อ>')` |
+| `src/types/` | type ของโครงสร้างข้อมูล และของอาร์กิวเมนต์และค่าที่คืนของฟังก์ชันที่หน้าจอเรียก |
+| `spike/setup-split/` | ชุดทดสอบการตรวจสอบ build แล้วได้ `spike/setup-split/dist/Code.js` |
+| `docs/launcher/` | launcher build แล้วได้ `docs/launcher/dist/index.html` |
+| `tests/`, `scripts/` | เทสต์และสคริปต์ build/ตรวจสอบ (Node.js ตัด type ออกแล้วรันโดยตรง) |
+
+- `npm ci`: ติดตั้ง dependency (ติดตั้งเบราว์เซอร์ของ Playwright ให้ด้วย)
+- `npm run build`: สร้าง `dist/` (ไม่ commit `dist/`)
+- `npm run typecheck` / `npm test` / `npm run lint`: ตรวจ type, เทสต์, ตรวจสอบ
+- ถ้า push ด้วย clasp ให้ตั้ง `rootDir` ใน `.clasp.json` เป็น `dist` และ build ก่อน push
+
+### File encoding
+
+แก้ไขไฟล์ที่มีภาษาญี่ปุ่นหรือภาษาไทยด้วยวิธีที่อ่านและเขียนเป็น UTF-8 (ไม่มี BOM) และขึ้นบรรทัดแบบ LF เท่านั้น (editor หรือ fs ของ Node.js ที่ระบุ `'utf8'`) ห้ามเขียนทับด้วย `Set-Content` / `Out-File` / `>` ของ Windows PowerShell 5.1 หรือคำสั่งบรรทัดเดียวของ sed หรือ perl หลังแก้ไขให้รัน `npm run lint` (รวมการตรวจการเข้ารหัส)
 
 ## เอกสาร
 

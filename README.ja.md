@@ -54,8 +54,8 @@
 
 GitHub Pages に、ロゴのアイコン付きの入口ページ（ランチャー）を置き、それをホーム画面に追加する方法もあります。テンプレートは [docs/launcher/](docs/launcher/) にあります。
 
-1. `docs/launcher/` の `index.html` と `apple-touch-icon-180.png` を、自分の公開リポジトリにコピーする。
-2. `index.html` の冒頭の `APP_URL` を、自分の Web アプリの URL に変える（**ここを自分の URL に変える**）。
+1. `docs/launcher/config.ts` の `APP_URL` を、自分の Web アプリの URL に変え（**ここを自分の URL に変える**）、`npm run build` を実行する。
+2. `docs/launcher/dist/` の `index.html` と `apple-touch-icon-180.png` を、自分の公開リポジトリにコピーする。
 3. GitHub Pages を有効にし、公開 URL を iPhone の Safari で開いて「ホーム画面に追加」する。
 
 詳しい手順は [docs/launcher/README.ja.md](docs/launcher/README.ja.md) にあります。
@@ -66,6 +66,28 @@ GitHub Pages に、ロゴのアイコン付きの入口ページ（ランチャ�
 - GitHub Pages の公開ページに、**自分のアプリの URL が載ります**。URL が分かっても、アプリを使うには Google アカウントでのログインと、`users` シートへの登録が要ります。
 
 「全画面＋頭文字のアイコン」（基本の追加手順）と、「バー付き＋ロゴのアイコン」（ランチャー）のどちらにするかは、好みで選んでください。
+
+## 開発（TypeScript）
+
+コードはすべて TypeScript で書き、`tsc` でファイルごとに JavaScript に変換します（バンドラは使いません）。
+
+| 場所 | 内容 |
+|---|---|
+| `src/*.ts` | Apps Script のサーバー側。ビルドで `dist/*.js` になる |
+| `src/client/*.ts` | 画面のスクリプト。ビルドで `dist/ui/<名前>.html`（`<script>` 1つ）になり、`include_('ui/<名前>')` で読み込まれる |
+| `src/types/` | データ構造と、画面から呼ぶ関数の引数・戻り値の型 |
+| `spike/setup-split/` | 検証キット。ビルドで `spike/setup-split/dist/Code.js` になる |
+| `docs/launcher/` | ランチャー。ビルドで `docs/launcher/dist/index.html` になる |
+| `tests/`、`scripts/` | テストとビルド・検査のスクリプト（Node.js が型を取り除いて直接実行する） |
+
+- `npm ci`：依存を入れる（Playwright のブラウザも自動で入る）
+- `npm run build`：`dist/` を作る。`dist/` は Git に入れない
+- `npm run typecheck` / `npm test` / `npm run lint`：型チェック・テスト・検査
+- clasp で送るときは、`.clasp.json` の `rootDir` を `dist` にし、ビルドしてから push する
+
+### File encoding
+
+日本語・タイ語を含むファイルは UTF-8（BOM なし）・改行 LF で読み書きできる方法だけで編集します（エディタ、または Node.js の fs で `'utf8'` を指定）。Windows PowerShell 5.1 の `Set-Content` / `Out-File` / `>` や、sed・perl の一行コマンドで書き換えないでください。編集後は `npm run lint`（文字化けの検査を含む）を通します。
 
 ## ドキュメント
 

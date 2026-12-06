@@ -7,6 +7,8 @@
 //    so any change in what runs is listed.
 // 3. The HTML and manifest files must be identical (line endings aside: a Windows checkout may hold CRLF); an HTML file
 //    that is a single <script> element (built from src/client) must hold the same syntax tree.
+// 4. The launcher (docs/launcher): the built page must equal the old page outside its <script> elements, and each
+//    script must hold the same syntax tree as the old one.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';

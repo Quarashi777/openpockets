@@ -7,7 +7,7 @@
 **準備するもの**
 1. テスト用の Google アカウント 2 つ（できれば個人の gmail.com）。1 つを **owner役**、もう 1 つを **member役** と呼ぶ。普段使いのアカウントは使わない
 2. Chrome のプロファイル 2 つ（owner役用と member役用）。1 つのプロファイルで両方にログインすると、別のアカウントで画面が開いて結果がぶれる
-3. このフォルダの `Code.gs` と `appsscript.json`（中身をコピーして貼り付ける）
+3. このフォルダの `dist/Code.js`（リポジトリ直下で `npm run build` を実行すると、`Code.ts` から作られる）と `appsscript.json`（中身をコピーして貼り付ける）
 4. メモ帳など、URL を一時的に控える場所（URL は `CHECKLIST.md` には書かない）
 
 **所要時間の目安**：2〜2.5 時間（共有の通知メールを待つ時間を含む）。途中で休んでもよい。項目 l は、分離構成を実装した後に別の日に行う。
@@ -36,6 +36,6 @@
 
 | ファイル | 内容 |
 |---|---|
-| `Code.gs` | 検証用の最小スクリプト。ブラウザの Apps Script エディタに貼る（clasp 不要） |
+| `Code.ts` | 検証用の最小スクリプト。`npm run build` で `dist/Code.js` になり、その全文をブラウザの Apps Script エディタの `Code.gs` に貼る（clasp 不要） |
 | `appsscript.json` | 検証用マニフェスト。使うスコープだけ（`script.external_request` は使わないので入れていない。メニューとダイアログのため `script.container.ui` を入れている） |
 | `CHECKLIST.md` | 手順と、記入式の結果表 |
