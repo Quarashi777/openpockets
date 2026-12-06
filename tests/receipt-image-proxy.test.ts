@@ -35,6 +35,10 @@ function subject() {
   row({ id: 'tx-later', installmentMonths: 3, requestId: 'req-1', date: '2026-10-10' });
   context.appendRow_('receipts', { id: 'rc-2', status: 'active', commitState: 'pending', receiptFileId: 'secret' });
   row({ id: 'tx-receipt-pending', receiptId: 'rc-2', receiptFileId: 'secret' });
+  // A split stopped part way (#95): the later row is committed, its first row's receipt is not, so the list shows neither.
+  context.appendRow_('receipts', { id: 'rc-3', status: 'active', commitState: 'pending', receiptFileId: 'secret' });
+  row({ id: 'tx-waiting-source', receiptId: 'rc-3', receiptFileId: 'secret', installmentMonths: 3, requestId: 'req-3' });
+  row({ id: 'tx-waiting', installmentMonths: 3, requestId: 'req-3', date: '2026-10-10' });
   const as = (email: string) => { context.Session.getActiveUser = () => ({ getEmail: () => email }); };
   // Cast: the request is given as the client may send it, including fields and values the type does not allow.
   const image = (params: unknown) => JSON.parse(JSON.stringify(context.getReceiptImage(params as unknown as ReceiptImageParams))) as ApiResponse<ReceiptImageData>;
@@ -65,7 +69,7 @@ test('a file id in the request is never read: only ids stored on a visible recor
     s.as(email);
     assert.equal(decoded(s.image({ transactionId: 'tx-one', fileId: 'secret' })), 'one');
     for (const params of [{ fileId: 'secret' }, { transactionId: 'secret' }, { transactionId: 'tx-none' }, { transactionId: 'tx-deleted' }, { transactionId: 'tx-pending' },
-      { transactionId: 'tx-receipt-pending' }, null]) {
+      { transactionId: 'tx-receipt-pending' }, { transactionId: 'tx-waiting' }, { transactionId: 'tx-waiting-source' }, null]) {
       assert.equal(s.image(params).ok, false, JSON.stringify(params));
     }
   }
