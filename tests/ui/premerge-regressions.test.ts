@@ -530,7 +530,7 @@ async function autoAnalyzeSetup(page: Page, businessId: string) {
     preprocessReceiptImage = async (file: File) => ({ base64: file.name, mimeType: 'image/jpeg', previewUrl: 'data:image/jpeg;base64,' + file.name });
     window.calls = []; window.resolvers = {};
     // window.calls holds the analysed images here (their base64), not { name, args } entries.
-    // Cast: window.calls is typed for other tests; in this test it collects the names of the calls.
+    // Cast: window.calls is typed for other tests; in this test it collects strings (the base64 of each analysed image).
     apiRequest = ((name: keyof ClientApi, args?: unknown[]) => { (calls as unknown as string[]).push((args![0] as AnalyzeReceiptPayload).base64!); return new Promise(resolve => { resolvers[(args![0] as AnalyzeReceiptPayload).base64!] = resolve; }); }) as unknown as typeof apiRequest;
     // Cast: a partial fixture with only the fields this test reads.
     window.select = (name: string) => selectReceiptImage(({ files: [{ name }] } as unknown as Parameters<typeof selectReceiptImage>[0]));
