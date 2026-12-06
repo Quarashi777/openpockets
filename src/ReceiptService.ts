@@ -190,7 +190,10 @@ function compareReceiptModels(payload?: ReceiptModelComparisonRequest): ApiRespo
     if (!business || !Array.isArray(request.targets) || !request.targets.length || request.targets.length > 6) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
     const blob = DriveApp.getFileById(String(request.fileId || '')).getBlob();
-    const image = { mimeType: blob.getContentType()!, base64: Utilities.base64Encode(blob.getBytes()) };
+    // Only an image is sent to the providers (a missing content type would reach them as null).
+    const mimeType = String(blob.getContentType() || '');
+    if (!/^image\//.test(mimeType)) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
+    const image = { mimeType: mimeType, base64: Utilities.base64Encode(blob.getBytes()) };
     const baseUrl = aiStoredBaseUrl_();
     const results = request.targets.map((target) => {
       const started = Date.now();
