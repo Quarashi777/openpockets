@@ -360,10 +360,15 @@ function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDeta
     try {
       savedImage = saveReceiptImage_(payload as ReceiptImagePayload, receiptId);
       appendRow_('receipts', receiptParentFields_(payload, detail, { id: receiptId, fileId: savedImage.fileId, url: savedImage.url }, user, now));
-      parent = findById_('receipts', receiptId)!;
+      parent = findById_('receipts', receiptId) || undefined;
     } catch (error) {
       if (savedImage && savedImage.file) savedImage.file.setTrashed(true);
       throw error;
+    }
+    // Outside the try on purpose: the image and the pending row stay, so the same requestId resumes the save.
+    if (!parent) {
+      console.error('Receipt row not readable after append: ' + receiptId);
+      throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
     }
   } else {
     updateRow_('receipts', parent.id, Object.assign(receiptParentFields_(payload, detail, { id: parent.id, fileId: parent.receiptFileId, url: parent.receiptUrl }, user, parent.createdAt || now), { createdBy: parent.createdBy, updatedAt: parent.updatedAt }));
