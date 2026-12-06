@@ -34,6 +34,7 @@ test(`mobile business choices wrap into the ${width}px viewport without horizont
         { id: 'household', nameTh: 'ครัวเรือน' },
         { id: 'workshop', nameTh: 'งานฝีมือ' },
         { id: 'shop', nameTh: 'ร้านค้า' }
+      // Cast: a partial fixture with only the fields this test reads.
       ], categories: [] } as unknown as typeof bootstrapData);
       renderNavigation();
       renderTabs();
@@ -52,6 +53,7 @@ test(`mobile business choices wrap into the ${width}px viewport without horizont
 test('mobile add action is centered inside the bottom navigation and cannot cover page content', async () => {
   await withPage(390, async (page) => {
     await page.evaluate(() => {
+      // Cast: a partial fixture with only the fields this test reads.
       bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
       renderNavigation();
       document.getElementById('add-transaction')!.hidden = false;
@@ -81,6 +83,7 @@ test('all-business category filter disambiguates duplicate Thai names without ch
           { id: 'shop_other', businessId: 'shop', type: 'expense', nameTh: 'อื่นๆ' },
           { id: 'hh_food', businessId: 'household', type: 'expense', nameTh: 'อาหาร' }
         ]
+      // Cast: a partial fixture with only the fields this test reads.
       } as unknown as typeof bootstrapData);
       appState.businessId = 'ALL';
       (document.getElementById('filter-type')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value = 'expense';
@@ -99,7 +102,9 @@ test('all-business category filter disambiguates duplicate Thai names without ch
 test('bottom navigation tracks the visible screen with a structural active marker', async () => {
   await withPage(390, async (page) => {
     const state = await page.evaluate(() => {
+      // Cast: a partial fixture with only the fields this test reads.
       bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
+      // Cast: a test double that implements only what this test calls.
       loadTransactions = (function () {}) as unknown as typeof loadTransactions;
       renderNavigation();
       showScreen('transactions');
@@ -115,6 +120,7 @@ test('bottom navigation tracks the visible screen with a structural active marke
 test('transaction entry and confirmation retain the transactions navigation context', async () => {
   await withPage(390, async (page) => {
     const states = await page.evaluate(() => {
+      // Cast: a partial fixture with only the fields this test reads.
       bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
       renderNavigation();
       showScreen('form');

@@ -226,7 +226,7 @@ var clippedBarMarkersPlugin: import("chart.js").Plugin<"bar"> = {
         if (!(value > axisMax)) return;
         const text = clippedLabelText_(value, style.compact);
         const half = ctx.measureText(text).width / 2;
-        markers.push({ amount: value, fullText: text, font: style.font, x: bar.x, width: (bar as unknown as { width: number }).width, color: dataset.backgroundColor, labelHalf: half, half: half, center: Math.min(Math.max(bar.x, chart.chartArea.left + half), chart.width - half) });
+        markers.push({ amount: value, fullText: text, font: style.font, x: bar.x, width: (bar as typeof bar & { width: number }).width, color: dataset.backgroundColor, labelHalf: half, half: half, center: Math.min(Math.max(bar.x, chart.chartArea.left + half), chart.width - half) });
       });
     });
     markers.sort(function (left, right) { return left.x - right.x; });
@@ -272,6 +272,7 @@ function updateChart_(instance: import('chart.js').Chart | null, canvasId: strin
     instance.options = options as import('chart.js').ChartOptions;
     instance.data.labels = data.labels;
     data.datasets.forEach(function (dataset, index) {
+      // Cast: Chart.js dataset types have no index signature; the keys copied are the ones the new dataset holds.
       Object.keys(dataset).forEach(function (key) { (instance.data.datasets[index] as unknown as Record<string, unknown>)[key] = (dataset as unknown as Record<string, unknown>)[key]; });
     });
     instance.update(prefersReducedMotion_() ? 'none' : undefined);

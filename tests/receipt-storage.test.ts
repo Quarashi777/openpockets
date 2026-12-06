@@ -1031,6 +1031,7 @@ test('a receipt split failing at the second copy leaves nothing listed and a ret
   let seen = 0;
   context.appendRow_ = function (this: unknown, sheet, row) {
     if (sheet === 'transactions' && (row as RowPatch<TransactionRow>).installmentMonths === 3 && ++seen === 2) throw new Error('write failed');
+    // Cast: arguments (IArguments) passed on as the wrapped function's parameter tuple.
     return original.apply(this, arguments as unknown as Parameters<typeof original>);
   } as typeof original;
   const payload: TransactionPayload = { ...detailedPhoto, paymentMethod: 'card', installmentMonths: 3 };

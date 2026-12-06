@@ -99,12 +99,14 @@ test('category empty state follows expense category data and stays inside its ch
         setStatus = function () {};
         document.getElementById('dashboard')!.hidden = false;
         appState.businessId = 'ALL';
+        // Cast: a partial fixture with only the fields this test reads.
         renderDashboard(({ period:{range:'day',label:'วันนี้'},summary:{income:0,expense:0,net:0},series:[],byCategory:[],recent:[] } as unknown as Parameters<typeof renderDashboard>[0]));
       });
       assert.equal(await page.locator('#category-empty').isVisible(), true, `${width}px initial zero state must show category empty text`);
       assert.equal(await page.locator('#category-chart').isVisible(), false, `${width}px initial zero state must hide chart`);
       assert.equal(await page.locator('#recent-empty').isVisible(), true, `${width}px initial zero state must show recent empty text`);
       await page.evaluate(() => {
+        // Cast: a partial fixture with only the fields this test reads.
         renderDashboard(({ period:{range:'day',label:'วันนี้'},summary:{income:0,expense:2750,net:-2750},series:[],byCategory:[{nameTh:'สินค้า',amount:2750}],recent:[{date:'2026-09-15',type:'expense',amount:2750,productName:'สินค้ากรอบ',categoryNameTh:'สินค้า',vendor:'ร้านค้า',businessNameTh:'ร้านค้า'}] } as unknown as Parameters<typeof renderDashboard>[0]));
       });
       const dataState = await page.evaluate(() => {
@@ -117,6 +119,7 @@ test('category empty state follows expense category data and stays inside its ch
       assert.equal(await page.locator('#recent-empty').isVisible(), false, `${width}px recent data must hide its own empty state`);
       assert.equal(await page.locator('#recent-list .transaction-row div').textContent(), 'สินค้ากรอบ · สินค้า · ร้านค้า');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px recent product summary overflows`);
+      // Cast: a partial fixture with only the fields this test reads.
       await page.evaluate(() => renderDashboard(({ period:{range:'day',label:'วันนี้'},summary:{income:500,expense:0,net:500},series:[],byCategory:[],recent:[{date:'2026-09-15',type:'income',amount:500,categoryNameTh:'ขายปลีก',vendor:'ลูกค้า',businessNameTh:'ร้านค้า'}] } as unknown as Parameters<typeof renderDashboard>[0])));
       assert.equal(await page.locator('#category-empty').isVisible(), true, `${width}px income-only state must show expense empty text`);
       assert.equal(await page.locator('#category-chart').isVisible(), false, `${width}px income-only state must hide chart`);
@@ -129,6 +132,7 @@ test('category empty state follows expense category data and stays inside its ch
       });
       assert.ok(boxes.empty.top >= boxes.frame.top && boxes.empty.bottom <= boxes.frame.bottom, `${width}px empty state escapes chart frame`);
       assert.ok(boxes.empty.bottom <= boxes.recent.top, `${width}px empty state overlaps recent transactions`);
+      // Cast: a partial fixture with only the fields this test reads.
       await page.evaluate(() => renderDashboard(({ period:{range:'day',label:'วันนี้'},summary:{income:0,expense:2750,net:-2750},series:[],byCategory:[{nameTh:'สินค้า',amount:2750}],recent:[] } as unknown as Parameters<typeof renderDashboard>[0])));
       assert.equal(await page.locator('#category-empty').isVisible(), false, `${width}px empty-to-data transition must hide category empty text`);
       assert.equal(await page.locator('#recent-empty').isVisible(), true, `${width}px empty recent list must show only its own empty state`);
@@ -150,6 +154,7 @@ test('dashboard failure hides zero placeholders and retry success restores confi
     assert.equal(await page.locator('#summary-expense').isVisible(), false);
     await page.evaluate(() => {
       renderDashboard(({ period:{range:'day',label:'สิงหาคม 2026'}, summary:{income:0,expense:2750,net:-2750},
+        // Cast: a partial fixture with only the fields this test reads.
         series:[], byCategory:[{businessId:'household',categoryId:'hh_food',nameTh:'อาหาร',amount:2750}], recent:[] } as unknown as Parameters<typeof renderDashboard>[0]));
     });
     assert.equal(await page.locator('#dashboard .dashboard-content').evaluate(node => getComputedStyle(node).visibility), 'visible');
@@ -210,6 +215,7 @@ test('shipping confirmation fits 375, 768, and 1280px without hiding controls', 
         bootstrapData = ({ businesses: [{ id: 'shop', nameTh: 'ร้านค้า' }], categories: [
           { id: 'stock', businessId: 'shop', type: 'expense', nameTh: 'ซื้อสินค้า', nameEn: 'Shops', keywords: '' },
           { id: 'shipping', businessId: 'shop', type: 'expense', nameTh: 'ค่าขนส่งและจัดส่ง', nameEn: 'Delivery', keywords: 'delivery' }
+        // Cast: a partial fixture with only the fields this test reads.
         ] } as unknown as typeof bootstrapData);
         formValue = id => id === 'form-business' ? 'shop' : 'expense';
         categoriesForForm = ((businessId: string, type: string) => bootstrapData!.categories.filter((row) => row.businessId === businessId && row.type === type)) as typeof categoriesForForm;

@@ -41,6 +41,7 @@ function lockedSubject(properties: Record<string, string>) {
   });
   context.initializeSheets_();
   // Every sheet write checks that the lock is held; the writers are replaced, so their signature is loosened here.
+  // Cast: a test double that implements only what this test calls.
   const writers = context as unknown as Record<string, (...args: unknown[]) => unknown>;
   for (const name of ['updateRow_', 'appendRow_']) {
     const write = writers[name];
@@ -53,6 +54,7 @@ test('updateAiSettings writes the AI settings inside the lock', () => {
   const { context, state } = lockedSubject({});
   context.aiValidatedConfig_ = () => ({ provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low', thinking: 'adaptive', baseUrl: '' });
   // The connection test result is not read by updateAiSettings beyond being returned.
+  // Cast: a partial fixture with only the fields this test reads.
   context.aiConnectionTest_ = () => ({ ok: true }) as unknown as AiConnectionTest;
   assert.equal(context.updateAiSettings({ provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'low' }).ok, true);
   assert.equal(context.findById_('settings', 'ai_model')!.value, 'claude-sonnet-5-5');

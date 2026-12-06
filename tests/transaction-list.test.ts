@@ -155,6 +155,7 @@ function richSubject() {
       commitState: index % 13 === 0 ? 'pending' : (index % 2 ? 'committed' : ''),
       receiptId: index % 9 === 0 ? 'rc-ok' : (index % 17 === 0 ? 'rc-pending' : (index % 19 === 0 ? 'rc-missing' : '')),
       // Stored as text, like a sheet from before the column was a checkbox.
+      // Cast: the raw sheet cell value (text) that the code must accept where a boolean is typed.
       hasLineItems: (index % 9 === 0 ? 'TRUE' : '') as unknown as boolean, aiConfidence: index % 6 === 0 ? 0.8 : ''
     });
   }

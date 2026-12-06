@@ -50,6 +50,7 @@ for (const width of [360, 390, 768, 1280]) {
   test(`gentle ledger fits and preserves dashboard comparison at ${width}px`, async () => {
     await withPage(width, async (page) => {
       await page.evaluate(() => {
+        // Cast: a partial fixture with only the fields this test reads.
         bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
         renderTabs();
         document.getElementById('dashboard')!.hidden = false;
@@ -137,6 +138,7 @@ for (const width of [390, 768, 1280]) {
   test(`profit comparison uses labeled business cards without horizontal overflow at ${width}px`, async () => {
     await withPage(width, async (page) => {
       await page.evaluate(() => {
+        // Cast: a partial fixture with only the fields this test reads.
         bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
         appState.businessId = 'ALL';
         document.getElementById('profit-screen')!.hidden = false;
@@ -159,7 +161,9 @@ for (const width of [390, 768, 1280]) {
             { businessId: 'shop', nameTh: 'ว่าง', amounts: [0, 0, 0], ratios: [0, 0, 0] }
           ]
         };
+        // Cast: a partial fixture with only the fields this test reads.
         renderProfitLoss((data as unknown as Parameters<typeof renderProfitLoss>[0]));
+        // Cast: a partial fixture with only the fields this test reads.
         appState.profitData = data as unknown as ProfitLoss;
         initializeProfitLossUi();
       });
@@ -195,6 +199,7 @@ for (const width of [390, 768, 1280]) {
 test('mobile navigation centers a dedicated add action without overlapping settings', async () => {
   await withPage(390, async (page) => {
     const layout = await page.evaluate(() => {
+      // Cast: a partial fixture with only the fields this test reads.
       bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
       renderNavigation();
       document.getElementById('add-transaction')!.hidden = false;

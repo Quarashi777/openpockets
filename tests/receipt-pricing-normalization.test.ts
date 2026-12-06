@@ -9,6 +9,7 @@ test('save normalization does not turn a divisible line total into a unit price'
   const payload = context.normalizeReceiptPayload_({ receiptSummary: {}, items: [{
     quantity: 2, unitPriceSatang: null, baseAmountSatang: null, finalAmountSatang: 6600,
     discountSatang: 0, taxSatang: 0, taxMode: 'none'
+  // Cast: a partial fixture with only the fields this test reads.
   }] } as unknown as TransactionPayload);
 
   assert.equal(payload.items![0].unitPriceSatang, null);

@@ -15,4 +15,4 @@
 5. รอสักครู่ แล้วเปิด URL ที่เผยแพร่ (`https://<username>.github.io/<repository name>/`) ใน Safari บน iPhone หน้าเว็บจะแสดงโลโก้และคำแนะนำโดยไม่ย้ายไปไหน
 6. กด แชร์ → "เพิ่มไปยังหน้าจอโฮม" เมื่อเปิดจากไอคอนที่เพิ่มไว้ จะย้ายไปที่แอป
 
-ถ้าเปิดหน้าเว็บโดยที่ `APP_URL` ยังว่างอยู่ จะแสดงข้อความ "Set APP_URL in index.html to your web app URL." และจะไม่ย้ายไปไหน (ใส่ URL ใน `config.ts` แล้ว build ใหม่อีกครั้ง)
+ถ้าเปิดหน้าเว็บโดยที่ `APP_URL` ยังว่างอยู่ จะแสดงข้อความ "Set APP_URL in docs/launcher/config.ts to your web app URL, then run npm run build." และจะไม่ย้ายไปไหน ให้ใส่ URL ใน `config.ts` แล้ว build ใหม่อีกครั้ง

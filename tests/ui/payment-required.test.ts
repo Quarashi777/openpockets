@@ -101,6 +101,7 @@ test('card installment fields still follow the payment choice', async () => {
 test('a new form opened after editing a card entry starts with no payment method', async () => {
   const { page, browser } = await openForm(390);
   try {
+    // Cast: a partial fixture with only the fields this test reads.
     await page.evaluate(() => { showManualForm(({ id: 'x', type: 'expense', businessId: 'household', date: '2026-10-05', amount: 1, vendor: '', note: '', paymentMethod: 'card', categoryId: 'hh_food' } as unknown as Parameters<typeof showManualForm>[0])); });
     assert.equal(await page.inputValue('#form-payment'), 'card');
     await page.evaluate(() => showManualForm(null));

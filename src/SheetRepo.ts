@@ -67,11 +67,11 @@ function readDashboardBatch_(sheetNames: SheetName[], authorize?: (users: UserRo
   const valueRanges = batchGetValues_(SpreadsheetApp.getActiveSpreadsheet().getId(), sheetNames.map((name) => DASHBOARD_BATCH_RANGES_[name]));
   if (valueRanges.length !== sheetNames.length) throw dashboardReadError_();
   // Keyed by the camelCase sheet name (receipt_items -> receiptItems); only the sheets asked for are present.
-  return sheetNames.reduce((result: Record<string, unknown>, name, index) => {
+  return sheetNames.reduce((result: Partial<DashboardContext> & Record<string, unknown>, name, index) => {
     result[snakeToCamel_(name)] = normalizeBatchRows_(name, valueRanges[index], dashboardRequiredHeaders_(name));
     if (name === 'users' && authorize) result.user = authorize(result.users as UserRow[]);
     return result;
-  }, {}) as unknown as DashboardContext;
+  }, {}) as DashboardContext;
 }
 
 // One batchGet reads users and the data sheets together. The caller is authorised straight after the users range is

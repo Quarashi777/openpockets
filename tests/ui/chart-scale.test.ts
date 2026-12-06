@@ -108,6 +108,7 @@ const SALARY_MONTH = {
 for (const width of [375, 1280]) {
   test(`a salary-sized bar is cut at the top with its amount labelled, tooltips keep the real amount (${width}px)`, async () => {
     await withChart(width, async (page) => {
+      // Cast: a partial fixture with only the fields this test reads.
       await page.evaluate((data) => { renderCharts((data as unknown as Parameters<typeof renderCharts>[0]), false); }, SALARY_MONTH);
       const result = await page.evaluate(() => {
         const chart = Chart.getChart('cashflow-chart');
@@ -116,6 +117,7 @@ for (const width of [375, 1280]) {
           max: chart!.scales.y.max,
           data: chart!.data.datasets[0].data[5],
           // Called with only the fields the app's label callback reads.
+          // Cast: Chart.js types the callback with its full tooltip context; the test calls it with a minimal item.
           tooltip: (chart!.options.plugins!.tooltip!.callbacks!.label as unknown as (item: object) => string)({ dataset: { label: 'รายรับ' }, parsed: { y: chart!.data.datasets[0].data[5] } }),
           markers: chart!.clippedBarMarkers
         };
@@ -163,6 +165,7 @@ test('yearly chart with 2 of 3 bars large cuts no bar and scales to the largest 
 
 test('switching from a salary period to a flat period resets the axis', async () => {
   await withChart(1280, async (page) => {
+    // Cast: a partial fixture with only the fields this test reads.
     await page.evaluate((data) => { renderCharts((data as unknown as Parameters<typeof renderCharts>[0]), false); }, SALARY_MONTH);
     await page.evaluate(() => {
       renderCharts({ series: [{ label: '1', income: 1000, expense: 800 }, { label: '2', income: 0, expense: 900 }], byCategory: [] }, false);

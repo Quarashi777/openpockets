@@ -15,4 +15,4 @@ An optional entry page for adding OpenPockets to your iPhone home screen with th
 5. After a few minutes, open the published URL (`https://<username>.github.io/<repository name>/`) in Safari on your iPhone. The page shows the logo and instructions without moving.
 6. Tap Share → "Add to Home Screen". When you launch from the added icon, it moves to the app.
 
-If you open the page with `APP_URL` still empty, it shows "Set APP_URL in index.html to your web app URL." and does not move (put the URL in `config.ts` and build again).
+If you open the page with `APP_URL` still empty, it shows "Set APP_URL in docs/launcher/config.ts to your web app URL, then run npm run build." and does not move. Put the URL in `config.ts` and build again.

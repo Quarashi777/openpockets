@@ -69,6 +69,7 @@ test('doughnut slices get distinct colours and the merged slice is grey', async 
     await page.route('**/*', (route) => route.abort());
     await page.setContent(`<div style="width:600px;height:300px"><canvas id="cashflow-chart"></canvas></div><div style="width:600px;height:300px"><canvas id="category-chart"></canvas></div>${vendor}${charts}`);
     const colours = await page.evaluate(() => {
+      // Cast: a partial fixture with only the fields this test reads.
       renderCharts(({ series: [{ label: '1', income: 1, expense: 1 }], byCategory: Array.from({ length: 12 }, (_, index) => ({ nameTh: 'C' + index, businessNameTh: 'B', amount: 100 - index })) } as unknown as Parameters<typeof renderCharts>[0]), false);
       const chart = Chart.getChart('category-chart');
       return { labels: chart!.data.labels, colours: chart!.data.datasets[0].backgroundColor as string[] };
@@ -150,6 +151,7 @@ test('daily tooltips keep the real amount of a cut bar', async () => {
     const text = await page.evaluate(() => {
       const chart = Chart.getChart('cashflow-chart');
       // Called with only the fields the app's label callback reads.
+      // Cast: Chart.js types the callback with its full tooltip context; the test calls it with a minimal item.
       return (chart!.options.plugins!.tooltip!.callbacks!.label as unknown as (item: object) => string)({ dataset: { label: 'รายรับ' }, parsed: { y: chart!.data.datasets[0].data[5] } });
     });
     assert.equal(text, 'รายรับ: ฿114,804');
@@ -159,6 +161,7 @@ test('daily tooltips keep the real amount of a cut bar', async () => {
 test('weekly and monthly charts still use the automatic outlier rule on a real chart', async () => {
   await withChart(1280, async (page) => {
     for (const range of ['week', 'month']) {
+      // Cast: a partial fixture with only the fields this test reads.
       await page.evaluate(([name, data]: [string, ReturnType<typeof renderDaily>]) => { window.appState = ({ range: name } as unknown as typeof window.appState); renderCharts(data, false); }, [range, renderDaily(Array.from({ length: 12 }, (_, index) => ({ label: String(index + 1), income: index === 5 ? 115000 : 0, expense: [500, 1200, 8000, 15000, 300, 0, 2500, 90, 4000, 700, 0, 1000][index] })))] as [string, ReturnType<typeof renderDaily>]);
       const result = await readChart(page);
       assert.equal(result.max, 20000, range);

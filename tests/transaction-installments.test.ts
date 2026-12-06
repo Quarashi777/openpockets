@@ -127,8 +127,10 @@ test('runEnsureSchema adds the installment column for the owner only', () => {
 // Makes the nth matching write throw once, like a sheet write error in the middle of a split.
 type Methods = Record<string, (...args: unknown[]) => unknown>;
 function failOnce(context: Context, name: 'appendRow_' | 'updateRow_', matches: (...args: unknown[]) => boolean, nth: number) {
+  // Cast: a test double that implements only what this test calls.
   const original = (context as unknown as Methods)[name];
   let seen = 0;
+  // Cast: a test double that implements only what this test calls.
   (context as unknown as Methods)[name] = function (this: unknown, ...args: unknown[]) {
     if (matches(...args) && ++seen === nth) throw new Error('write failed');
     return original.apply(this, args);

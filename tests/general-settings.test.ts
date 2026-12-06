@@ -32,7 +32,9 @@ function subject() {
   });
   context.initializeSheets_();
   for (const name of ['updateRow_', 'appendRow_']) {
+    // Cast: a test double that implements only what this test calls.
     const original = (context as unknown as Methods)[name];
+    // Cast: a test double that implements only what this test calls.
     (context as unknown as Methods)[name] = (...args) => { if (args[0] === 'settings' && !held) throw new Error('unlocked settings write'); return original(...args); };
   }
   return { context, setting: (key: string) => (context.readAll_('settings').find((row) => row.key === key) || {} as Partial<SettingRow>).value };
