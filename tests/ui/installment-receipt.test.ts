@@ -60,7 +60,8 @@ test('installment rows show their receipt read-only, saving the first keeps 6,32
     assert.equal(await page.textContent('#receipt-reference-label'), 'ใบเสร็จของงวดที่ 1 (ดูอย่างเดียว)');
 
     await openListed(page, 'p1', '2026-10-12');
-    assert.deepEqual(await visible(page, ['#receipt-reference', '#receipt-select', '#receipt-remove', '#receipt-details']), [false, true, true, true]);
+    // A saved receipt with lines: its photo cannot be replaced yet, so the pick buttons are hidden.
+    assert.deepEqual(await visible(page, ['#receipt-reference', '#receipt-select', '#receipt-capture', '#receipt-remove', '#receipt-details']), [false, false, false, true, true]);
     assert.equal(await page.inputValue('#form-amount'), '100');
   } finally {
     await browser.close();
