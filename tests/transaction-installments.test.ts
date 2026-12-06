@@ -159,3 +159,15 @@ for (const [label, inject] of [
     assert.equal(rows(context).filter((row) => row[6] === 'committed').length, 3);
   });
 }
+
+test('a row that cannot be read back before splitting is a reload conflict, not a crash (#86)', () => {
+  const context = subject('2026-10-25');
+  assert.throws(() => context.splitIntoInstallments_(['no-such-row'], 3, ''),
+    (error: AppError) => error.code === 'CONFLICT' && error.message === 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
+  assert.deepEqual(rows(context), []);
+  // After a readable row was already split, the existing cleanup removes its copies and leaves the row as it was.
+  const saved = context.createTransaction(base) as ApiSuccess<SavedTransaction>;
+  const before = rows(context);
+  assert.throws(() => context.splitIntoInstallments_([saved.data.id, 'no-such-row'], 3, ''), (error: AppError) => error.code === 'CONFLICT');
+  assert.deepEqual(rows(context), before);
+});

@@ -435,7 +435,13 @@ function splitIntoInstallments_(transactionIds: string[], months: number, userNo
   try {
     const rows = readAll_('transactions');
     transactionIds.forEach((id) => {
-      const row = rows.find((candidate) => candidate.id === id)!;
+      const row = rows.find((candidate) => candidate.id === id);
+      // The id was written earlier in this request; a row that cannot be read back is a sheet conflict. The catch below
+      // undoes what was written so far.
+      if (!row) {
+        console.error('Installment source row not found: ' + id);
+        throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
+      }
       if (isInstallment_(row)) return;
       rows.filter((candidate) => candidate.id !== id && candidate.requestId === row.requestId && candidate.businessId === row.businessId &&
         !candidate.receiptId && isInstallment_(candidate) && candidate.status === 'active')
