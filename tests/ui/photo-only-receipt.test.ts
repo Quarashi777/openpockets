@@ -35,11 +35,26 @@ test('a transaction saved with a photo but no analysis shows its saved image in 
     await page.waitForFunction(() => (document.getElementById('receipt-reference-image') as HTMLImageElement).src.startsWith('data:image/jpeg;base64,'));
     assert.deepEqual(asked, [{ transactionId: 'ph1' }]);
     assert.deepEqual(driveRequests, []);
-    // Not locked like an installment: a new photo can still be picked.
-    assert.deepEqual(await Promise.all(['#receipt-select', '#receipt-capture'].map((selector) => page.isVisible(selector))), [true, true]);
-    // A new form clears the reference.
+    // A saved photo cannot be replaced yet, so no new photo can be picked.
+    assert.deepEqual(await Promise.all(['#receipt-select', '#receipt-capture'].map((selector) => page.isVisible(selector))), [false, false]);
+    // A new form clears the reference and offers the buttons again.
     await page.evaluate(() => { crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000'; return showTransactionForm(null); });
     assert.equal(await page.isVisible('#receipt-reference'), false);
+    assert.deepEqual(await Promise.all(['#receipt-select', '#receipt-capture'].map((selector) => page.isVisible(selector))), [true, true]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a saved transaction without a photo still offers picking one', async () => {
+  const { page, browser } = await openApp({
+    seed: (server) => server.appendRow_('transactions', { id: 'np1', businessId: 'household', type: 'expense', date: '2026-10-12', amount: 80, categoryId: 'hh_food', vendor: '', note: '',
+      paymentMethod: 'cash', inputMethod: 'manual', receiptFileId: '', receiptUrl: '', receiptId: '', createdBy: 'owner@example.com', createdAt: '2026-10-12T10:00:00+07:00',
+      updatedAt: 'unp1', status: 'active', requestId: '44444444-4444-4444-8444-444444444444', commitState: 'committed', installmentMonths: 0 })
+  });
+  try {
+    await openListed(page, 'np1', '2026-10-12');
+    assert.deepEqual(await Promise.all(['#receipt-reference', '#receipt-select', '#receipt-capture'].map((selector) => page.isVisible(selector))), [false, true, true]);
   } finally {
     await browser.close();
   }
