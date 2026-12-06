@@ -36,8 +36,6 @@ test('receipt calculation handles quantity, item and receipt discounts once', ()
 
 test('signed and unsigned discounts normalize to one reduction', () => {
   const c = subject();
-  assert.equal(c.normalizeDiscountSatang_('10.00'),1000);
-  assert.equal(c.normalizeDiscountSatang_('-10.00'),1000);
   const result=c.calculateReceipt_({paymentTotalSatang:9000,receiptDiscountSatang:-1000,receiptTaxSatang:0,receiptTaxMode:'none',roundingSatang:0},[{finalAmountSatang:10000,discountSatang:500,taxMode:'none'}]);
   assert.equal(result.itemSubtotalSatang,10000);
   assert.equal(result.calculatedTotalSatang,9000);

@@ -10,11 +10,6 @@ function parseSatang_(value: unknown): Satang | null {
   return match[1] === '-' ? -satang : satang;
 }
 
-function normalizeDiscountSatang_(value: unknown): Satang | null {
-  var satang = parseSatang_(value);
-  return satang === null ? null : Math.abs(satang);
-}
-
 function resolveOrderDiscountSatang_(summary: ReceiptSummary): Satang {
   var hasOrder = summary.orderDiscountSatang !== null && summary.orderDiscountSatang !== undefined && summary.orderDiscountSatang !== '';
   var hasLegacy = summary.receiptDiscountSatang !== null && summary.receiptDiscountSatang !== undefined && summary.receiptDiscountSatang !== '';

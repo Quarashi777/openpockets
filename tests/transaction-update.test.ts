@@ -70,3 +70,14 @@ test('updateTransaction lets owner edit member rows and rejects protected fields
   const protectedResult = context.updateTransaction(member, { createdBy: 'hacker@example.com', expectedUpdatedAt: context.findById_('transactions', member)!.updatedAt } as TransactionPatch);
   assert.equal((protectedResult as ApiFailure).error.code, 'VALIDATION_ERROR');
 });
+
+test('updateTransaction writes every editable field of a manual row, including its business', () => {
+  const { context, setEmail, owner } = subject(); setEmail('owner@example.com');
+  context.appendRow_('businesses', { id: 'workshop', nameTh: 'Workshop', nameEn: 'Workshop', active: true, sortOrder: 2, driveFolderId: '', createdAt: 'now' });
+  context.appendRow_('categories', { id: 'ws_materials', businessId: 'workshop', type: 'expense', nameTh: 'Materials', nameEn: 'Materials', keywords: '', sortOrder: 1, active: true });
+  const before = context.findById_('transactions', owner);
+  const result = context.updateTransaction(owner, { businessId: 'workshop', type: 'expense', date: '2026-09-09', amount: 250, categoryId: 'ws_materials', vendor: 'Shop', note: 'moved', paymentMethod: 'cash', expectedUpdatedAt: before!.updatedAt });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const after = context.findById_('transactions', owner)!;
+  assert.deepEqual([after.businessId, after.date, after.amount, after.categoryId, after.vendor, after.note, after.paymentMethod], ['workshop', '2026-09-09', 250, 'ws_materials', 'Shop', 'moved', 'cash']);
+});

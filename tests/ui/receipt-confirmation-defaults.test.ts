@@ -135,3 +135,54 @@ test('a discount typed after choosing none, or on a legacy receipt, leaves a sav
   });
   assert.deepEqual(result, { redrawn: 'none', manual: 'all_products', legacy: 'all_products' });
 }));
+
+test('changing the business of a one-business receipt moves its lines to that business', () => withApp(async (page) => {
+  const items = await page.evaluate(() => {
+    crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000';
+    showManualForm(null);
+    const business = document.getElementById('form-business')! as HTMLSelectElement;
+    business.value = 'workshop'; refreshFormCategories();
+    receiptImageState = { previewUrl: '', analysisStatus: 'done', existingReceiptId: 'r1', detailState: createReceiptDetailState({ receiptSummary: { paymentTotalSatang: 20000, orderDiscountSatang: 0,
+      shippingFeeSatang: 0, shippingDiscountSatang: 0, receiptTaxSatang: 0, receiptTaxMode: 'none', roundingSatang: 0, couponScope: 'none' } as ReceiptSummary,
+    items: [{ name: 'Wood', quantity: 1, finalAmountSatang: 20000, businessId: 'workshop', categoryId: 'ws_materials', shippingEligible: true }] }, 'workshop') };
+    renderReceiptPreview(); renderReceiptDetails();
+    business.value = 'household'; business.dispatchEvent(new Event('change'));
+    const payload = attachReceiptDetails({ expectedUpdatedAt: 'v1' } as TransactionPatch, receiptImageState!.detailState);
+    return payload.items!.map((item) => [item.businessId, item.categoryId]);
+  });
+  assert.deepEqual(items, [['household', 'hh_other']]);
+}));
+
+test('changing the business leaves a receipt split across businesses as it is', () => withApp(async (page) => {
+  const items = await page.evaluate(() => {
+    crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000';
+    showManualForm(null);
+    const business = document.getElementById('form-business')! as HTMLSelectElement;
+    business.value = 'workshop'; refreshFormCategories();
+    receiptImageState = { previewUrl: '', analysisStatus: 'done', existingReceiptId: 'r1', detailState: createReceiptDetailState({ receiptSummary: { paymentTotalSatang: 30000, orderDiscountSatang: 0,
+      shippingFeeSatang: 0, shippingDiscountSatang: 0, receiptTaxSatang: 0, receiptTaxMode: 'none', roundingSatang: 0, couponScope: 'none' } as ReceiptSummary,
+    items: [{ name: 'Wood', quantity: 1, finalAmountSatang: 20000, businessId: 'workshop', categoryId: 'ws_materials', shippingEligible: true },
+      { name: 'Food', quantity: 1, finalAmountSatang: 10000, businessId: 'household', categoryId: 'hh_food', shippingEligible: true }] }, 'workshop') };
+    renderReceiptPreview(); renderReceiptDetails();
+    business.value = 'household'; business.dispatchEvent(new Event('change'));
+    return receiptImageState!.detailState!.items.map((item) => [item.businessId, item.categoryId]);
+  });
+  assert.deepEqual(items, [['workshop', 'ws_materials'], ['household', 'hh_food']]);
+}));
+
+test('changing the business of a new analyzed receipt leaves its lines for re-analysis', () => withApp(async (page) => {
+  const items = await page.evaluate(() => {
+    crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000';
+    showManualForm(null);
+    const business = document.getElementById('form-business')! as HTMLSelectElement;
+    business.value = 'workshop'; refreshFormCategories();
+    receiptImageState = { previewUrl: '', analysisStatus: 'done', detailState: createReceiptDetailState({ receiptSummary: { paymentTotalSatang: 20000, orderDiscountSatang: 0,
+      shippingFeeSatang: 0, shippingDiscountSatang: 0, receiptTaxSatang: 0, receiptTaxMode: 'none', roundingSatang: 0, couponScope: 'none' } as ReceiptSummary,
+    items: [{ name: 'Wood', quantity: 1, finalAmountSatang: 20000, businessId: 'workshop', categoryId: 'ws_materials', shippingEligible: true }] }, 'workshop') };
+    receiptImageState.detailEditVersion = receiptEditVersion;
+    renderReceiptPreview(); renderReceiptDetails();
+    moveReceiptToSelectedBusiness_();
+    return [receiptImageState.detailEditVersion === receiptEditVersion, receiptImageState.detailState!.items[0].businessId];
+  });
+  assert.deepEqual(items, [true, 'workshop']);
+}));

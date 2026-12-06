@@ -48,7 +48,7 @@
 - Modify: `tests/helpers/apps-script-context.js`
 
 **Interfaces:**
-- Produces: `parseSatang_`, `normalizeDiscountSatang_`, `calculateReceipt_`, `allocateReceiptAmounts_`
+- Produces: `parseSatang_`, `normalizeDiscountSatang_`（削除済み。最後に残っていたコミットは 8121450）, `calculateReceipt_`, `allocateReceiptAmounts_`
 
 - [x] 通常・数量複数・商品値引き・符号なし/負数値引きの失敗テストを追加する。
 - [x] 内税・外税・全体値引き・端数の失敗テストを追加する。
