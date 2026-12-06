@@ -14,7 +14,7 @@ function subject() {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => email }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: { getUuid: () => 'uuid', formatDate: () => '2026-09-10T12:00:00+07:00' },
-    console: { log: (text: string) => logs.push(String(text)), warn() {}, error() {} }
+    console: { log: (text: string) => logs.push(String(text)), warn() {}, error: (text: unknown) => logs.push('error ' + String(text)) }
   });
   const snapshot = () => JSON.stringify(spreadsheet.sheets.map((sheet) => [sheet.name, sheet.values]));
   return { context, spreadsheet, logs, snapshot, as: (next: string) => { email = next; } };
@@ -78,4 +78,42 @@ test('a users sheet with rows but no active owner lets nobody run it', () => {
     assert.equal((s.context.setupOpenPockets() as ApiFailure).error.code, 'UNAUTHORIZED');
     assert.equal(s.snapshot(), before);
   }
+});
+
+test('a new spreadsheet with only its default Sheet1: the first run makes the sheets and the runner owner, and Sheet1 stays', () => {
+  const s = subject();
+  s.spreadsheet.insertSheet('Sheet1');
+  // Like Sheets, a missing sheet is null here (getSheetData_ turns it into "Sheet not found").
+  assert.equal(s.spreadsheet.getSheetByName('users'), null);
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts']);
+  assert.deepEqual(s.spreadsheet.getSheetByName('users')!.values.slice(1).map((row) => row.slice(0, 4)), [['owner@example.com', 'owner@example.com', 'owner', true]]);
+  assert.doesNotMatch(s.logs.join(' '), /error/);
+});
+
+test('some sheets without users: nobody becomes owner and nothing is added', () => {
+  const s = subject();
+  s.spreadsheet.insertSheet('Sheet1');
+  s.spreadsheet.insertSheet('transactions');
+  s.spreadsheet.insertSheet('businesses');
+  const before = s.snapshot();
+  for (const email of ['owner@example.com', 'stranger@example.com']) {
+    s.as(email);
+    assert.equal(s.context.setupOpenPockets().ok, false);
+    assert.equal(s.snapshot(), before);
+    assert.equal(s.spreadsheet.getSheetByName('users'), null);
+  }
+});
+
+test('before setup, the app endpoints ask for setupOpenPockets instead of failing with an internal error', () => {
+  const s = subject();
+  s.spreadsheet.insertSheet('Sheet1');
+  for (const name of ['getBootstrap', 'getAdminData', 'runEnsureSchema'] as const) {
+    const result = s.context[name]() as ApiFailure;
+    assert.equal(result.ok, false, name);
+    assert.equal(result.error.code, 'SETUP_REQUIRED', name);
+    assert.match(result.error.message, /setupOpenPockets/, name);
+  }
+  assert.doesNotMatch(s.logs.join(' '), /error/);
+  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1']);
 });
