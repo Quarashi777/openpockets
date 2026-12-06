@@ -344,6 +344,16 @@ interface ReceiptModelComparison extends ReceiptModelTarget {
   seconds?: number;
 }
 
+/** getReceiptImage names the record whose stored image is wanted; the server never takes a file id. */
+interface ReceiptImageParams {
+  transactionId: string;
+}
+
+interface ReceiptImageData {
+  mimeType: string;
+  base64: string;
+}
+
 // ---- The function lists ----
 
 /** Functions src/ui/*.html calls with apiRequest(name, args) (google.script.run). */
@@ -352,6 +362,7 @@ interface ClientApi {
   getDashboard: (params: DashboardParams) => ApiResponse<Dashboard>;
   listTransactions: (params: ListTransactionsParams) => ApiResponse<TransactionList>;
   getTransactionDetail: (id: string) => ApiResponse<TransactionDetail>;
+  getReceiptImage: (params: ReceiptImageParams) => ApiResponse<ReceiptImageData>;
   createTransaction: (payload: TransactionPayload) => ApiResponse<SavedTransaction>;
   updateTransaction: (id: string, patch: TransactionPatch) => ApiResponse<SavedTransaction>;
   deleteTransaction: (id: string, expectedUpdatedAt: string) => ApiResponse<{ id: string }>;

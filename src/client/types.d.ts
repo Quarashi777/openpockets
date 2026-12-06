@@ -61,6 +61,8 @@ interface ReceiptImageState {
   base64?: string;
   mimeType?: string;
   previewUrl?: string;
+  /** A saved receipt: the record whose image getReceiptImage returns (previewUrl is filled once it has loaded). */
+  source?: ReceiptImageParams;
   analysis?: Partial<ReceiptAnalysis> | null;
   analysisStatus?: string;
   detailState?: ReceiptDetailState | null;
