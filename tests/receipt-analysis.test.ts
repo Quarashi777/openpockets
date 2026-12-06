@@ -240,3 +240,13 @@ test('AI key problems tell the owner to fix the key in settings and tell members
   const busy = subject({}, { status: 429, email: 'member@example.com' }).context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
   assert.equal((busy as ApiFailure).error.message, 'ใช้ AI ครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง');
 });
+
+test('a reply with a sentence around the JSON or a fenced block still parses, and an unreadable reply fails as AI_FAILED', () => {
+  const body = '{"type":"expense","date":"2026-09-01","amount":10,"category_id":"hh_food","confidence":0.9}';
+  for (const text of ['Here is the receipt:\n```json\n' + body + '\n```\nThe totals match.', 'Note first. ' + body]) {
+    const s = subject({ content: [{ text }] });
+    assert.equal(s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }).ok, true, text);
+  }
+  const s = subject({ content: [{ text: 'no json here' }] });
+  assert.equal((s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }) as ApiFailure).error.code, 'AI_FAILED');
+});

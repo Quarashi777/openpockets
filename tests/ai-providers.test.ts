@@ -529,3 +529,14 @@ test('compareReceiptModels is owner only and validates its request before readin
   assert.equal((s.context.compareReceiptModels({ fileId: 'receipt-file', businessId: business, targets: [{ provider: 'anthropic', model: 'x' } as ReceiptModelTarget] }) as ApiFailure).error.code, 'UNAUTHORIZED');
   assert.equal(s.requests.length, 0);
 });
+
+test('compareReceiptModels refuses a file without an image content type before calling any provider (#85)', () => {
+  const s = compareSubject();
+  const business = s.context.readAll_('businesses')[0].id;
+  for (const contentType of [null, 'application/pdf']) {
+    s.context.DriveApp = { getFileById: () => ({ getBlob: () => ({ getContentType: () => contentType, getBytes: () => [1, 2, 3] }) }) };
+    const result = s.context.compareReceiptModels({ fileId: 'receipt-file', businessId: business, targets: [{ provider: 'anthropic', model: 'claude-haiku-5-5' } as ReceiptModelTarget] }) as ApiFailure;
+    assert.equal(result.error.code, 'VALIDATION_ERROR', String(contentType));
+  }
+  assert.equal(s.requests.length, 0);
+});

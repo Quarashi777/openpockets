@@ -23,6 +23,20 @@ function installmentSourcesByKey_(transactions: TransactionRow[]): Record<string
   }, {});
 }
 
+// Ids of later installment rows whose purchase is not committed yet. The first row (or its receipt) is committed last,
+// so a split stopped part way lists none of its rows. The source is the receipt row from installmentSourcesByKey_ or,
+// for a manual purchase, its first row, which is written before its copies.
+function waitingInstallmentIds_(transactions: TransactionRow[], isCommitted: (transaction: TransactionRow) => boolean): Record<string, boolean> {
+  const active = transactions.filter((row) => row.status === 'active');
+  const sources = installmentSourcesByKey_(active);
+  active.forEach((row) => { if (!row.receiptId && !sources[row.requestId + '|' + row.businessId]) sources[row.requestId + '|' + row.businessId] = row; });
+  return active.reduce((result: Record<string, boolean>, row) => {
+    const source = sources[row.requestId + '|' + row.businessId];
+    if (isInstallment_(row) && !row.receiptId && source !== row && !isCommitted(source)) result[row.id] = true;
+    return result;
+  }, {});
+}
+
 // Later installment rows borrow the first row's product names and receipt link for display only.
 function transactionForClient_(transaction: TransactionRow, businesses: BusinessRow[], categories: CategoryRow[], users: UserRow[], productNamesByTransactionId: Record<string, string[]>, installmentSources: Record<string, TransactionRow>): ClientTransaction {
   const source = isInstallment_(transaction) && !transaction.receiptId ? (installmentSources || {} as Record<string, TransactionRow>)[transaction.requestId + '|' + transaction.businessId] : null;
@@ -75,9 +89,10 @@ function listTransactions(params: ListTransactionsParams): ApiResponse<Transacti
     const productNamesByTransactionId = productNamesByTransactionId_(context.receiptItems);
     const committedReceipts = committedReceiptIds_(context.receipts);
     const installmentSources = installmentSourcesByKey_(context.transactions.filter((transaction) => transactionIsCommitted_(transaction, committedReceipts)));
+    const waiting = waitingInstallmentIds_(context.transactions, (transaction) => transactionIsCommitted_(transaction, committedReceipts));
     const filtered = context.transactions.filter((transaction) =>
       transaction.status === 'active' &&
-      transactionIsCommitted_(transaction, committedReceipts) &&
+      transactionIsCommitted_(transaction, committedReceipts) && !waiting[transaction.id] &&
       transaction.date >= params.from && transaction.date <= params.to &&
       (params.businessId === 'ALL' || transaction.businessId === params.businessId) &&
       (!params.type || transaction.type === params.type) &&
@@ -360,10 +375,15 @@ function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDeta
     try {
       savedImage = saveReceiptImage_(payload as ReceiptImagePayload, receiptId);
       appendRow_('receipts', receiptParentFields_(payload, detail, { id: receiptId, fileId: savedImage.fileId, url: savedImage.url }, user, now));
-      parent = findById_('receipts', receiptId)!;
+      parent = findById_('receipts', receiptId) || undefined;
     } catch (error) {
       if (savedImage && savedImage.file) savedImage.file.setTrashed(true);
       throw error;
+    }
+    // Outside the try on purpose: the image and the pending row stay, so the same requestId resumes the save.
+    if (!parent) {
+      console.error('Receipt row not readable after append: ' + receiptId);
+      throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
     }
   } else {
     updateRow_('receipts', parent.id, Object.assign(receiptParentFields_(payload, detail, { id: parent.id, fileId: parent.receiptFileId, url: parent.receiptUrl }, user, parent.createdAt || now), { createdBy: parent.createdBy, updatedAt: parent.updatedAt }));
@@ -435,7 +455,13 @@ function splitIntoInstallments_(transactionIds: string[], months: number, userNo
   try {
     const rows = readAll_('transactions');
     transactionIds.forEach((id) => {
-      const row = rows.find((candidate) => candidate.id === id)!;
+      const row = rows.find((candidate) => candidate.id === id);
+      // The id was written earlier in this request; a row that cannot be read back is a sheet conflict. The catch below
+      // undoes what was written so far.
+      if (!row) {
+        console.error('Installment source row not found: ' + id);
+        throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
+      }
       if (isInstallment_(row)) return;
       rows.filter((candidate) => candidate.id !== id && candidate.requestId === row.requestId && candidate.businessId === row.businessId &&
         !candidate.receiptId && isInstallment_(candidate) && candidate.status === 'active')

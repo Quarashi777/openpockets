@@ -166,16 +166,33 @@ function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], busine
   const today = receiptToday_();
   const general = appGeneralSettings_();
   const input = { system: receiptSystemPrompt_(general), text: receiptUserPrompt_(categories, today, businessId, general.timezone), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
+  let text = '';
+  let stage = 'request';
   try {
-    const text = aiGenerate_(config, input).text;
-    const parsed = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+    text = String(aiGenerate_(config, input).text || '');
+    stage = 'parse';
+    const parsed = receiptJsonFromText_(text);
+    stage = 'normalize';
     const normalized = normalizeReceiptResult_(parsed, categories, today, businessId);
     normalized.model = aiAuditModel_(config);
     return normalized;
   } catch (error) {
+    if (stage === 'request' && error && (error as AppError).code) throw error;
+    console.error('Receipt analysis failed at ' + stage + ' (text length ' + text.length + '): ' +
+      String(error && (error as AppError).message || error).slice(0, 200) + ' | head: ' + text.slice(0, 300) + ' | tail: ' + text.slice(-300));
     if (error && (error as AppError).code) throw error;
-    console.error('Receipt analysis failed safely');
     throw receiptAnalysisFailed_();
+  }
+}
+
+// The model may wrap the JSON in a code fence or add a sentence before or after it; take the outermost object.
+function receiptJsonFromText_(text: string): AiReceiptJson {
+  const trimmed = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(trimmed); } catch (error) {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start < 0 || end <= start) throw error;
+    return JSON.parse(trimmed.slice(start, end + 1));
   }
 }
 
@@ -190,7 +207,10 @@ function compareReceiptModels(payload?: ReceiptModelComparisonRequest): ApiRespo
     if (!business || !Array.isArray(request.targets) || !request.targets.length || request.targets.length > 6) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
     const blob = DriveApp.getFileById(String(request.fileId || '')).getBlob();
-    const image = { mimeType: blob.getContentType()!, base64: Utilities.base64Encode(blob.getBytes()) };
+    // Only an image is sent to the providers (a missing content type would reach them as null).
+    const mimeType = String(blob.getContentType() || '');
+    if (!/^image\//.test(mimeType)) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
+    const image = { mimeType: mimeType, base64: Utilities.base64Encode(blob.getBytes()) };
     const baseUrl = aiStoredBaseUrl_();
     const results = request.targets.map((target) => {
       const started = Date.now();
@@ -238,7 +258,9 @@ function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string):
   if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
   let stage = 'business_folder';
   try {
-    const business = findById_('businesses', payload.businessId)!;
+    const business = findById_('businesses', payload.businessId);
+    // An AppError passes through the catch below unchanged, so a missing row is not reported as a folder access problem.
+    if (!business) throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     let businessFolder: GoogleAppsScript.Drive.Folder | null = null;
     // The web app runs as the signed-in user. A stored folder id may point at a folder only the owner can open,
     // so a member falls back to the shared root/<business id> folder instead of failing.

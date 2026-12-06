@@ -16,3 +16,10 @@ test('server data permission failures return a safe distinct error', () => {
   assert.equal(result.ok, false);
   assert.deepEqual(JSON.parse(JSON.stringify(result.error)), { code:'DATA_ACCESS_DENIED',message:'บัญชีนี้ไม่มีสิทธิ์เข้าถึงข้อมูล กรุณาติดต่อเจ้าของ' });
 });
+
+test('a thrown null or undefined still becomes the generic error response (#83)', () => {
+  const context = subject();
+  for (const value of [null, undefined]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(context.apiCall_(() => { throw value; }))), { ok: false, error: { code: 'INTERNAL_ERROR', message: 'เกิดข้อผิดพลาด กรุณาลองใหม่' } }, String(value));
+  }
+});

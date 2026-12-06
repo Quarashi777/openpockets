@@ -1050,3 +1050,88 @@ test('a receipt split failing at the second copy leaves nothing listed and a ret
   assert.equal(context.readAll_('receipts').filter((row) => row.status === 'active').length, 1);
   assert.equal(context.readAll_('receipt_items').filter((row) => row.status === 'active').length, 1);
 });
+
+test('a business row that cannot be found while saving the image is reported as a missing business (#84)', () => {
+  const { context, root } = subject({ log() {}, warn() {}, error() {} });
+  assert.throws(() => context.saveReceiptImage_({ businessId: 'no_such_business', date: '2026-09-10', image: { base64: 'AAAA', mimeType: 'image/jpeg' } } as Parameters<Context['saveReceiptImage_']>[0], 'tx-1'),
+    (error: AppError) => error.code === 'VALIDATION_ERROR' && error.message === 'ไม่พบบัญชีนี้');
+  assert.equal(root.folders.length, 0);
+});
+
+test('a new receipt row that cannot be read back is a reload conflict; the image and pending row stay for a retry (#87)', () => {
+  const { context, root } = subject({ log() {}, warn() {}, error() {} });
+  const findById = context.findById_;
+  context.findById_ = ((sheet: SheetName, id: string) => sheet === 'receipts' ? null : findById(sheet, id)) as typeof context.findById_;
+  const result = context.createTransaction(detailedPhoto) as ApiFailure;
+  assert.deepEqual([result.error.code, result.error.message], ['CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่']);
+  assert.deepEqual(allFiles(root).map((file) => file.trashed), [false]);
+  assert.deepEqual(context.readAll_('receipts').map((row) => row.commitState), ['pending']);
+  assert.equal(context.readAll_('transactions').length, 0);
+  // The same request completes once the row can be read.
+  context.findById_ = findById;
+  assert.equal(context.createTransaction(detailedPhoto).ok, true);
+  assert.deepEqual(context.readAll_('receipts').map((row) => row.commitState), ['committed']);
+});
+
+// Stops the script after the nth installment copy is committed, like the execution time limit: no later write and no
+// cleanup runs. restore() lets writes through again for the retry.
+function haltAfterCommittedCopies(context: Context, nth: number) {
+  const methods = context as unknown as Record<string, (...args: unknown[]) => unknown>;
+  const originals = { appendRow_: methods.appendRow_, updateRow_: methods.updateRow_ };
+  let committed = 0;
+  let halted = false;
+  methods.appendRow_ = function (this: unknown, ...args: unknown[]) {
+    if (halted) throw new Error('halted');
+    return originals.appendRow_.apply(this, args);
+  };
+  methods.updateRow_ = function (this: unknown, ...args: unknown[]) {
+    if (halted) throw new Error('halted');
+    const result = originals.updateRow_.apply(this, args);
+    const row = context.findById_('transactions', args[1] as string);
+    if (args[0] === 'transactions' && (args[2] as RowPatch<TransactionRow>).commitState === 'committed' && row && !row.receiptId && Number(row.installmentMonths) > 0 && ++committed === nth) halted = true;
+    return result;
+  };
+  return () => { methods.appendRow_ = originals.appendRow_; methods.updateRow_ = originals.updateRow_; };
+}
+const listAll = (context: Context): TransactionList => JSON.parse(JSON.stringify((context.listTransactions({ from: '2026-01-01', to: '2027-12-31', businessId: 'ALL' }) as ApiSuccess<TransactionList>).data));
+const dashboardOf = (context: Context, anchorDate: string): Dashboard => JSON.parse(JSON.stringify((context.getDashboard({ businessId: 'ALL', range: 'month', anchorDate }) as ApiSuccess<Dashboard>).data));
+const profitOf = (context: Context, month: string): ProfitLoss => JSON.parse(JSON.stringify((context.getProfitLoss({ businessId: 'ALL', month }) as ApiSuccess<ProfitLoss>).data));
+const sumOf = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
+
+for (const [label, payload] of [
+  ['a manual', { ...photo, inputMethod: 'manual', image: undefined, aiConfidence: undefined, aiModel: undefined, amount: 3000, paymentMethod: 'card', installmentMonths: 3 }],
+  ['a receipt', { ...detailedPhoto, paymentMethod: 'card', installmentMonths: 3 }]
+] as [string, TransactionPayload][]) {
+  for (const nth of [1, 2]) {
+    test(`${label} split stopped without an error after ${nth} committed copies lists nothing until the retry completes it (#95)`, () => {
+      const { context } = subject({ log() {}, warn() {}, error() {} });
+      const restore = haltAfterCommittedCopies(context, nth);
+      context.createTransaction(payload);
+      restore();
+      // The stopped state: copies committed, the first row (or the receipt) still pending.
+      assert.equal(context.readAll_('transactions').filter((row) => row.status === 'active' && !row.receiptId && row.commitState === 'committed' && Number(row.installmentMonths) > 0 && row.date > payload.date).length, nth);
+      assert.deepEqual(listAll(context).items, []);
+      assert.deepEqual(listAll(context).summary, { income: 0, expense: 0, net: 0 });
+      for (const anchor of ['2026-09-10', '2026-10-10', '2026-11-10']) {
+        const dashboard = dashboardOf(context, anchor);
+        assert.deepEqual([dashboard.summary.expense, dashboard.byCategory, dashboard.recent], [0, [], []]);
+        const profit = profitOf(context, anchor.slice(0, 7));
+        assert.equal(sumOf(profit.totals.expense), 0);
+        assert.equal(sumOf(profit.expense.flatMap((row) => row.amounts)), 0);
+        assert.deepEqual(profit.byPayment, []);
+      }
+
+      // The retry completes it; a repeated send of the same request then adds nothing.
+      assert.equal(context.createTransaction(payload).ok, true);
+      assert.equal(context.createTransaction(payload).ok, true);
+      const items = listAll(context).items.sort((left, right) => left.date.localeCompare(right.date));
+      assert.deepEqual(items.map((item) => [item.date, item.note.slice(0, 5), item.installmentMonths]), [
+        ['2026-09-10', '01/03', 3], ['2026-10-10', '02/03', 3], ['2026-11-10', '03/03', 3]
+      ]);
+      assert.equal(Math.round(sumOf(items.map((item) => item.amount)) * 100), Math.round(Number(payload.amount) * 100));
+      // The dashboard's month range covers the whole year.
+      assert.equal(Math.round(dashboardOf(context, payload.date).summary.expense * 100), Math.round(Number(payload.amount) * 100));
+      for (const item of items) assert.equal(sumOf(profitOf(context, item.date.slice(0, 7)).totals.expense), item.amount);
+    });
+  }
+}
