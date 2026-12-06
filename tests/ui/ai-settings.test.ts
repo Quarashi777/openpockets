@@ -69,12 +69,12 @@ test('choosing a model shows only its effort levels and saving sends provider, m
   assert.equal(await page.evaluate(() => document.getElementById('ai-effort-field')!.hidden), false);
   await select(page, 'anthropic-effort', 'medium');
   await page.evaluate(() => { window.replies.getAdminData = { ok: false, error: { message: 'x' } }; });
-  // Cast: a partial fixture with only the fields this test reads.
+  // Cast: a fake event that implements only what this test calls.
   await page.evaluate(() => submitAnthropicSettings(({ preventDefault() {} } as unknown as Parameters<typeof submitAnthropicSettings>[0])));
   const save = await page.evaluate(() => window.calls.find((call) => call.name === 'updateAiSettings'));
   assert.deepEqual(save!.args, [{ provider: 'anthropic', model: 'claude-new', effort: 'medium' }]);
   await select(page, 'anthropic-model', 'claude-plain');
-  // Cast: a partial fixture with only the fields this test reads.
+  // Cast: a fake event that implements only what this test calls.
   await page.evaluate(() => submitAnthropicSettings(({ preventDefault() {} } as unknown as Parameters<typeof submitAnthropicSettings>[0])));
   const plain = await page.evaluate(() => window.calls.filter((call) => call.name === 'updateAiSettings')[1]);
   assert.deepEqual(plain.args, [{ provider: 'anthropic', model: 'claude-plain', effort: '' }]);

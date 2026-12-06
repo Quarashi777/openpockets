@@ -464,7 +464,7 @@ test('failed category update is visible and does not reload as success', () => w
     renderCategorySettings(({ businesses: bootstrapData!.businesses.map((item: object) => Object.assign({ active: true }, item)), categories: [{ id: 'hh_food', businessId: 'household', nameTh: 'อาหาร', nameEn: 'Food', keywords: 'market', type: 'expense', sortOrder: 1, active: true }] } as unknown as Parameters<typeof renderCategorySettings>[0]));
     (document.querySelector('#category-settings-list button')! as HTMLElement).click();
     (document.getElementById('category-editor-name-th')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value = 'changed';
-    // Cast: a partial fixture with only the fields this test reads.
+    // Cast: a fake event that implements only what this test calls.
     await submitCategory(({ preventDefault() {} } as unknown as Parameters<typeof submitCategory>[0]));
     return { reloads, message: document.getElementById('category-editor-status')!.textContent, value: (document.getElementById('category-editor-name-th')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value };
   });
@@ -530,7 +530,7 @@ async function autoAnalyzeSetup(page: Page, businessId: string) {
     preprocessReceiptImage = async (file: File) => ({ base64: file.name, mimeType: 'image/jpeg', previewUrl: 'data:image/jpeg;base64,' + file.name });
     window.calls = []; window.resolvers = {};
     // window.calls holds the analysed images here (their base64), not { name, args } entries.
-    // Cast: a test double that implements only what this test calls.
+    // Cast: window.calls is typed for other tests; in this test it collects the names of the calls.
     apiRequest = ((name: keyof ClientApi, args?: unknown[]) => { (calls as unknown as string[]).push((args![0] as AnalyzeReceiptPayload).base64!); return new Promise(resolve => { resolvers[(args![0] as AnalyzeReceiptPayload).base64!] = resolve; }); }) as unknown as typeof apiRequest;
     // Cast: a partial fixture with only the fields this test reads.
     window.select = (name: string) => selectReceiptImage(({ files: [{ name }] } as unknown as Parameters<typeof selectReceiptImage>[0]));
