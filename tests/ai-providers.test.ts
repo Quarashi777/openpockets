@@ -271,6 +271,7 @@ test('Gemini response parsing skips thought parts and treats MAX_TOKENS as trunc
   assert.equal(parsed.truncated, false);
   assert.equal(adapter.parseResponse({ candidates: [{ content: { parts: [{ text: '{' }] }, finishReason: 'MAX_TOKENS' }] }).truncated, true);
   assert.equal(adapter.parseResponse({ promptFeedback: { blockReason: 'SAFETY' } }).text, '');
+  // Cast: a partial fixture with only the fields this test reads.
   assert.equal(adapter.parseResponse({ error: { code: 400, status: 'INVALID_ARGUMENT' } } as unknown as AiResponseBody).errorType, 'INVALID_ARGUMENT');
 });
 

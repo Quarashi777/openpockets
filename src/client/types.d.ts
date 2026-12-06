@@ -71,6 +71,18 @@ interface ReceiptImageState {
   formAtAnalysis?: string;
 }
 
+/** The receipt summary calculateReceiptDetailState reads. It checks the amounts are safe integers before using them. */
+interface ReceiptSummaryForCalculation {
+  paymentTotalSatang: number;
+  orderDiscountSatang: number;
+  shippingFeeSatang: number;
+  shippingDiscountSatang: number;
+  receiptTaxSatang: number;
+  roundingSatang: number;
+  receiptTaxMode?: string;
+  [field: string]: unknown;
+}
+
 /** What applyReceiptConfirmationDefaults_ and validateReceiptDetailState check the receipt lines against. */
 interface ReceiptConfirmationOptions {
   selectedBusinessId?: string;

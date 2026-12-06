@@ -28,6 +28,7 @@ function mockAnalysis(page: Page, date: string | null) {
       window.analysisCalls.push(businessId);
       const categories = bootstrapData!.categories.filter((item) => item.businessId === businessId && item.type === 'expense');
       return { ok: true, data: { type: 'expense', date: receiptDate, amount: 125, vendor: 'ร้าน AI', categoryId: categories[1].id, confidence: 0.9 } };
+    // Cast: a test double that implements only what this test calls.
     }) as unknown as typeof apiRequest;
   }, date);
 }

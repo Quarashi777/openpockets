@@ -16,6 +16,7 @@ async function withSettings(run: (page: Page) => Promise<unknown>) {
       await page.addScriptTag({ content: fs.readFileSync(path.join(ui, name + '.html'), 'utf8').replace(/<\/?script>/g, '') });
     }
     await page.evaluate(() => {
+      // Cast: a partial fixture with only the fields this test reads.
       bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
       initializeSettingsUi();
       window.calls = [];
@@ -25,7 +26,9 @@ async function withSettings(run: (page: Page) => Promise<unknown>) {
           { id: 'claude-plain', label: 'claude-plain', createdAt: '2026-01-01', efforts: [], thinking: '' }
         ] } }
       };
+      // Cast: a test double that implements only what this test calls.
       apiRequest = (async (name: keyof ClientApi, args?: unknown[]) => { window.calls.push({ name, args: JSON.parse(JSON.stringify(args || [])) }); return window.replies[name] || { ok: true, data: {} }; }) as unknown as typeof apiRequest;
+      // Cast: a partial fixture with only the fields this test reads.
       appState.adminData = ({ aiProviders: [{ id: 'anthropic', label: 'Anthropic', registered: true, last4: 'WXYZ' }], aiSettings: { provider: 'anthropic', model: 'claude-plain', effort: '' } } as unknown as typeof appState.adminData);
     });
     await run(page);
@@ -66,10 +69,12 @@ test('choosing a model shows only its effort levels and saving sends provider, m
   assert.equal(await page.evaluate(() => document.getElementById('ai-effort-field')!.hidden), false);
   await select(page, 'anthropic-effort', 'medium');
   await page.evaluate(() => { window.replies.getAdminData = { ok: false, error: { message: 'x' } }; });
+  // Cast: a partial fixture with only the fields this test reads.
   await page.evaluate(() => submitAnthropicSettings(({ preventDefault() {} } as unknown as Parameters<typeof submitAnthropicSettings>[0])));
   const save = await page.evaluate(() => window.calls.find((call) => call.name === 'updateAiSettings'));
   assert.deepEqual(save!.args, [{ provider: 'anthropic', model: 'claude-new', effort: 'medium' }]);
   await select(page, 'anthropic-model', 'claude-plain');
+  // Cast: a partial fixture with only the fields this test reads.
   await page.evaluate(() => submitAnthropicSettings(({ preventDefault() {} } as unknown as Parameters<typeof submitAnthropicSettings>[0])));
   const plain = await page.evaluate(() => window.calls.filter((call) => call.name === 'updateAiSettings')[1]);
   assert.deepEqual(plain.args, [{ provider: 'anthropic', model: 'claude-plain', effort: '' }]);
@@ -138,6 +143,7 @@ test('the key field opts out of saved-password autofill and is empty while the k
   const result = await page.evaluate(async () => {
     const input = document.getElementById('ai-key-input');
     let during;
+    // Cast: a test double that implements only what this test calls.
     apiRequest = (async (name: keyof ClientApi) => { if (name === 'registerAiKey') during = (input! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value; return { ok: true, data: { id: 'anthropic', label: 'Anthropic', registered: true, last4: 'ABCD' } }; }) as unknown as typeof apiRequest;
     (input! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value = 'sk-ant-new-ABCD';
     await submitAiKey();
@@ -207,6 +213,7 @@ test('an undetectable key shows the manual provider choice and the next submit s
 }));
 
 test('with no registered key the provider in use is empty and saving is disabled', () => withSettings(async (page) => {
+  // Cast: a partial fixture with only the fields this test reads.
   await page.evaluate(() => { appState.adminData!.aiProviders = [{ id: 'anthropic', label: 'Anthropic', registered: false, last4: '' }]; renderAnthropicSettings(({} as unknown as Parameters<typeof renderAnthropicSettings>[0])); });
   await settle(page);
   const state = await page.evaluate(() => ({ use: document.querySelectorAll('#ai-provider option').length, keys: document.getElementById('ai-key-status')!.textContent, save: (document.getElementById('anthropic-settings-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled }));

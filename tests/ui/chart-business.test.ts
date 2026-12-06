@@ -129,6 +129,7 @@ const byCategory = [
   { businessId: 'workshop', businessNameTh: 'งานฝีมือ', nameTh: 'วัตถุดิบ', amount: 600 },
   { businessId: 'studio', businessNameTh: 'สตูดิโอ', nameTh: 'ค่าส่ง', amount: 200 }
 ];
+// Cast: a partial fixture with only the fields this test reads.
 const render = (page: Page, state: ChartState, series: Bucket[]) => page.evaluate(([appStateValue, data]: [ChartState, { series: Bucket[]; byCategory: typeof byCategory }]) => { window.appState = appStateValue as ClientAppState; renderCharts((data as unknown as Parameters<typeof renderCharts>[0]), appStateValue.businessId === 'ALL'); }, [state, { series, byCategory }] as [ChartState, { series: Bucket[]; byCategory: typeof byCategory }]);
 
 test('only ทั้งหมด in the yearly view shows the doughnut by business; every other combination stays by category', async () => {
@@ -153,6 +154,7 @@ test('only ทั้งหมด in the yearly view shows the doughnut by busine
 
 test('a business with small amounts scales to itself on the daily chart while ครัวเรือน keeps the fixed axis', async () => {
   await withChart(1280, async (page) => {
+    // Cast: a partial fixture with only the fields this test reads.
     await page.evaluate(() => { window.bootstrapData = ({ businesses: [{ id: 'household' }, { id: 'workshop' }, { id: 'studio' }] } as unknown as typeof bootstrapData); });
     const small = Array.from({ length: 31 }, (_, index) => ({ label: String(index + 1), income: index === 4 ? 700 : 0, expense: index % 5 === 0 ? 300 : 0 }));
     await render(page, { range: 'day', businessId: 'studio' }, small);
@@ -179,6 +181,7 @@ for (const width of [1280, 390]) {
         const chart = Chart.getChart('cashflow-chart');
         chart!.stop(); chart!.update('none'); chart!.draw();
         // Called with only the fields the app's label callback reads.
+        // Cast: Chart.js types the callback with its full tooltip context; the test calls it with a minimal item.
         const tooltip = chart!.options.plugins!.tooltip!.callbacks!.label as unknown as (item: object) => string;
         return { markers: chart!.clippedBarMarkers, top: chart!.chartArea.top, tooltips: chart!.clippedBarMarkers.map((marker) => tooltip!({ dataset: { label: 'x' }, parsed: { y: marker.amount } })) };
       });

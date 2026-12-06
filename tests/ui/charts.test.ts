@@ -96,6 +96,7 @@ test('charts render without access to an external CDN', async () => {
       renderCharts(({
         series: [{ label: 'Aug', income: 100, expense: 25 }],
         byCategory: [{ nameTh: 'อาหาร', businessNameTh: 'ครัวเรือน', amount: 25 }]
+      // Cast: a partial fixture with only the fields this test reads.
       } as unknown as Parameters<typeof renderCharts>[0]), false);
     });
     await page.waitForFunction(() => {

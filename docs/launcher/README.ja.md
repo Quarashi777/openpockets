@@ -15,4 +15,4 @@ iPhone のホーム画面に OpenPockets のロゴのアイコンで追加する
 5. 数分後に表示される公開 URL（`https://<ユーザー名>.github.io/<リポジトリ名>/`）を、iPhone の Safari で開く。移動せずにロゴと案内が表示される。
 6. 共有 →「ホーム画面に追加」を押す。追加したアイコンから起動すると、アプリへ移動する。
 
-`APP_URL` が空のまま開くと、「Set APP_URL in index.html to your web app URL.」と表示され、移動しません（`config.ts` に URL を入れてから、もう一度ビルドしてください）。
+`APP_URL` が空のまま開くと、「Set APP_URL in docs/launcher/config.ts to your web app URL, then run npm run build.」と表示され、移動しません。`config.ts` に URL を入れてから、もう一度ビルドしてください。

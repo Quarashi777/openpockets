@@ -21,6 +21,7 @@ const openDetails = (page: Page, result: Analysis) => page.evaluate((analysis) =
   refreshFormCategories();
   bootstrapData!.categories.push({ id: 'hh_ship_a', businessId: 'household', type: 'expense', nameTh: 'ค่าขนส่ง', nameEn: 'Shipping' } as Bootstrap["categories"][number],
     { id: 'hh_ship_b', businessId: 'household', type: 'expense', nameTh: 'ค่าจัดส่ง', nameEn: 'Delivery' } as Bootstrap["categories"][number]);
+  // Cast: same as the app, a number is set to .value (the element turns it into text).
   (document.getElementById('form-amount')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value = (analysis.receiptSummary.paymentTotalSatang / 100) as unknown as string;
   receiptImageState = { previewUrl: '', analysisStatus: 'done', detailState: createReceiptDetailState(analysis, 'household') };
   renderReceiptPreview(); renderReceiptDetails();

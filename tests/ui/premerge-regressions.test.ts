@@ -41,6 +41,7 @@ async function withApp(run: (page: Page) => Promise<unknown>) {
     }
     await page.evaluate(() => {
       crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000';
+      // Cast: a partial fixture with only the fields this test reads.
       bootstrapData = ({ user: { role: 'owner' }, businesses: [{ id: 'household', nameTh: 'บ้าน' }, { id: 'workshop', nameTh: 'งานฝีมือ' }], categories: [{ id: 'hh_food', businessId: 'household', type: 'expense', nameTh: 'อาหาร' }, { id: 'ws_materials', businessId: 'workshop', type: 'expense', nameTh: 'วัตถุดิบ' }] } as unknown as typeof bootstrapData);
     });
     await run(page);
@@ -49,6 +50,7 @@ async function withApp(run: (page: Page) => Promise<unknown>) {
 
 test('editing a receipt sends shipping choices without uploading its image again', () => withApp(async page => {
   const result = await page.evaluate(async () => {
+    // Cast: a partial fixture with only the fields this test reads.
     showManualForm(({ id: 'saved', updatedAt: 'version', businessId: 'household', categoryId: 'hh_food', type: 'expense', date: '2026-09-10', amount: 281 } as unknown as Parameters<typeof showManualForm>[0]));
     receiptImageState = { existingReceiptId: 'receipt', detailState: createReceiptDetailState({
       receiptSummary: { paymentTotalSatang: 28100, orderDiscountSatang: 7800, shippingFeeSatang: 7700, shippingDiscountSatang: 3800, couponScope: 'all_products', paymentStatus: 'confirmed' },
@@ -56,6 +58,7 @@ test('editing a receipt sends shipping choices without uploading its image again
       items: [{ name: 'Shop', businessId: 'household', categoryId: 'hh_food', finalAmountSatang: 32000 }]
     }, 'household') };
     let request: { name: string; args: [string, TransactionPatch] } | undefined;
+    // Cast: a test double that implements only what this test calls.
     apiRequest = (async (name: keyof ClientApi, args?: unknown[]) => { request = ({ name, args } as unknown as typeof request); return { ok: false, error: { code: 'NETWORK_ERROR' } }; }) as unknown as typeof apiRequest;
     await submitManualForm({ preventDefault() {} });
     return request;
@@ -68,8 +71,10 @@ test('editing a receipt sends shipping choices without uploading its image again
 
 test('failed settings refresh does not repaint stale AI settings', () => withApp(async page => {
   const value = await page.evaluate(async () => {
+    // Cast: a partial fixture with only the fields this test reads.
     appState.adminData = ({ anthropicSettings: { model: 'stale-model' } } as unknown as typeof appState.adminData);
     document.getElementById('anthropic-current-model')!.textContent = 'visible-model';
+    // Cast: a test double that implements only what this test calls.
     apiRequest = ((async () => ({ ok: false, error: { message: 'ไม่สามารถเชื่อมต่อได้' } }) as unknown as typeof apiRequest) as unknown as typeof apiRequest);
     await loadSettings();
     return document.getElementById('anthropic-current-model')!.textContent;
@@ -137,10 +142,12 @@ test('editing a legacy coupon target opts into the explicit order contract', () 
     receiptImageState = { detailState: receiptStateFromSavedDetail(({ receipt: {
       paymentTotalSatang: 100, receiptDiscountSatang: 100, receiptTaxSatang: 0, receiptTaxMode: 'none', roundingSatang: 0
     }, items: [{ name: 'A', businessId: 'household', categoryId: 'hh_food', finalAmountSatang: 100 },
+      // Cast: a partial fixture with only the fields this test reads.
       { name: 'B', businessId: 'workshop', categoryId: 'ws_materials', finalAmountSatang: 100 }] } as unknown as Parameters<typeof receiptStateFromSavedDetail>[0]), 'household') };
     renderReceiptDetails();
     const control = document.querySelectorAll('.receipt-item-options input')[2];
     (control as HTMLInputElement).checked = false; control.dispatchEvent(new Event('change'));
+    // Cast: a partial fixture with only the fields this test reads.
     return attachReceiptDetails(({} as unknown as Parameters<typeof attachReceiptDetails>[0]), receiptImageState.detailState);
   });
   assert.equal(result.receiptSummary!.couponScope, 'selected_products');
@@ -162,6 +169,7 @@ test('a late receipt detail response cannot overwrite a newer form', () => withA
   const state = await page.evaluate(async () => {
     let resolveDetail;
     apiRequest = () => new Promise(resolve => { resolveDetail = resolve; });
+    // Cast: a partial fixture with only the fields this test reads.
     const old = showTransactionForm(({ id: 'old', receiptUrl: 'https://example.com/image', businessId: 'household', type: 'expense', date: '2026-09-10', amount: 1 } as unknown as Parameters<typeof showTransactionForm>[0]));
     showManualForm(null);
     resolveDetail!({ ok: true, data: { receipt: { id: 'old', paymentTotalSatang: 100 }, items: [] } });
@@ -175,6 +183,7 @@ test('transport failure becomes a handled API error rather than a rejected promi
   const result = await page.evaluate(async () => {
     let fail: (error: Error) => void;
     const run = { withSuccessHandler() { return run; }, withFailureHandler(callback: (error: Error) => void) { fail = callback; return run; }, getBootstrap() { fail(new Error('network')); } };
+    // Cast: a test double that implements only what this test calls.
     window.google = { script: { run: run as unknown as GoogleScriptRun } };
     try { return await apiRequest('getBootstrap'); } catch (_) { return { rejected: true }; }
   });
@@ -186,6 +195,7 @@ test('authorization failure is distinguished without exposing the provider error
   const result = await page.evaluate(async () => {
     let fail: (error: Error) => void;
     const run = { withSuccessHandler() { return run; }, withFailureHandler(callback: (error: Error) => void) { fail = callback; return run; }, getBootstrap() { fail(new Error('Authorization is required to perform that action for secret@example.com')); } };
+    // Cast: a test double that implements only what this test calls.
     window.google = { script: { run: run as unknown as GoogleScriptRun } };
     return apiRequest('getBootstrap');
   });
@@ -195,6 +205,7 @@ test('authorization failure is distinguished without exposing the provider error
 
 test('bootstrap failure hides unusable actions and provides one safe retry', () => withApp(async page => {
   const state = await page.evaluate(async () => {
+    // Cast: a test double that implements only what this test calls.
     apiRequest = ((async () => ({ ok:false,error:{code:'DATA_ACCESS_DENIED',message:'บัญชีนี้ไม่มีสิทธิ์เข้าถึงข้อมูล กรุณาติดต่อเจ้าของ'} }) as unknown as typeof apiRequest) as unknown as typeof apiRequest);
     await startApp();
     return {
@@ -250,6 +261,7 @@ test('shipping amount input applies and clears the unique category in the render
   const result = await page.evaluate(() => {
     showManualForm(null);
     bootstrapData!.categories.push({ id: 'hh_shipping', businessId: 'household', type: 'expense',
+      // Cast: a partial fixture with only the fields this test reads.
       nameTh: 'Shipping', nameEn: 'Shipping', active: true } as unknown as Bootstrap["categories"][number]);
     receiptImageState = { detailState: createReceiptDetailState({ receiptSummary: {
       paymentTotalSatang: 10000, orderDiscountSatang: 0, shippingFeeSatang: 500,
@@ -340,6 +352,7 @@ test('real bootstrap and Thai-only boundary reach unopened save with the unique 
         if (name === 'createTransaction') return { ok: false, error: { code: 'NETWORK_ERROR' } };
         return { ok: false, error: { code: 'TEST_ONLY' } };
       };
+      // Cast: a test double that implements only what this test calls.
       dashboardRequestController.request = (async () => {}) as unknown as typeof dashboardRequestController.request;
       await startApp();
       showManualForm(null);
@@ -443,11 +456,15 @@ test('image conversion ignores out-of-order selections and completion after remo
 test('failed category update is visible and does not reload as success', () => withApp(async page => {
   const result = await page.evaluate(async () => {
     let reloads = 0;
+    // Cast: a test double that implements only what this test calls.
     loadSettings = (() => { reloads += 1; }) as unknown as typeof loadSettings;
+    // Cast: a test double that implements only what this test calls.
     apiRequest = ((async () => ({ ok: false, error: { message: 'ไม่มีสิทธิ์' } }) as unknown as typeof apiRequest) as unknown as typeof apiRequest);
+    // Cast: a partial fixture with only the fields this test reads.
     renderCategorySettings(({ businesses: bootstrapData!.businesses.map((item: object) => Object.assign({ active: true }, item)), categories: [{ id: 'hh_food', businessId: 'household', nameTh: 'อาหาร', nameEn: 'Food', keywords: 'market', type: 'expense', sortOrder: 1, active: true }] } as unknown as Parameters<typeof renderCategorySettings>[0]));
     (document.querySelector('#category-settings-list button')! as HTMLElement).click();
     (document.getElementById('category-editor-name-th')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value = 'changed';
+    // Cast: a partial fixture with only the fields this test reads.
     await submitCategory(({ preventDefault() {} } as unknown as Parameters<typeof submitCategory>[0]));
     return { reloads, message: document.getElementById('category-editor-status')!.textContent, value: (document.getElementById('category-editor-name-th')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value };
   });
@@ -459,6 +476,7 @@ test('failed category update is visible and does not reload as success', () => w
 test('business selection in transaction screen loads the selected ledger, not dashboard', () => withApp(async page => {
   const requests = await page.evaluate(async () => {
     const requests: { name: string; args: [ListTransactionsParams] }[] = [];
+    // Cast: a test double that implements only what this test calls.
     apiRequest = (async (name: keyof ClientApi, args?: unknown[]) => { requests.push({ name, args } as (typeof requests)[number]); return { ok: true, data: { items: [], total: 0, summary: { income: 0, expense: 0, net: 0 } } }; }) as unknown as typeof apiRequest;
     appState.screen = 'transactions';
     renderTabs();
@@ -473,6 +491,7 @@ test('business selection in transaction screen loads the selected ledger, not da
 test('transaction category filter and next page expose records beyond the first fifty', () => withApp(async page => {
   await page.evaluate(() => {
     window.listQueries = [];
+    // Cast: a test double that implements only what this test calls.
     apiRequest = (async (name: keyof ClientApi, args?: unknown[]) => { listQueries.push(args![0] as ListTransactionsParams); return { ok: true, data: { items: [{ id: String((args![0] as ListTransactionsParams).offset), date: '2026-09-10', amount: 1, type: 'expense' }], total: 51, summary: { income: 0, expense: 51, net: -51 } } }; }) as unknown as typeof apiRequest;
     showScreen('transactions');
   });
@@ -486,12 +505,14 @@ test('transaction category filter and next page expose records beyond the first 
 
 test('adding a receipt while editing a transaction without one sends the new image', () => withApp(async page => {
   const result = await page.evaluate(async () => {
+    // Cast: a partial fixture with only the fields this test reads.
     showManualForm(({ id: 'saved', updatedAt: 'version', businessId: 'household', categoryId: 'hh_food', type: 'expense', date: '2026-09-10', amount: 320 } as unknown as Parameters<typeof showManualForm>[0]));
     receiptImageState = { base64: 'new-image', mimeType: 'image/jpeg', previewUrl: 'data:,', analysis: { confidence: 0.9, model: 'gemini:test' }, detailState: createReceiptDetailState({
       receiptSummary: { paymentTotalSatang: 32000, paymentStatus: 'confirmed' },
       items: [{ name: 'Bread', businessId: 'household', categoryId: 'hh_food', finalAmountSatang: 32000 }]
     }, 'household') };
     let request: { name: string; args: [string, TransactionPatch] } | undefined;
+    // Cast: a test double that implements only what this test calls.
     apiRequest = (async (name: keyof ClientApi, args?: unknown[]) => { request = ({ name, args } as unknown as typeof request); return { ok: false, error: { code: 'NETWORK_ERROR' } }; }) as unknown as typeof apiRequest;
     await submitManualForm({ preventDefault() {} });
     return request;
@@ -509,7 +530,9 @@ async function autoAnalyzeSetup(page: Page, businessId: string) {
     preprocessReceiptImage = async (file: File) => ({ base64: file.name, mimeType: 'image/jpeg', previewUrl: 'data:image/jpeg;base64,' + file.name });
     window.calls = []; window.resolvers = {};
     // window.calls holds the analysed images here (their base64), not { name, args } entries.
+    // Cast: a test double that implements only what this test calls.
     apiRequest = ((name: keyof ClientApi, args?: unknown[]) => { (calls as unknown as string[]).push((args![0] as AnalyzeReceiptPayload).base64!); return new Promise(resolve => { resolvers[(args![0] as AnalyzeReceiptPayload).base64!] = resolve; }); }) as unknown as typeof apiRequest;
+    // Cast: a partial fixture with only the fields this test reads.
     window.select = (name: string) => selectReceiptImage(({ files: [{ name }] } as unknown as Parameters<typeof selectReceiptImage>[0]));
     window.okResult = amount => ({ ok: true, data: { type: 'expense', date: '2026-10-01', amount, vendor: 'Shop', categoryId: 'hh_food' } });
     window.button = () => { const b = document.getElementById('receipt-analyze'); return { hidden: b!.hidden, disabled: (b! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled, text: b!.textContent }; };

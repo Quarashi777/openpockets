@@ -252,6 +252,7 @@ function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string):
       businessFolder = getOrCreateFolder_(root, payload.businessId);
       // Remembering the id only saves a lookup next time; a member who cannot write the businesses sheet still saves.
       if (!business.driveFolderId) {
+        // Cast: the test fakes of a Drive folder carry id instead of getId(); the real Folder always has getId().
         try { updateRow_('businesses', payload.businessId, { driveFolderId: businessFolder.getId ? businessFolder.getId() : (businessFolder as unknown as { id: string }).id }); } catch (error) { logReceiptStorageIssue_('business_folder_id', error); }
       }
     }
