@@ -70,6 +70,28 @@ function runEnsureSchema(): ApiResponse<Record<string, never>> {
   });
 }
 
+// First setup, run from the editor (names ending in _ are not listed in its run menu). It makes the sheets with the runner
+// as the owner, and running it again changes nothing. Being public it is also callable from google.script.run, so once an
+// active owner exists only an owner may run it; an empty users sheet takes the runner as the first owner.
+function setupOpenPockets(): ApiResponse<Record<string, never>> {
+  const result = apiCall_(function () {
+    withMasterLock_(function () {
+      const users = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('users') ? readAll_('users') : [];
+      if (users.some((user) => user.role === 'owner' && isTrue_(user.active))) requireOwner_();
+      initializeSheets_();
+      if (!readAll_('users').length) {
+        const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+        if (!email) throw new Error('Unable to identify active user');
+        appendRow_('users', { email: email, displayName: email, role: 'owner', active: true, createdAt: Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX") });
+      }
+    });
+    return {};
+  });
+  // The editor shows this in its execution log.
+  console.log(JSON.stringify(result));
+  return result;
+}
+
 function getBootstrap(): ApiResponse<Bootstrap> {
   return apiCall_(function () {
     const user = requireUser_();
