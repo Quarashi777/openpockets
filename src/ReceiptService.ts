@@ -166,16 +166,33 @@ function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], busine
   const today = receiptToday_();
   const general = appGeneralSettings_();
   const input = { system: receiptSystemPrompt_(general), text: receiptUserPrompt_(categories, today, businessId, general.timezone), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
+  let text = '';
+  let stage = 'request';
   try {
-    const text = aiGenerate_(config, input).text;
-    const parsed = JSON.parse(String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+    text = String(aiGenerate_(config, input).text || '');
+    stage = 'parse';
+    const parsed = receiptJsonFromText_(text);
+    stage = 'normalize';
     const normalized = normalizeReceiptResult_(parsed, categories, today, businessId);
     normalized.model = aiAuditModel_(config);
     return normalized;
   } catch (error) {
+    if (stage === 'request' && error && (error as AppError).code) throw error;
+    console.error('Receipt analysis failed at ' + stage + ' (text length ' + text.length + '): ' +
+      String(error && (error as AppError).message || error).slice(0, 200) + ' | head: ' + text.slice(0, 300) + ' | tail: ' + text.slice(-300));
     if (error && (error as AppError).code) throw error;
-    console.error('Receipt analysis failed safely');
     throw receiptAnalysisFailed_();
+  }
+}
+
+// The model may wrap the JSON in a code fence or add a sentence before or after it; take the outermost object.
+function receiptJsonFromText_(text: string): AiReceiptJson {
+  const trimmed = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(trimmed); } catch (error) {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start < 0 || end <= start) throw error;
+    return JSON.parse(trimmed.slice(start, end + 1));
   }
 }
 
