@@ -8,6 +8,24 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- Receipts with up to three images (for long receipts or several screenshots of one order): the images are analyzed together in one request, overlapping lines are checked, and a warning is shown when a line may be counted twice
+- An in-app viewer for receipt images, opened from the list and the form; a list row shows how many images a receipt has
+- Editing a saved receipt with line items can add and remove its images (up to three)
+
+### Fixed
+
+- On a transaction with line items, ลบรูป (remove photo) and saving now keeps the line items and removes only the images; saving with neither images nor line items is still refused
+- A photo added to a receipt whose images were all removed is saved as an added image, without a new analysis, and the line items stay
+- On iPhone, the bottom menu and the save button are hidden only while a field the user touched has the keyboard, not when focus moves by itself (for example after an analysis)
+- The first list read right after a save is not cached, so a list that still shows the old row is read again on the next visit
+- When the saved receipt of a transaction cannot be loaded, it is retried once; if it still fails, the photo buttons and saving are turned off and a message with a โหลดอีกครั้ง (reload) button stays on the form. A photo picked while the receipt is loading is added once it has loaded, instead of being dropped
+
+### Changed
+
+- On a transaction with line items, the photo pick and capture buttons are shown again, because its images can now be added and removed. A transaction with only a photo (no analysis) still cannot take a new photo
+
 ## [0.1.0] - 2026-12-06
 
 First public release.
