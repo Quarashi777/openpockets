@@ -168,7 +168,7 @@ test('renderDashboard shows product, category and business without the vendor', 
 
   const row=elements['recent-list'].children[0];
   assert.equal(row.children[1].textContent,'วัตถุดิบ, วัสดุเสริม · อื่นๆ · ครัวเรือน');
-  const link=row.children.find((child)=>child.tagName==='A');
-  assert.equal(link!.textContent,'ดูใบเสร็จ');
-  assert.equal(link!.href,'https://drive.google.com/file/d/test/view');
+  const button=row.children.find((child)=>child.tagName==='BUTTON');
+  assert.equal(button!.textContent,'ดูใบเสร็จ');
+  assert.equal(button!.href,undefined);
 });

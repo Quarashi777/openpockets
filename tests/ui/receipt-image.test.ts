@@ -37,7 +37,9 @@ test('photo and camera buttons open their own inputs and share selection handlin
   elements['receipt-file'].files=[{name:'library.jpg'}];await listeners['receipt-file:change']();
   elements['receipt-camera-file'].files=[{name:'camera.jpg'}];await listeners['receipt-camera-file:change']();
   assert.deepEqual(seen,['library.jpg','camera.jpg']);
-  assert.equal(context.receiptImageState.previewUrl,'camera.jpg');
+  // A second image is added after the first (up to three), not swapped in.
+  assert.deepEqual(Array.from(context.receiptImageState.images,(image: { previewUrl: string })=>image.previewUrl),['library.jpg','camera.jpg']);
+  assert.equal(context.receiptImageState.previewUrl,'library.jpg');
 });
 
 test('cancel keeps the current image and clear resets both file inputs',async()=>{

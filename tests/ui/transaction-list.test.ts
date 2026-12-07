@@ -5,7 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 /** A fake DOM node: only what the list rendering touches. */
-interface FakeNode { tagName?: string; className?: string; textContent?: string; href?: string; target?: string; rel?: string; type?: string; children: FakeNode[] }
+interface FakeNode { tagName?: string; className?: string; textContent?: string; href?: string; type?: string; children: FakeNode[] }
 const file = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui', 'app.html');
 
 function subject() { const c=vm.createContext({console,Intl,Date,setTimeout,clearTimeout}); vm.runInContext(fs.readFileSync(file,'utf8').replace(/<\/?script>/g,''),c); return c; }
@@ -23,7 +23,7 @@ test('transactionListStatus distinguishes all UI states', () => {
   assert.equal(context.transactionListStatus({data:{items:[{}]}}),'ready');
 });
 
-test('renderTransactionList exposes a safe receipt link when a receipt URL exists', () => {
+test('renderTransactionList offers an in-app viewer button when a receipt URL exists', () => {
   const context=subject();
   const elements={
     'list-income':{textContent:''},
@@ -42,14 +42,13 @@ test('renderTransactionList exposes a safe receipt link when a receipt URL exist
     id:'tx-1',date:'2026-09-13',type:'expense',amount:123.45,productName:'วัตถุดิบ',categoryNameTh:'อื่นๆ',vendor:'CODEX-LIVE-20260913',businessNameTh:'ครัวเรือน',createdByName:'Owner',receiptUrl:'https://drive.google.com/file/d/test/view'
   }]});
 
-  const row=elements['transaction-list'].children.find((child)=>child.className!.includes('transaction-entry'))!;
-  assert.equal(row.children[1].textContent,'วัตถุดิบ · อื่นๆ · ครัวเรือน');
-  const link=row.children.find((child)=>child.tagName==='A')!;
-  assert.equal(link.textContent,'ดูใบเสร็จ');
-  assert.equal(link.href,'https://drive.google.com/file/d/test/view');
-  assert.equal(link.target,'_blank');
-  assert.equal(link.rel,'noopener noreferrer');
-  assert.equal(link.className,'receipt-action');
+  const row=elements['transaction-list'].children.find((child)=>child.className!.includes('transaction-entry'));
+  assert.equal(row!.children[1].textContent,'วัตถุดิบ · อื่นๆ · ครัวเรือน');
+  const button=row!.children.find((child)=>child.tagName==='BUTTON');
+  assert.equal(button!.textContent,'ดูใบเสร็จ');
+  assert.equal(button!.type,'button');
+  assert.equal(button!.href,undefined);
+  assert.equal(button!.className,'receipt-action');
 });
 
 test('renderTransactionList groups consecutive entries under one date heading', () => {

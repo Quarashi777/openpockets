@@ -27,7 +27,7 @@ const AI_PROVIDER_ANTHROPIC_: AiProvider = {
 
   buildRequest: function (key, config, input) {
     const content = [];
-    if (input.image) content.push({ type: 'image', source: { type: 'base64', media_type: input.image.mimeType, data: input.image.base64 } });
+    (input.images || (input.image ? [input.image] : [])).forEach((image) => content.push({ type: 'image', source: { type: 'base64', media_type: image.mimeType, data: image.base64 } }));
     content.push({ type: 'text', text: input.text });
     const body: AnthropicRequestBody = { model: config.model, max_tokens: input.maxTokens, system: input.system, messages: [{ role: 'user', content: content }] };
     if (config.thinking === 'adaptive') body.thinking = { type: 'adaptive' };

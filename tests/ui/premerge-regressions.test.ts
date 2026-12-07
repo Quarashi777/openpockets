@@ -439,7 +439,8 @@ test('image conversion ignores out-of-order selections and completion after remo
     initializeReceiptUi();
     const input = document.getElementById('receipt-file');
     const select = (name: string) => { const transfer = new DataTransfer(); transfer.items.add(new File(['x'], name, { type: 'image/jpeg' })); (input! as HTMLInputElement).files = transfer.files; input!.dispatchEvent(new Event('change')); };
-    receiptImageState = { base64: 'old' };
+    // With no image attached, a later pick wins over an earlier one still converting.
+    receiptImageState = null;
     select('A');
     const clearedOnStart = receiptImageState === null;
     select('B');
@@ -529,9 +530,9 @@ async function autoAnalyzeSetup(page: Page, businessId: string) {
     appState.businessId = id; showManualForm(null); initializeReceiptUi();
     preprocessReceiptImage = async (file: File) => ({ base64: file.name, mimeType: 'image/jpeg', previewUrl: 'data:image/jpeg;base64,' + file.name });
     window.calls = []; window.resolvers = {};
-    // window.calls holds the analysed images here (their base64), not { name, args } entries.
-    // Cast: window.calls is typed for other tests; in this test it collects strings (the base64 of each analysed image).
-    apiRequest = ((name: keyof ClientApi, args?: unknown[]) => { (calls as unknown as string[]).push((args![0] as AnalyzeReceiptPayload).base64!); return new Promise(resolve => { resolvers[(args![0] as AnalyzeReceiptPayload).base64!] = resolve; }); }) as unknown as typeof apiRequest;
+    // window.calls holds the analysed images here (their base64 joined with +), not { name, args } entries.
+    // Cast: window.calls is typed for other tests; in this test it collects strings (the base64 of the analysed images, joined with +).
+    apiRequest = ((name: keyof ClientApi, args?: unknown[]) => { const key = (args![0] as AnalyzeReceiptPayload).images ? (args![0] as AnalyzeReceiptPayload).images!.map((image: ReceiptImage) => image.base64).join('+') : (args![0] as AnalyzeReceiptPayload).base64!; (calls as unknown as string[]).push(key); return new Promise(resolve => { resolvers[key] = resolve; }); }) as unknown as typeof apiRequest;
     // Cast: a partial fixture with only the fields this test reads.
     window.select = (name: string) => selectReceiptImage(({ files: [{ name }] } as unknown as Parameters<typeof selectReceiptImage>[0]));
     window.okResult = amount => ({ ok: true, data: { type: 'expense', date: '2026-10-01', amount, vendor: 'Shop', categoryId: 'hh_food' } });
@@ -554,16 +555,16 @@ test('selecting a receipt image starts analysis once and fills the form without 
     after: { hidden: true, disabled: false, text: 'วิเคราะห์ใบเสร็จ' }, amount: '123', vendor: 'Shop', screen: 'form', hintHidden: true });
 }));
 
-test('replacing the image during analysis keeps only the newer result and its busy button', () => withApp(async page => {
+test('adding an image during analysis keeps only the result for both images and its busy button', () => withApp(async page => {
   await autoAnalyzeSetup(page, 'household');
   const result = await page.evaluate(async () => {
     await select('old'); await select('new');
     resolvers.old(okResult(111)); await new Promise(r => setTimeout(r));
     const whileNewPending = button();
-    resolvers.new(okResult(222)); await new Promise(r => setTimeout(r));
+    resolvers['old+new'](okResult(222)); await new Promise(r => setTimeout(r));
     return { calls, whileNewPending, amount: formValue('form-amount') };
   });
-  assert.deepEqual(result, { calls: ['old', 'new'], whileNewPending: { hidden: false, disabled: true, text: 'กำลังวิเคราะห์ใบเสร็จ...' }, amount: '222' });
+  assert.deepEqual(result, { calls: ['old', 'old+new'], whileNewPending: { hidden: false, disabled: true, text: 'กำลังวิเคราะห์ใบเสร็จ...' }, amount: '222' });
 }));
 
 test('a failed analysis shows the error and the analyze button, which retries', () => withApp(async page => {

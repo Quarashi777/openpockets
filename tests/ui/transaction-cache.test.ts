@@ -52,7 +52,24 @@ test('clearing the list cache drops everything and rejects results from requests
   cache.set(key, { total: 99 }, startedBeforeWrite);
   assert.equal(cache.get(key), null, 'a response that was in flight during a write must not be kept');
   cache.set(key, { total: 2 }, cache.generation());
-  assert.equal(cache.get(key).total, 2);
+  assert.equal(cache.get(key), null, 'the first response after a write is shown but not kept');
+  cache.set(key, { total: 3 }, cache.generation());
+  assert.equal(cache.get(key).total, 3);
+});
+
+test('after a write, the first response for each list is not kept, so a stale read is asked again next time', () => {
+  const cache = subject().createTransactionCache(300000, () => 0);
+  const key = cache.key('a@example.com', QUERY);
+  const other = cache.key('a@example.com', Object.assign({}, QUERY, { offset: 50 }));
+  cache.set(key, { total: 1 }, cache.generation());
+  assert.equal(cache.get(key).total, 1, 'before any write the first response is kept');
+  cache.clear();
+  cache.set(key, { total: 'stale' }, cache.generation());
+  assert.equal(cache.get(key), null);
+  cache.set(other, { total: 'stale' }, cache.generation());
+  assert.equal(cache.get(other), null);
+  cache.set(key, { total: 'fresh' }, cache.generation());
+  assert.equal(cache.get(key).total, 'fresh');
 });
 
 const listCalls = (calls: ApiCall[]) => calls.filter((call) => call.name === 'listTransactions').length;
@@ -138,6 +155,25 @@ test('a successful edit, create or delete drops every stored list', async () => 
     assert.equal(listCalls(calls), 3);
     await showBusiness(page, 'ทั้งหมด', 5);
     assert.equal(listCalls(calls), 4);
+  } finally { await browser.close(); }
+});
+
+// A read right after a write may still see the row as it was (seen on /dev: ดูใบเสร็จ stayed after ลบรูป), so the list
+// shown first after a write is asked for again on the next visit instead of being kept for five minutes.
+test('after an edit, the first list shown is fetched again on the next visit and only then reused', async () => {
+  const { page, browser, calls } = await openTransactions();
+  try {
+    await showBusiness(page, 'ครัวเรือน', 2);
+    assert.equal(listCalls(calls), 2);
+    assert.equal((await page.evaluate(() => apiRequest('deleteTransaction', ['a', 'ua']))).ok, true);
+    await showBusiness(page, 'ทั้งหมด', 5);
+    await showBusiness(page, 'ครัวเรือน', 1);
+    assert.equal(listCalls(calls), 4);
+    await showBusiness(page, 'ทั้งหมด', 5);
+    await showBusiness(page, 'ครัวเรือน', 1);
+    assert.equal(listCalls(calls), 6, 'the first lists after the write were not kept');
+    await showBusiness(page, 'ทั้งหมด', 5);
+    assert.equal(listCalls(calls), 6, 'the second list after the write is reused');
   } finally { await browser.close(); }
 });
 

@@ -33,9 +33,9 @@ test('a transaction saved with a photo but no analysis shows its saved image in 
     assert.equal(await page.textContent('#receipt-reference-label'), 'ใบเสร็จ (ดูอย่างเดียว)');
     assert.equal(await page.getAttribute('#receipt-reference', 'href'), URL);
     await page.waitForFunction(() => (document.getElementById('receipt-reference-image') as HTMLImageElement).src.startsWith('data:image/jpeg;base64,'));
-    assert.deepEqual(asked, [{ transactionId: 'ph1' }]);
+    assert.deepEqual(asked, [{ transactionId: 'ph1', index: 0 }]);
     assert.deepEqual(driveRequests, []);
-    // A saved photo cannot be replaced yet, so no new photo can be picked.
+    // A photo alone cannot take another one yet (updateTransaction refuses it), so no new photo can be picked.
     assert.deepEqual(await Promise.all(['#receipt-select', '#receipt-capture'].map((selector) => page.isVisible(selector))), [false, false]);
     // A new form clears the reference and offers the buttons again.
     await page.evaluate(() => { crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000'; return showTransactionForm(null); });
@@ -55,6 +55,23 @@ test('a saved transaction without a photo still offers picking one', async () =>
   try {
     await openListed(page, 'np1', '2026-10-12');
     assert.deepEqual(await Promise.all(['#receipt-reference', '#receipt-select', '#receipt-capture'].map((selector) => page.isVisible(selector))), [false, true, true]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a photo-only transaction with several images shows the first with the count, and the viewer opens all of them', async () => {
+  const { page, browser } = await openApp({
+    seed: (server) => server.appendRow_('transactions', { id: 'ph2', businessId: 'household', type: 'expense', date: '2026-10-12', amount: 300, categoryId: 'hh_food', vendor: '', note: '',
+      paymentMethod: 'cash', inputMethod: 'photo', receiptFileId: 'f1,f2', receiptUrl: URL + ',' + URL.replace('photo-file', 'photo-file-2'), receiptId: '', createdBy: 'owner@example.com', createdAt: '2026-10-12T10:00:00+07:00',
+      updatedAt: 'uph2', status: 'active', requestId: '55555555-5555-4555-8555-555555555555', commitState: 'committed', installmentMonths: 0 })
+  });
+  try {
+    await openListed(page, 'ph2', '2026-10-12');
+    assert.equal(await page.textContent('#receipt-reference-label'), 'ใบเสร็จ (ดูอย่างเดียว) 📷2');
+    assert.deepEqual(await Promise.all(['#receipt-select', '#receipt-capture'].map((selector) => page.isVisible(selector))), [false, false]);
+    await page.click('#receipt-reference');
+    assert.deepEqual(await page.evaluate(() => receiptViewer && receiptViewer.images.map((image) => image.source)), [{ transactionId: 'ph2', index: 0 }, { transactionId: 'ph2', index: 1 }]);
   } finally {
     await browser.close();
   }

@@ -23,7 +23,7 @@ function aiOpenAiCompatProvider_(spec: OpenAiCompatSpec): OpenAiCompatProvider {
 
     buildRequest: function (key, config, input) {
       const content: object[] = [];
-      if (input.image) content.push({ type: 'image_url', image_url: { url: 'data:' + input.image.mimeType + ';base64,' + input.image.base64 } });
+      (input.images || (input.image ? [input.image] : [])).forEach((image) => content.push({ type: 'image_url', image_url: { url: 'data:' + image.mimeType + ';base64,' + image.base64 } }));
       content.push({ type: 'text', text: input.text });
       const body: Record<string, unknown> = { model: config.model, messages: [{ role: 'system', content: input.system }, { role: 'user', content: content }] };
       body[spec.maxTokensField] = input.maxTokens;

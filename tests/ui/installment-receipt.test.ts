@@ -47,6 +47,11 @@ test('installment rows show their receipt read-only, saving the first keeps 6,32
     await openListed(page, 'n1', '2026-10-13');
     assert.deepEqual(await visible(page, ['#receipt-reference', '#form-installment', ...RECEIPT_CONTROLS]), [true, false, false, false, false, false, false]);
     assert.equal(await page.textContent('#receipt-reference-label'), 'ใบเสร็จ (ดูอย่างเดียว)');
+    // A one-image receipt opens the in-app viewer too, keeping its Drive link.
+    await page.click('#receipt-reference');
+    assert.equal(await page.textContent('#receipt-viewer-count'), '1/1');
+    assert.equal(await page.isVisible('#receipt-viewer-open'), true);
+    await page.click('#receipt-viewer-close');
     assert.equal(await page.inputValue('#form-amount'), '6321');
     await page.fill('#form-vendor', 'Nintendo');
     await page.click('#form-save');
@@ -60,8 +65,7 @@ test('installment rows show their receipt read-only, saving the first keeps 6,32
     assert.equal(await page.textContent('#receipt-reference-label'), 'ใบเสร็จของงวดที่ 1 (ดูอย่างเดียว)');
 
     await openListed(page, 'p1', '2026-10-12');
-    // A saved receipt with lines: its photo cannot be replaced yet, so the pick buttons are hidden.
-    assert.deepEqual(await visible(page, ['#receipt-reference', '#receipt-select', '#receipt-capture', '#receipt-remove', '#receipt-details']), [false, false, false, true, true]);
+    assert.deepEqual(await visible(page, ['#receipt-reference', '#receipt-select', '#receipt-remove', '#receipt-details']), [false, true, true, true]);
     assert.equal(await page.inputValue('#form-amount'), '100');
   } finally {
     await browser.close();
@@ -87,7 +91,7 @@ test('saved receipt thumbnails load through getReceiptImage by transaction, neve
     await page.waitForFunction(() => (document.getElementById('receipt-reference-image') as HTMLImageElement).src.startsWith('data:image/png;base64,'));
     await openListed(page, 'p1', '2026-10-12');
     await page.waitForFunction(() => (document.getElementById('receipt-preview') as HTMLImageElement).src.startsWith('data:image/png;base64,'));
-    assert.deepEqual(asked, [{ transactionId: 'n2' }, { transactionId: 'p1' }]);
+    assert.deepEqual(asked, [{ transactionId: 'n2', index: 0 }, { transactionId: 'p1', index: 0 }]);
     assert.deepEqual(driveRequests, []);
   } finally {
     await browser.close();

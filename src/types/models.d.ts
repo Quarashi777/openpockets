@@ -39,9 +39,9 @@ interface TransactionRow {
   note: string;
   paymentMethod: PaymentMethod | '';
   inputMethod: InputMethod;
-  /** Drive file id of the receipt image, or ''. */
+  /** Drive file ids of the receipt images joined with ',' in attach order (one id in older rows). */
   receiptFileId: string;
-  /** Drive URL of the receipt image, or ''. */
+  /** Drive URLs in the same order as receiptFileId. */
   receiptUrl: string;
   createdBy: string;
   createdAt: string;
@@ -390,11 +390,31 @@ interface ReceiptDetail {
   shippingAllocation?: ShippingAllocation;
 }
 
-/** A saved receipt image (saveReceiptImage_); setTrashed undoes the save. */
+interface ReceiptOverlapCheck {
+  status: 'matched' | 'mismatch' | 'unknown';
+  /** 1-based positions in items of lines that may be counted twice or wrongly dropped. */
+  suspectedLineNos: number[];
+  note: string;
+}
+
+/** A saved receipt image, or several saved together (fileId and url joined with ','). setTrashed undoes the save. */
 interface SavedReceiptImage {
   file: { setTrashed(trashed: boolean): void; getId?(): string };
   fileId: string;
   url: string;
+}
+
+interface SavedReceiptImages extends SavedReceiptImage {
+  files: SavedReceiptImage[];
+}
+
+/** Where a set of receipt images is saved: 1-3 images in attach order, or the single image of older clients. */
+interface ReceiptImagesPayload {
+  businessId: string;
+  /** yyyy-MM-dd; the images go in the yyyy-MM folder. */
+  date: string;
+  images?: ReceiptImage[];
+  image?: ReceiptImage;
 }
 
 /** One receipt image to save. */
@@ -415,6 +435,8 @@ interface AiReceiptJson {
   confidence?: number | string;
   receipt_summary?: AiReceiptSummaryJson;
   items?: AiReceiptItemJson[];
+  /** Only asked for 2-3 images. */
+  overlap_check?: { status?: string; suspected_duplicate_items?: unknown; note?: unknown };
 }
 
 interface AiReceiptSummaryJson {
@@ -475,6 +497,7 @@ interface AiInput {
   system: string;
   text: string;
   image?: ReceiptImage;
+  images?: ReceiptImage[];
   maxTokens: number;
 }
 
