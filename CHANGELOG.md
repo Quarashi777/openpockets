@@ -8,6 +8,8 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 
 - Receipts with up to three images (for long receipts or several screenshots of one order): the images are analyzed together in one request, overlapping lines are checked, and a warning is shown when a line may be counted twice
@@ -67,5 +69,6 @@ First public release.
 
 - Unused code (`normalizeDiscountSatang_`, `THAI_WEEKDAYS`)
 
-[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Quarashi777/openpockets/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.1.0
