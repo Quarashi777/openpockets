@@ -24,7 +24,20 @@ function receiptToday_(): string {
   return Utilities.formatDate(new Date(), appTimezone_(), 'yyyy-MM-dd');
 }
 
-function receiptUserPrompt_(categories: CategoryRow[], today: string, selectedBusinessId: string, timezone: string): string {
+// Extra rules for 2-3 images of one receipt: overlapping screenshots are merged without counting a line twice.
+function receiptMultiImagePrompt_(count: number): string {
+  return `
+
+The ${count} images are consecutive photos or screenshots of ONE receipt or order, given in order from top to bottom.
+Adjacent images may overlap: the same printed lines can appear at the bottom of one image and again at the top of the next.
+Multi-image rules:
+- Return one merged receipt. Count each printed line only once: a line seen in the overlapping part of two adjacent images is the same line. Decide by the order and position of the lines around it.
+- Never merge separate printed lines that are identical (for example the same product bought twice and printed on two lines). Keep each printed line as its own item.
+- Store name, date, totals, discounts, coupons, shipping, tax and payment information appear once on the receipt; return them once.
+- Also return "overlap_check": {"status":"matched, mismatch, or unknown","suspected_duplicate_items":[1-based positions in items of lines that may be counted twice or wrongly dropped],"note":"short English reason or null"}. Use matched only when the items with the printed discounts, shipping and adjustments add up to the printed order total.`;
+}
+
+function receiptUserPrompt_(categories: CategoryRow[], today: string, selectedBusinessId: string, timezone: string, imageCount: number): string {
   const rows = categories.map((category) => '- ' + category.businessId + ' | ' + category.type + ' | ' + category.id + ' | ' + category.nameEn + ' | ' + (category.keywords || '')).join('\n');
   return `Extract the following fields from this receipt image.
 
@@ -55,7 +68,7 @@ Rules:
 - For each item, return the business_id and category_id from the same available category row. Different items may belong to different businesses.
 - If the receipt shows no year, assume the current year. If the printed year looks like a Buddhist Era year (2560-2600), convert it to the Gregorian year by subtracting 543.
 - If no category clearly matches, use the id ending in "_other".
-- "confidence" is your overall confidence in the extracted date, amount and category together.`;
+- "confidence" is your overall confidence in the extracted date, amount and category together.` + (imageCount > 1 ? receiptMultiImagePrompt_(imageCount) : '');
 }
 
 function normalizeReceiptResult_(parsed: AiReceiptJson, categories: CategoryRow[], today: string, defaultBusinessId: string): ReceiptAnalysis {
@@ -72,7 +85,15 @@ function normalizeReceiptResult_(parsed: AiReceiptJson, categories: CategoryRow[
   if (typeof date === 'string' && /^25(?:6\d|[7-9]\d)-\d{2}-\d{2}$/.test(date)) date = String(Number(date.slice(0, 4)) - 543) + date.slice(4);
   if (date !== null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) date = null;
   if (date && date > today) date = null;
-  return Object.assign({ type: parsed.type as TransactionType, date: date, amount: Number(parsed.amount), vendor: parsed.vendor || '', categoryId: category.id, confidence: confidence }, normalizeReceiptDetails_(parsed, categories, parsed.type!, defaultBusinessId));
+  const result: ReceiptAnalysis = Object.assign({ type: parsed.type as TransactionType, date: date, amount: Number(parsed.amount), vendor: parsed.vendor || '', categoryId: category.id, confidence: confidence }, normalizeReceiptDetails_(parsed, categories, parsed.type!, defaultBusinessId));
+  if (parsed.overlap_check && typeof parsed.overlap_check === 'object') result.overlapCheck = normalizeReceiptOverlapCheck_(parsed.overlap_check, (result.items || []).length);
+  return result;
+}
+
+function normalizeReceiptOverlapCheck_(check: NonNullable<AiReceiptJson['overlap_check']>, itemCount: number): ReceiptOverlapCheck {
+  const positions = (Array.isArray(check.suspected_duplicate_items) ? check.suspected_duplicate_items : []).map(Number)
+    .filter((value, index, all) => Number.isInteger(value) && value >= 1 && value <= itemCount && all.indexOf(value) === index);
+  return { status: ['matched', 'mismatch', 'unknown'].indexOf(check.status!) >= 0 ? check.status as ReceiptOverlapCheck['status'] : 'unknown', suspectedLineNos: positions, note: typeof check.note === 'string' ? check.note.slice(0, 200) : '' };
 }
 
 function receiptSatangOrNull_(value: unknown, discount: boolean): Satang | null {
@@ -140,12 +161,29 @@ function normalizeReceiptDetails_(parsed: AiReceiptJson, categories: CategoryRow
   };
 }
 
+const RECEIPT_MAX_IMAGES = 3;
+
+// A receipt has 1-3 images in the order they were attached: payload.images, or the single payload.image of older clients.
+function receiptPayloadImages_(payload: Partial<ReceiptImagesPayload> | undefined): ReceiptImage[] {
+  if (Array.isArray(payload && payload.images)) return payload!.images!;
+  return payload && payload.image ? [payload.image] : [];
+}
+
+function receiptImagesValid_(images: ReceiptImage[], maxBase64Length: number): boolean {
+  return Array.isArray(images) && images.length >= 1 && images.length <= RECEIPT_MAX_IMAGES && images.every((image) => Boolean(image) && image.mimeType === 'image/jpeg' &&
+    typeof image.base64 === 'string' && image.base64.length > 0 && image.base64.length <= maxBase64Length);
+}
+
+function receiptDecodedSize_(base64: string): number {
+  return Math.floor(base64.length * 3 / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+}
+
 function analyzeReceipt(payload: AnalyzeReceiptPayload): ApiResponse<ReceiptAnalysis> {
   return apiCall_(function () {
     const user = requireUser_();
-    if (!payload || typeof payload.base64 !== 'string' || !payload.base64 ||
-        Math.floor(payload.base64.length * 3 / 4) - (payload.base64.endsWith('==') ? 2 : payload.base64.endsWith('=') ? 1 : 0) > 10 * 1024 * 1024 ||
-        payload.mimeType !== 'image/jpeg') throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
+    // Older clients send one image as { base64, mimeType }.
+    const images = payload && Array.isArray(payload.images) ? payload.images : [payload as ReceiptImage];
+    if (!payload || !receiptImagesValid_(images, 16 * 1024 * 1024) || images.some((image) => receiptDecodedSize_(image.base64) > 10 * 1024 * 1024)) throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
     const activeBusinesses = readAll_('businesses').filter((item) => isTrue_(item.active));
     const business = activeBusinesses.find((item) => item.id === payload.businessId);
     if (!business) throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
@@ -155,17 +193,19 @@ function analyzeReceipt(payload: AnalyzeReceiptPayload): ApiResponse<ReceiptAnal
     if (!config.provider || !config.model) throw aiConfigError_();
     if (!categories.length) throw receiptAnalysisFailed_();
     try {
-      return receiptAnalyzeWith_(config, categories, business.id, payload as ReceiptImage);
+      return receiptAnalyzeWith_(config, categories, business.id, images);
     } catch (error) {
       throw user.role === 'owner' ? error : receiptMemberAiError_(error);
     }
   });
 }
 
-function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], businessId: string, image: ReceiptImage): ReceiptAnalysis {
+// All images go in one request; every registered provider accepts several images in one message.
+function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], businessId: string, images: ReceiptImage[] | ReceiptImage): ReceiptAnalysis {
+  if (!Array.isArray(images)) images = [images];
   const today = receiptToday_();
   const general = appGeneralSettings_();
-  const input = { system: receiptSystemPrompt_(general), text: receiptUserPrompt_(categories, today, businessId, general.timezone), image: { mimeType: image.mimeType, base64: image.base64 }, maxTokens: AI_MAX_OUTPUT_TOKENS };
+  const input = { system: receiptSystemPrompt_(general), text: receiptUserPrompt_(categories, today, businessId, general.timezone, images.length), images: images.map((image) => ({ mimeType: image.mimeType, base64: image.base64 })), maxTokens: AI_MAX_OUTPUT_TOKENS };
   let text = '';
   let stage = 'request';
   try {
@@ -178,7 +218,7 @@ function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], busine
     return normalized;
   } catch (error) {
     if (stage === 'request' && error && (error as AppError).code) throw error;
-    console.error('Receipt analysis failed at ' + stage + ' (text length ' + text.length + '): ' +
+    console.error('Receipt analysis failed at ' + stage + ' (images ' + images.length + ', text length ' + text.length + '): ' +
       String(error && (error as AppError).message || error).slice(0, 200) + ' | head: ' + text.slice(0, 300) + ' | tail: ' + text.slice(-300));
     if (error && (error as AppError).code) throw error;
     throw receiptAnalysisFailed_();
@@ -207,7 +247,7 @@ function compareReceiptModels(payload?: ReceiptModelComparisonRequest): ApiRespo
     if (!business || !Array.isArray(request.targets) || !request.targets.length || request.targets.length > 6) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
     const blob = DriveApp.getFileById(String(request.fileId || '')).getBlob();
-    // Only an image is sent to the providers (a missing content type would reach them as null).
+    // As in getReceiptImage: only an image is sent to the providers (a missing content type would reach them as null).
     const mimeType = String(blob.getContentType() || '');
     if (!/^image\//.test(mimeType)) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     const image = { mimeType: mimeType, base64: Utilities.base64Encode(blob.getBytes()) };
@@ -253,7 +293,25 @@ function getOrCreateFolder_(parent: GoogleAppsScript.Drive.Folder, name: string)
   return matches.hasNext() ? matches.next() : parent.createFolder(name);
 }
 
-function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string): SavedReceiptImage {
+// Saves every image of the payload in order. If one fails, the ones already saved are trashed, so no file is left behind.
+// The result has the shape of one saved image: ids and urls joined with ',' in attach order (an older single value reads as one image).
+function saveReceiptImages_(payload: ReceiptImagesPayload, transactionId: string): SavedReceiptImages {
+  const saved: SavedReceiptImage[] = [];
+  const trashAll = () => saved.forEach((item) => { try { item.file.setTrashed(true); } catch (error) { logReceiptStorageIssue_('rollback', error); } });
+  try {
+    receiptPayloadImages_(payload).forEach((image, index) => saved.push(saveReceiptImage_(Object.assign({}, payload, { image: image }), transactionId, index ? '_' + (index + 1) : '')));
+  } catch (error) {
+    trashAll();
+    throw error;
+  }
+  return { file: { setTrashed: trashAll }, files: saved, fileId: saved.map((item) => item.fileId).join(','), url: saved.map((item) => item.url).join(',') };
+}
+
+function receiptListValues_(value: unknown): string[] {
+  return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
+}
+
+function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string, nameSuffix?: string): SavedReceiptImage {
   const rootId = (readAll_('settings').find((item) => item.key === 'drive_root_folder_id') || {}).value;
   if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
   let stage = 'business_folder';
@@ -280,7 +338,7 @@ function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string):
     }
     stage = 'month_folder';
     const monthFolder = getOrCreateFolder_(businessFolder, payload.date.slice(0, 7));
-    const filename = payload.date + '_' + transactionId + '.jpg';
+    const filename = payload.date + '_' + transactionId + (nameSuffix || '') + '.jpg';
     stage = 'image_decode';
     const blob = Utilities.newBlob(Utilities.base64Decode(payload.image.base64), 'image/jpeg', filename);
     stage = 'file_create';
@@ -295,17 +353,18 @@ function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string):
   }
 }
 
-// Returns the stored receipt image for the form's thumbnails. The client names a transaction, never a file id, so only
-// the image attached to a record that appears in the shared list can be read. iOS blocks the third-party Google cookies
-// the drive.google.com/thumbnail URL needs inside the app frame, so the bytes come through here.
-const RECEIPT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+// Returns one stored receipt image for the in-app viewer and thumbnails. The client names a transaction and a position,
+// never a file id, so only images attached to a record that appears in the shared list can be read. iOS blocks the
+// third-party Google cookies the drive.google.com/thumbnail URL needs inside the app frame, so the bytes come through here.
+const RECEIPT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
-function getReceiptImage(params: ReceiptImageParams): ApiResponse<ReceiptImageData> {
+function getReceiptImage(params: ReceiptImageParams): ApiResponse<ReceiptImage> {
   return apiCall_(function () {
     requireUser_();
     const transactionId = String(params && params.transactionId || '');
+    const index = Number(params && params.index);
     const invalid = () => appError_('VALIDATION_ERROR', 'ไม่พบรูปใบเสร็จ');
-    if (!transactionId) throw invalid();
+    if (!transactionId || !Number.isInteger(index) || index < 0 || index >= RECEIPT_MAX_IMAGES) throw invalid();
     const transaction = findById_('transactions', transactionId);
     if (!transaction || transaction.status !== 'active') throw invalid();
     const committed = (row: TransactionRow) => row.commitState === '' || row.commitState === 'committed';
@@ -313,12 +372,12 @@ function getReceiptImage(params: ReceiptImageParams): ApiResponse<ReceiptImageDa
     if (!committed(transaction) || !receiptCommitted(transaction)) throw invalid();
     let owner: TransactionRow | null = transaction;
     // A later installment row shows the first row's receipt, as the list does.
-    if (!transaction.receiptFileId && isInstallment_(transaction) && !transaction.receiptId) {
+    if (!receiptListValues_(transaction.receiptFileId).length && isInstallment_(transaction) && !transaction.receiptId) {
       owner = readAll_('transactions').find((row) => isInstallment_(row) && row.receiptId && row.status === 'active' &&
         row.requestId === transaction.requestId && row.businessId === transaction.businessId) || null;
       if (!owner || !committed(owner) || !receiptCommitted(owner)) throw invalid();
     }
-    const fileId = String(owner.receiptFileId || '');
+    const fileId = receiptListValues_(owner.receiptFileId)[index];
     if (!fileId) throw invalid();
     let blob: GoogleAppsScript.Base.Blob;
     try { blob = DriveApp.getFileById(fileId).getBlob(); } catch (error) {

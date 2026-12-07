@@ -320,9 +320,9 @@ function attachReceiptToTransaction_(current: TransactionRow, payload: Transacti
   const businessIds = Object.keys(groups);
   const keptBusinessId = groups[current.businessId] ? current.businessId : businessIds[0];
   const ids = businessIds.reduce((result: Record<string, string>, businessId) => { result[businessId] = businessId === keptBusinessId ? current.id : Utilities.getUuid(); return result; }, {});
-  const written: { image: SavedReceiptImage | null; parent: boolean; children: string[]; items: string[]; retired: { id: string; updatedAt: string }[] } = { image: null, parent: false, children: [], items: [], retired: [] };
+  const written: { image: SavedReceiptImages | null; parent: boolean; children: string[]; items: string[]; retired: { id: string; updatedAt: string }[] } = { image: null, parent: false, children: [], items: [], retired: [] };
   try {
-    written.image = saveReceiptImage_(payload as ReceiptImagePayload, receiptId);
+    written.image = saveReceiptImages_(payload, receiptId);
     const parent = receiptParentFields_(payload, detail, { id: receiptId, fileId: written.image.fileId, url: written.image.url }, { email: current.createdBy }, now);
     appendRow_('receipts', parent);
     written.parent = true;
@@ -359,7 +359,7 @@ function attachReceiptToTransaction_(current: TransactionRow, payload: Transacti
 }
 
 // deferCommit leaves the receipt pending so the caller can commit it after further writes.
-function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDetail, user: AppUser, replaceCommitted: boolean, deferCommit?: boolean): SavedReceipt {
+function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDetail, user: AppUser, replaceCommitted: boolean, deferCommit: boolean, receiptFiles?: { fileId: string; url: string; written: boolean } | null): SavedReceipt {
   requireOrderReceiptSchema_(detail);
   let parent: ReceiptRow | undefined = readAll_('receipts').find((receipt) => receipt.requestId === payload.requestId);
   if (parent && user.role !== 'owner' && parent.createdBy !== user.email) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
@@ -369,11 +369,11 @@ function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDeta
     return { id: ids[0], receiptId: parent.id, transactionIds: ids };
   }
   const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
-  let savedImage: SavedReceiptImage | null = null;
+  let savedImage: SavedReceiptImages | null = null;
   if (!parent) {
     const receiptId = Utilities.getUuid();
     try {
-      savedImage = saveReceiptImage_(payload as ReceiptImagePayload, receiptId);
+      savedImage = saveReceiptImages_(payload, receiptId);
       appendRow_('receipts', receiptParentFields_(payload, detail, { id: receiptId, fileId: savedImage.fileId, url: savedImage.url }, user, now));
       parent = findById_('receipts', receiptId) || undefined;
     } catch (error) {
@@ -386,7 +386,10 @@ function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDeta
       throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
     }
   } else {
+    // An edit that adds or removes images passes the new ordered lists in receiptFiles (never taken from the request).
+    if (receiptFiles) parent = Object.assign({}, parent, { receiptFileId: receiptFiles.fileId, receiptUrl: receiptFiles.url });
     updateRow_('receipts', parent.id, Object.assign(receiptParentFields_(payload, detail, { id: parent.id, fileId: parent.receiptFileId, url: parent.receiptUrl }, user, parent.createdAt || now), { createdBy: parent.createdBy, updatedAt: parent.updatedAt }));
+    if (receiptFiles) receiptFiles.written = true;
   }
   const groups = detail.items.reduce((result: Record<string, AllocatedReceiptLine[]>, item) => {
     (result[item.businessId] || (result[item.businessId] = [])).push(item);
@@ -528,8 +531,8 @@ function validateTransactionPayload_(payload: TransactionPayload, keptDate?: str
   const category = readAll_('categories').find((item) => item.id === payload.categoryId && item.businessId === payload.businessId && item.type === payload.type && isTrue_(item.active));
   if (!category) throw appError_('VALIDATION_ERROR', 'หมวดหมู่ไม่ถูกต้อง');
   if (['manual', 'photo'].indexOf(payload.inputMethod) === -1) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
-  if (payload.inputMethod === 'photo' && (!payload.image || payload.image.mimeType !== 'image/jpeg' || !payload.image.base64 || payload.image.base64.length > 15 * 1024 * 1024)) throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
-  if (payload.inputMethod === 'manual' && payload.image) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
+  if (payload.inputMethod === 'photo' && !receiptImagesValid_(receiptPayloadImages_(payload), 15 * 1024 * 1024)) throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
+  if (payload.inputMethod === 'manual' && (payload.image || payload.images)) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
   if (payload.paymentMethod && ['cash', 'transfer', 'card', 'other'].indexOf(payload.paymentMethod) === -1) {
     throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
   }
@@ -567,10 +570,10 @@ function createTransaction(payload: TransactionPayload): ApiResponse<SavedTransa
       }
       const id = existing ? existing.id : Utilities.getUuid();
       const now = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
-      let receipt: SavedReceiptImage | null = null;
+      let receipt: SavedReceiptImages | null = null;
       if (!existing) {
         try {
-          if (payload.inputMethod === 'photo') receipt = saveReceiptImage_(payload as ReceiptImagePayload, id);
+          if (payload.inputMethod === 'photo') receipt = saveReceiptImages_(payload, id);
         appendRow_('transactions', {
         id: id,
         businessId: payload.businessId,
@@ -614,6 +617,21 @@ function createTransaction(payload: TransactionPayload): ApiResponse<SavedTransa
   });
 }
 
+// Checks an edit of a saved receipt's images: keep lists file ids already on the receipt (in the order to show them),
+// add holds new images saved after them. Removed images stay in Drive, as images of deleted records do. Removing every
+// image is allowed: the receipt keeps its lines without a picture.
+function receiptImageEdit_(parent: ReceiptRow, edit: ReceiptImagesEdit | undefined): { keep: { fileId: string; url: string }[]; add: ReceiptImage[] } {
+  const ids = receiptListValues_(parent.receiptFileId);
+  const urls = receiptListValues_(parent.receiptUrl);
+  const keep = Array.isArray(edit && edit.keep) ? edit!.keep : null;
+  const add = Array.isArray(edit && edit.add) ? edit!.add : null;
+  if (!keep || !add || keep.some((id, index) => ids.indexOf(id) < 0 || keep.indexOf(id) !== index) ||
+      (add.length && !receiptImagesValid_(add, 15 * 1024 * 1024)) || keep.length + add.length > RECEIPT_MAX_IMAGES) {
+    throw appError_('VALIDATION_ERROR', 'ไฟล์รูปไม่ถูกต้อง');
+  }
+  return { keep: keep.map((id) => ({ fileId: id, url: urls.length === ids.length ? urls[ids.indexOf(id)] : 'https://drive.google.com/file/d/' + id + '/view' })), add: add };
+}
+
 function requireCommittedTransaction_(transaction: TransactionRow | null): ReceiptRow | null {
   const parent = transaction && transaction.receiptId ? findById_('receipts', transaction.receiptId) : null;
   if (!transaction || transaction.status !== 'active' ||
@@ -648,7 +666,8 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
     patch = patch || {} as TransactionPatch;
     const allowed = ['businessId', 'type', 'date', 'amount', 'categoryId', 'vendor', 'note', 'paymentMethod', 'receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths'];
     const keys = Object.keys(patch).filter((key) => key !== 'expectedUpdatedAt');
-    if (patch.image) allowed.push('image', 'aiConfidence', 'aiModel');
+    if (patch.image || patch.images) allowed.push('image', 'images', 'aiConfidence', 'aiModel');
+    if (patch.receiptImages) allowed.push('receiptImages');
     if (!patch.expectedUpdatedAt || keys.some((key) => allowed.indexOf(key) === -1)) {
       throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     }
@@ -668,10 +687,10 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
       if (current.updatedAt !== patch.expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
       if (isInstallment_(current) && hasInstallments_(patch)) throw appError_('VALIDATION_ERROR', 'รายการนี้แบ่งผ่อนชำระแล้ว');
       // Receipts of installment rows are read-only, so a split amount is never recalculated from the line items.
-      if (isInstallment_(current) && (patch.image || Array.isArray(patch.items))) {
+      if (isInstallment_(current) && (patch.image || patch.images || patch.receiptImages || Array.isArray(patch.items))) {
         throw appError_('VALIDATION_ERROR', 'รายการผ่อนชำระนี้แก้ไขใบเสร็จไม่ได้');
       }
-      if (patch.image) {
+      if (patch.image || patch.images) {
         if (parent || current.receiptId || current.receiptUrl) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
         const photo = Object.assign({}, current, patch, { requestId: current.requestId, inputMethod: 'photo', installmentMonths: patch.installmentMonths });
         validateTransactionPayload_(photo, isInstallment_(current) ? current.date : undefined);
@@ -685,8 +704,24 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
       validateTransactionPayload_(merged, isInstallment_(current) ? current.date : undefined);
       const detail = Array.isArray(patch.items) ? prepareReceiptDetails_(Object.assign({}, merged, { inputMethod: 'photo' })) : null;
       if (parent && !detail && !isInstallment_(current)) throw appError_('VALIDATION_ERROR', 'กรุณาส่งรายการสินค้าในใบเสร็จให้ครบ');
+      if (patch.receiptImages && !(parent && detail)) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
       if (parent && detail) {
-        const replaced = createDetailedReceipt_(Object.assign({}, merged, { inputMethod: 'photo' }), detail, user, true);
+        const imageEdit = patch.receiptImages ? receiptImageEdit_(parent, patch.receiptImages) : null;
+        let added: SavedReceiptImages | null = null;
+        let replaced: SavedReceipt;
+        const receiptFiles = imageEdit ? { fileId: '', url: '', written: false } : null;
+        try {
+          if (imageEdit && imageEdit.add.length) added = saveReceiptImages_({ businessId: merged.businessId, date: merged.date, images: imageEdit.add }, parent.id);
+          if (receiptFiles) {
+            receiptFiles.fileId = imageEdit!.keep.map((image) => image.fileId).concat(added ? added.files.map((image) => image.fileId) : []).join(',');
+            receiptFiles.url = imageEdit!.keep.map((image) => image.url).concat(added ? added.files.map((image) => image.url) : []).join(',');
+          }
+          replaced = createDetailedReceipt_(Object.assign({}, merged, { inputMethod: 'photo' }), detail, user, true, false, receiptFiles);
+        } catch (error) {
+          // Once the receipt row points at the new images they are kept; before that they would be left unreferenced.
+          if (added && !(receiptFiles && receiptFiles.written)) added.file.setTrashed(true);
+          throw error;
+        }
         if (hasInstallments_(merged)) splitIntoInstallments_(replaced.transactionIds, merged.installmentMonths, merged.note);
         return replaced;
       }

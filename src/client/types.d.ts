@@ -34,6 +34,16 @@ interface TransactionFormValues {
 /** Field name to Thai error text. */
 type FormErrors = Record<string, string>;
 
+/** An image of the receipt being edited: new ones carry base64, saved ones fileId/url and where to load them from. */
+interface ReceiptImageEntry {
+  base64?: string;
+  mimeType?: string;
+  previewUrl?: string;
+  fileId?: string;
+  url?: string;
+  source?: ReceiptImageParams;
+}
+
 /** A receipt line on the confirmation screen. Amounts hold what was typed until saving (a number, '' or null), so
  * code that does arithmetic on them checks them first. */
 interface ReceiptDetailItem {
@@ -55,22 +65,26 @@ interface ReceiptDetailState {
   [field: string]: unknown;
 }
 
-/** The image and analysis of the receipt on the form (receiptImageState in receipt.ts): a new photo carries base64,
- * a saved receipt only its previewUrl and existingReceiptId. */
-interface ReceiptImageState {
-  base64?: string;
-  mimeType?: string;
-  previewUrl?: string;
-  /** A saved receipt: the record whose image getReceiptImage returns (previewUrl is filled once it has loaded). */
-  source?: ReceiptImageParams;
+/** The images and analysis of the receipt on the form (receiptImageState in receipt.ts). */
+interface ReceiptImageState extends ReceiptImageEntry {
+  images?: ReceiptImageEntry[];
   analysis?: Partial<ReceiptAnalysis> | null;
   analysisStatus?: string;
   detailState?: ReceiptDetailState | null;
   detailEditVersion?: number;
   existingReceiptId?: string | null;
+  imagesChanged?: boolean;
   dateFromReceipt?: string | null;
   /** The form values when the analysis was applied, to tell whether the user has changed them since. */
   formAtAnalysis?: string;
+  [field: string]: unknown;
+}
+
+/** One image in the full-screen viewer. */
+interface ReceiptViewerImage {
+  url?: string;
+  previewUrl?: string;
+  source?: ReceiptImageParams;
 }
 
 /** The receipt summary calculateReceiptDetailState reads. It checks the amounts are safe integers before using them. */

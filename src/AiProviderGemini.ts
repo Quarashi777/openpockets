@@ -24,7 +24,7 @@ const AI_PROVIDER_GEMINI_: AiProviderWithExclusions = {
 
   buildRequest: function (key, config, input) {
     const parts: object[] = [];
-    if (input.image) parts.push({ inlineData: { mimeType: input.image.mimeType, data: input.image.base64 } });
+    (input.images || (input.image ? [input.image] : [])).forEach((image) => parts.push({ inlineData: { mimeType: image.mimeType, data: image.base64 } }));
     parts.push({ text: input.text });
     const body = { systemInstruction: { parts: [{ text: input.system }] }, contents: [{ role: 'user', parts: parts }], generationConfig: { maxOutputTokens: input.maxTokens, responseMimeType: 'application/json' } };
     return { url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(config.model) + ':generateContent', options: { method: 'post', contentType: 'application/json', headers: this.headers(key), payload: JSON.stringify(body), muteHttpExceptions: true } };

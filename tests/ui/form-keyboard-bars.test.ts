@@ -27,7 +27,7 @@ test('on a touch device the bars hide while a field has focus and return in the 
     const before = await page.locator('#form-save').boundingBox();
     assert.deepEqual(await bars(page), SHOWN);
     for (const id of ['form-amount', 'form-vendor', 'form-note', 'form-date']) {
-      await page.focus('#' + id);
+      await page.tap('#' + id);
       assert.deepEqual(await bars(page), HIDDEN, id);
       await blur(page);
       await page.waitForFunction(() => !document.getElementById('app')!.classList.contains('form-field-focused'));
@@ -45,7 +45,11 @@ test('moving between fields never shows the bars', async () => {
       window.seen = [];
       const footer = document.querySelector('.form-footer');
       const watch = () => { window.seen.push(getComputedStyle(footer!).visibility); window.watching = requestAnimationFrame(watch); };
-      document.getElementById('form-amount')!.focus();
+    });
+    await page.tap('#form-amount');
+    await page.evaluate(() => {
+      const footer = document.querySelector('.form-footer');
+      const watch = () => { window.seen.push(getComputedStyle(footer!).visibility); window.watching = requestAnimationFrame(watch); };
       watch();
     });
     for (const id of ['form-vendor', 'form-note', 'form-amount']) {
@@ -61,7 +65,7 @@ test('moving between fields never shows the bars', async () => {
 test('the last field keeps room below it and losing focus at the very end does not move the page', async () => {
   const { page, browser } = await openForm(phone());
   try {
-    await page.focus('#form-note');
+    await page.tap('#form-note');
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const room = await page.evaluate(() => document.documentElement.scrollHeight - (document.getElementById('form-note')!.getBoundingClientRect().bottom + scrollY));
     assert.ok(room >= 120, 'room below the last field: ' + room);
@@ -80,10 +84,28 @@ test('a re-render that removes the focused field brings the bars back', async ()
       const field = document.createElement('input');
       field.id = 'rendered-field';
       document.getElementById('receipt-items')!.appendChild(field);
-      field.focus();
     });
+    await page.tap('#rendered-field');
     assert.deepEqual(await bars(page), HIDDEN);
     await page.evaluate(() => { document.getElementById('receipt-items')!.textContent = ''; });
+    await page.waitForTimeout(150);
+    assert.deepEqual(await bars(page), SHOWN);
+  } finally { await browser.close(); }
+});
+
+// iOS opens the keyboard only for a field the user touched: focus that code moves (a re-render, the end of an analysis)
+// opens none, so it must not hide the save button and the navigation (#111).
+test('focus that arrives without a touch does not hide the bars, also after a re-render puts it on a new field', async () => {
+  const { page, browser } = await openForm(phone());
+  try {
+    await page.evaluate(() => document.getElementById('form-amount')!.focus());
+    assert.deepEqual(await bars(page), SHOWN);
+    await page.evaluate(() => {
+      document.getElementById('receipt-details')!.hidden = false;
+      const field = document.createElement('select');
+      document.getElementById('receipt-items')!.appendChild(field);
+      field.focus();
+    });
     await page.waitForTimeout(150);
     assert.deepEqual(await bars(page), SHOWN);
   } finally { await browser.close(); }
@@ -92,7 +114,7 @@ test('a re-render that removes the focused field brings the bars back', async ()
 test('Enter in a field closes the keyboard so a save error stays visible', async () => {
   const { page, browser } = await openForm(phone());
   try {
-    await page.focus('#form-vendor');
+    await page.tap('#form-vendor');
     await page.keyboard.press('Enter');
     await page.waitForSelector('#form-save-error', { state: 'visible' });
     await page.waitForFunction(() => !document.getElementById('app')!.classList.contains('form-field-focused'));
@@ -105,7 +127,7 @@ test('chips do not hide the bars, and leaving the form never leaves the navigati
   try {
     await page.tap('#form-payment-chips [data-value=cash]');
     assert.deepEqual(await bars(page), SHOWN);
-    await page.focus('#form-amount');
+    await page.tap('#form-amount');
     await page.evaluate(() => showScreen('transactions'));
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.bottom-nav')!).visibility), 'visible');
   } finally { await browser.close(); }
@@ -132,7 +154,7 @@ test('with a mouse, focus changes nothing, and no width overflows while focused'
   for (const width of [320, 390, 899, 1200]) {
     const { page: wide, browser: other } = await openForm(phone(width, 700));
     try {
-      await wide.focus('#form-amount');
+      await wide.tap('#form-amount');
       assert.deepEqual(await bars(wide), HIDDEN);
       assert.ok(await wide.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'width ' + width);
     } finally { await other.close(); }

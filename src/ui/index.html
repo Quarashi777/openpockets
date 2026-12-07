@@ -50,7 +50,7 @@
         <label id="form-installment-field" hidden>ผ่อนชำระ<select id="form-installment"><option value="no">ไม่มี</option><option value="yes">มี</option></select></label>
         <label id="form-installment-months-field" hidden>จำนวนเดือน<input id="form-installment-months" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"></label>
         </div>
-        <div class="receipt-box"><a id="receipt-reference" class="receipt-reference" target="_blank" rel="noopener noreferrer" hidden><img id="receipt-reference-image" alt="รูปใบเสร็จ"><small id="receipt-reference-label"></small></a><button type="button" id="receipt-select" class="secondary-button">เลือกรูปใบเสร็จ</button><button type="button" id="receipt-capture" class="secondary-button">ถ่ายรูปใบเสร็จ</button><input id="receipt-file" type="file" accept="image/*" hidden><input id="receipt-camera-file" type="file" accept="image/*" capture="environment" hidden><img id="receipt-preview" alt="รูปใบเสร็จ" hidden><button type="button" id="receipt-analyze" class="secondary-button" hidden>วิเคราะห์ใบเสร็จ</button><small id="receipt-business-hint" class="muted" hidden>กรุณาเลือกบัญชี</small><button type="button" id="receipt-remove" class="danger-button" hidden>ลบรูป</button></div>
+        <div class="receipt-box"><div id="receipt-load-error" class="form-errors receipt-load-error" role="alert" hidden><span>ไม่สามารถโหลดใบเสร็จได้</span> <button type="button" id="receipt-load-retry" class="secondary-button">โหลดอีกครั้ง</button></div><a id="receipt-reference" class="receipt-reference" target="_blank" rel="noopener noreferrer" hidden><img id="receipt-reference-image" alt="รูปใบเสร็จ"><small id="receipt-reference-label"></small></a><button type="button" id="receipt-select" class="secondary-button">เลือกรูปใบเสร็จ</button><button type="button" id="receipt-capture" class="secondary-button">ถ่ายรูปใบเสร็จ</button><input id="receipt-file" type="file" accept="image/*" multiple hidden><input id="receipt-camera-file" type="file" accept="image/*" capture="environment" hidden><img id="receipt-preview" alt="รูปใบเสร็จ" hidden><div id="receipt-previews" class="receipt-previews" hidden></div><small id="receipt-image-count" class="muted receipt-image-count" hidden></small><button type="button" id="receipt-analyze" class="secondary-button" hidden>วิเคราะห์ใบเสร็จ</button><small id="receipt-business-hint" class="muted" hidden>กรุณาเลือกบัญชี</small><button type="button" id="receipt-remove" class="danger-button" hidden>ลบรูป</button></div>
         <div class="form-fields">
         <div class="form-field"><span class="form-field-label">ประเภท</span><div id="form-type-chips" class="choice-chips choice-segment" role="group" aria-label="ประเภท"></div><select id="form-type" hidden><option value="expense">รายจ่าย</option><option value="income">รายรับ</option></select></div>
         <div class="form-field"><span class="form-field-label">บัญชี</span><div id="form-business-chips" class="choice-chips" role="group" aria-label="บัญชี"></div><select id="form-business" hidden></select></div>
@@ -64,7 +64,7 @@
           <div id="receipt-summary-fields" class="receipt-summary-fields"></div>
           <details id="receipt-advanced" class="receipt-advanced"><summary>เปลี่ยนรายละเอียด</summary><div id="receipt-advanced-fields" class="receipt-summary-fields"></div><div id="receipt-shipping-allocation" class="receipt-summary-fields receipt-shipping-allocation"></div></details>
           <div id="receipt-items"></div><button type="button" id="receipt-add-item" class="secondary-button">+ เพิ่มสินค้า</button>
-          <div id="receipt-reconciliation" class="receipt-reconciliation"></div>
+          <div id="receipt-overlap-warning" class="receipt-reconciliation mismatch" role="status" hidden></div><div id="receipt-reconciliation" class="receipt-reconciliation"></div>
           <label id="receipt-confirm-mismatch" hidden><input type="checkbox"> ยืนยันว่าต้องการบันทึกแม้ยอดรวมไม่ตรงกัน</label>
         </section>
         </div>
@@ -123,6 +123,7 @@
       </div>
     </section>
     <button class="fab" id="add-transaction" hidden>+ เพิ่มรายการ</button>
+    <div id="receipt-viewer" class="receipt-viewer" role="dialog" aria-modal="true" aria-label="รูปใบเสร็จ" hidden><div class="receipt-viewer-bar"><span id="receipt-viewer-count"></span><a id="receipt-viewer-open" target="_blank" rel="noopener noreferrer">เปิดใน Google Drive</a><button type="button" id="receipt-viewer-close" aria-label="ปิด">✕</button></div><div class="receipt-viewer-stage"><button type="button" id="receipt-viewer-prev" aria-label="รูปก่อนหน้า">‹</button><img id="receipt-viewer-image" alt="รูปใบเสร็จ"><p id="receipt-viewer-status" class="receipt-viewer-status" hidden></p><button type="button" id="receipt-viewer-next" aria-label="รูปถัดไป">›</button></div></div>
     <nav class="bottom-nav" id="bottom-nav" aria-label="เมนูหลัก"></nav>
   </main>
   <?!= include_('ui/i18n-en'); ?>

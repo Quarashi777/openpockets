@@ -241,11 +241,53 @@ test('AI key problems tell the owner to fix the key in settings and tell members
   assert.equal((busy as ApiFailure).error.message, 'ใช้ AI ครบจำนวนที่กำหนดแล้ว กรุณาลองใหม่ภายหลัง');
 });
 
+test('analyzeReceipt sends two or three images in one request, in order, with the overlap rules, and returns the overlap check', () => {
+  const s = subject({ content: [{ text: '{"type":"expense","date":"2026-09-01","amount":100,"vendor":"ร้าน","category_id":"hh_food","confidence":0.9,"receipt_summary":{"payment_total":"100"},"items":[{"name":"น้ำ","final_amount":"50","category_id":"hh_food"},{"name":"น้ำ","final_amount":"50","category_id":"hh_food"}],"overlap_check":{"status":"mismatch","suspected_duplicate_items":[2,2,9,"x"],"note":"line 2 may repeat"}}' }] });
+  const result = s.context.analyzeReceipt({ images: [{ base64: 'first', mimeType: 'image/jpeg' }, { base64: 'second', mimeType: 'image/jpeg' }, { base64: 'third', mimeType: 'image/jpeg' }], businessId: 'household' });
+  assert.equal(result.ok, true);
+  assert.equal(s.calls(), 1);
+  const content = JSON.parse(s.context.lastRequest.payload).messages[0].content;
+  assert.deepEqual(content.slice(0, 3).map((block: { source: { data: string } }) => block.source.data), ['first', 'second', 'third']);
+  assert.match(content[3].text, /The 3 images are consecutive/);
+  assert.match(content[3].text, /Count each printed line only once/);
+  assert.match(content[3].text, /Never merge separate printed lines that are identical/);
+  assert.match(content[3].text, /overlap_check/);
+  assert.equal(result.data.items!.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.data.overlapCheck)), { status: 'mismatch', suspectedLineNos: [2], note: 'line 2 may repeat' });
+});
+
+test('a one-image analysis keeps the original prompt without the multi-image rules', () => {
+  const s = subject({ content: [{ text: '{"type":"expense","date":"2026-09-01","amount":10,"category_id":"hh_food","confidence":0.9}' }] });
+  assert.equal(s.context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' }).ok, true);
+  const content = JSON.parse(s.context.lastRequest.payload).messages[0].content;
+  assert.equal(content.length, 2);
+  assert.doesNotMatch(content[1].text, /overlap_check|consecutive/);
+});
+
+test('analyzeReceipt refuses more than three images or a non-JPEG image before any request', () => {
+  const s = subject({});
+  const image = { base64: 'abc', mimeType: 'image/jpeg' };
+  assert.equal((s.context.analyzeReceipt({ images: [image, image, image, image], businessId: 'household' }) as ApiFailure).error?.code, 'VALIDATION_ERROR');
+  assert.equal((s.context.analyzeReceipt({ images: [image, { base64: 'abc', mimeType: 'image/png' }], businessId: 'household' }) as ApiFailure).error?.code, 'VALIDATION_ERROR');
+  assert.equal((s.context.analyzeReceipt({ images: [], businessId: 'household' }) as ApiFailure).error?.code, 'VALIDATION_ERROR');
+  assert.equal(s.calls(), 0);
+});
+
+test('Gemini and OpenAI-compatible requests carry every image in order', () => {
+  const s = subject({});
+  const input = { system: 's', text: 't', images: [{ mimeType: 'image/jpeg', base64: 'one' }, { mimeType: 'image/jpeg', base64: 'two' }], maxTokens: 10 };
+  // Only the model is set; the request builders read nothing else of the config here.
+  const gemini = JSON.parse(s.context.aiProvider_('gemini').buildRequest('k', { model: 'm' } as AiConfig, input).options.payload as string);
+  assert.deepEqual(gemini.contents[0].parts.map((part: { inlineData?: { data: string }; text?: string }) => part.inlineData ? part.inlineData.data : part.text), ['one', 'two', 't']);
+  const openai = JSON.parse(s.context.aiProvider_('openai').buildRequest('k', { model: 'm' } as AiConfig, input).options.payload as string);
+  assert.deepEqual(openai.messages[1].content.map((part: { image_url?: { url: string }; text?: string }) => part.image_url ? part.image_url.url : part.text), ['data:image/jpeg;base64,one', 'data:image/jpeg;base64,two', 't']);
+});
+
 test('a reply with a sentence around the JSON or a fenced block still parses, and an unreadable reply fails as AI_FAILED', () => {
   const body = '{"type":"expense","date":"2026-09-01","amount":10,"category_id":"hh_food","confidence":0.9}';
-  for (const text of ['Here is the receipt:\n```json\n' + body + '\n```\nThe totals match.', 'Note first. ' + body]) {
+  for (const text of ['Here is the merged receipt:\n```json\n' + body + '\n```\nThe totals match.', 'Note first. ' + body]) {
     const s = subject({ content: [{ text }] });
-    assert.equal(s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }).ok, true, text);
+    assert.equal(s.context.analyzeReceipt({ images: [{ base64: 'a', mimeType: 'image/jpeg' }, { base64: 'b', mimeType: 'image/jpeg' }], businessId: 'household' }).ok, true);
   }
   const s = subject({ content: [{ text: 'no json here' }] });
   assert.equal((s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }) as ApiFailure).error.code, 'AI_FAILED');

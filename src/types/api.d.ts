@@ -81,7 +81,7 @@ interface ClientTransaction {
   receiptTaxSatang: Satang;
   inputMethod: InputMethod;
   receiptUrl: string;
-  /** For a later installment row: the first row's receipt URL. */
+  /** For a later installment row: the first row's receipt URLs. */
   installmentReceiptUrl: string;
   createdBy: string;
   createdByName: string;
@@ -166,7 +166,8 @@ interface TransactionPayload {
   note?: string;
   paymentMethod?: PaymentMethod | '';
   inputMethod: InputMethod;
-  /** The receipt photo (JPEG) of a photo entry. */
+  /** 1-3 images in attach order; image is the single image of older clients. */
+  images?: ReceiptImage[];
   image?: ReceiptImage;
   aiConfidence?: number | '';
   aiModel?: string;
@@ -179,9 +180,16 @@ interface TransactionPayload {
   installmentMonths?: number | '' | null;
 }
 
+/** An edit of a saved receipt's images: keep lists ids already on the receipt in display order; add holds new images after them. */
+interface ReceiptImagesEdit {
+  keep: string[];
+  add: ReceiptImage[];
+}
+
 interface TransactionPatch extends Partial<Omit<TransactionPayload, 'requestId' | 'inputMethod'>> {
   /** updatedAt of the version being edited; a newer saved version makes the update fail with CONFLICT. */
   expectedUpdatedAt: string;
+  receiptImages?: ReceiptImagesEdit;
 }
 
 interface SavedTransaction {
@@ -202,6 +210,8 @@ interface SavedReceipt extends SavedTransaction {
 /** The receipt photo (base64 and mimeType, JPEG only) and the business it is analyzed for. */
 interface AnalyzeReceiptPayload extends Partial<ReceiptImage> {
   businessId: string;
+  /** 1-3 images; older clients send one image as base64 and mimeType on the payload itself. */
+  images?: ReceiptImage[];
 }
 
 /** analyzeReceipt's result: the fields the form is filled in with. */
@@ -215,8 +225,16 @@ interface ReceiptAnalysis {
   confidence: number;
   receiptSummary?: ReceiptSummary;
   items?: ReceiptLineItem[];
+  /** Only for 2-3 images: whether overlapping lines were merged without counting one twice. */
+  overlapCheck?: ReceiptOverlapCheck;
   /** provider:model, recorded with the saved transaction. */
   model?: string;
+}
+
+interface ReceiptImageParams {
+  transactionId: string;
+  /** 0-based position in the transaction's images. */
+  index: number;
 }
 
 // ---- Settings ----
@@ -344,16 +362,6 @@ interface ReceiptModelComparison extends ReceiptModelTarget {
   seconds?: number;
 }
 
-/** getReceiptImage names the record whose stored image is wanted; the server never takes a file id. */
-interface ReceiptImageParams {
-  transactionId: string;
-}
-
-interface ReceiptImageData {
-  mimeType: string;
-  base64: string;
-}
-
 // ---- The function lists ----
 
 /** Functions src/ui/*.html calls with apiRequest(name, args) (google.script.run). */
@@ -362,11 +370,11 @@ interface ClientApi {
   getDashboard: (params: DashboardParams) => ApiResponse<Dashboard>;
   listTransactions: (params: ListTransactionsParams) => ApiResponse<TransactionList>;
   getTransactionDetail: (id: string) => ApiResponse<TransactionDetail>;
-  getReceiptImage: (params: ReceiptImageParams) => ApiResponse<ReceiptImageData>;
   createTransaction: (payload: TransactionPayload) => ApiResponse<SavedTransaction>;
   updateTransaction: (id: string, patch: TransactionPatch) => ApiResponse<SavedTransaction>;
   deleteTransaction: (id: string, expectedUpdatedAt: string) => ApiResponse<{ id: string }>;
   analyzeReceipt: (payload: AnalyzeReceiptPayload) => ApiResponse<ReceiptAnalysis>;
+  getReceiptImage: (params: ReceiptImageParams) => ApiResponse<ReceiptImage>;
   getProfitLoss: (params: ProfitLossParams) => ApiResponse<ProfitLoss>;
   getAdminData: () => ApiResponse<AdminData>;
   createBusiness: (payload: CreateBusinessPayload) => ApiResponse<{ id: string }>;
