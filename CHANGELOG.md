@@ -12,6 +12,8 @@ receipt-writer（メンバーの画像をオーナーの権限で保存する仕
 
 ### Added
 
+- An optional receipt writer: deploy the same project a second time as a web app that runs as the owner, and paste its URL in the settings (ตั้งค่า → ทั่วไป → ที่เก็บรูปใบเสร็จ). Receipt images that members save, and their folders, are then owned by the owner and use the owner's Drive storage. Without the URL, images are saved as the signed-in user as before. The shared secret is created automatically. See docs/08
+- The tab and home screen icon (favicon) shows the OpenPockets logo
 - Receipts with up to three images (for long receipts or several screenshots of one order): the images are analyzed together in one request, overlapping lines are checked, and a warning is shown when a line may be counted twice
 - An in-app viewer for receipt images, opened from the list and the form; a list row shows how many images a receipt has
 - Editing a saved receipt with line items can add and remove its images (up to three)
