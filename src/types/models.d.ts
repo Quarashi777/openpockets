@@ -425,6 +425,47 @@ interface ReceiptImagePayload {
   image: ReceiptImage;
 }
 
+/** Script Properties RECEIPT_WRITER_URL and RECEIPT_WRITER_SECRET (receiptWriterConfig_). */
+interface ReceiptWriterConfig {
+  url: string;
+  secret: string;
+}
+
+/** The reply of the receipt writer deployment (src/ReceiptWriter.ts). */
+interface ReceiptWriterReply {
+  ok: boolean;
+  /** A result kind such as BAD_SIGNATURE or STORAGE_QUOTA; never exception text. */
+  error?: string;
+  fileId?: string;
+  url?: string;
+}
+
+/** A request to the receipt writer, parsed from the POST body. Nothing is trusted: doPost checks the time, nonce and signature first. */
+interface WriterRequest {
+  /** 'create' or 'trash'. */
+  action?: string;
+  /** Milliseconds since the epoch, as text. */
+  ts?: unknown;
+  nonce?: string;
+  sig?: string;
+  businessId?: string;
+  /** yyyy-MM-dd */
+  date?: string;
+  transactionId?: string;
+  /** JPEG bytes for create. */
+  base64?: unknown;
+  /** For trash. */
+  fileId?: string;
+}
+
+/** Every writer reply carries only a result kind; exception text, folder ids and the secret never leave doPost. */
+interface WriterReply {
+  ok: boolean;
+  error?: string;
+  fileId?: string;
+  url?: string;
+}
+
 /** The JSON object the receipt prompt asks the AI for (snake_case as in the prompt). Nothing guarantees it: every field is checked. */
 interface AiReceiptJson {
   type?: string;

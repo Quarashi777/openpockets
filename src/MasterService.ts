@@ -149,7 +149,7 @@ function archiveBusiness(payload: IdPayload): ApiResponse<{ id: string }> {
 }
 
 function getAdminData(): ApiResponse<AdminData> {
-  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result: SettingsMap,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),aiProviders:aiProviderSummaries_(),generalSettings:generalSettingsFrom_(settings),currencyOptions:generalCurrencyOptions_(),currencyLocked:hasTransactions_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings))};});
+  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result: SettingsMap,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),aiProviders:aiProviderSummaries_(),generalSettings:generalSettingsFrom_(settings),currencyOptions:generalCurrencyOptions_(),currencyLocked:hasTransactions_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings)),receiptWriterUrl:receiptWriterUrl_()};});
 }
 
 function listAiModels(payload: ListAiModelsPayload): ApiResponse<{ models: AiModel[] }> {
@@ -197,6 +197,31 @@ function updateGeneralSettings(payload: GeneralSettingsPayload): ApiResponse<Gen
       return generalSettingsFrom_({ week_start: weekStart, timezone: timezone, currency: currency });
     });
   });
+}
+
+// The writer's web app URL as the deploy screen shows it (…/macros/s/<id>/exec; Workspace adds /a/<domain>).
+const RECEIPT_WRITER_URL_PATTERN_ = /^https:\/\/script\.google\.com\/(?:a\/[A-Za-z0-9.-]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+// Owner only. An empty URL turns the writer off (images are saved as the signed-in user again). The secret is made once,
+// when a URL is first saved, and kept when the URL changes or is cleared, so the owner never copies it anywhere.
+function updateReceiptWriterUrl(payload: ReceiptWriterUrlPayload): ApiResponse<{ url: string }> {
+  return apiCall_(function () {
+    requireOwner_();
+    const url = String(payload && payload.url || '').trim();
+    if (url && !RECEIPT_WRITER_URL_PATTERN_.test(url)) throw appError_('VALIDATION_ERROR', 'URL ไม่ถูกต้อง ต้องเป็น URL ของเว็บแอปที่ลงท้ายด้วย /exec');
+    return withMasterLock_(function () {
+      requireOwner_();
+      const properties = PropertiesService.getScriptProperties();
+      if (!url) { properties.deleteProperty('RECEIPT_WRITER_URL'); return { url: '' }; }
+      if (!properties.getProperty('RECEIPT_WRITER_SECRET')) properties.setProperty('RECEIPT_WRITER_SECRET', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+      properties.setProperty('RECEIPT_WRITER_URL', url);
+      return { url: url };
+    });
+  });
+}
+
+function receiptWriterUrl_(): string {
+  return PropertiesService.getScriptProperties().getProperty('RECEIPT_WRITER_URL') || '';
 }
 
 function updateAiSettings(payload: ReceiptModelTarget): ApiResponse<AiConnectionTest> {

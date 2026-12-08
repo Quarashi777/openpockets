@@ -272,6 +272,11 @@ interface UpdateUserPayload {
   patch: { role?: UserRole; active?: boolean };
 }
 
+/** The receipt writer's web app URL; empty turns the writer off. */
+interface ReceiptWriterUrlPayload {
+  url: string;
+}
+
 interface GeneralSettingsPayload {
   weekStart: WeekStart;
   timezone: string;
@@ -310,6 +315,8 @@ interface AdminData {
   /** The currency cannot change once any transaction exists. */
   currencyLocked: boolean;
   aiSettings: { provider: string; model: string; effort: string; baseUrl: string };
+  /** RECEIPT_WRITER_URL, or empty when images are saved as the signed-in user. */
+  receiptWriterUrl: string;
 }
 
 interface AiKeyRegistration extends AiProviderSummary {
@@ -385,6 +392,7 @@ interface ClientApi {
   createUser: (payload: CreateUserPayload) => ApiResponse<{ email: string }>;
   updateUser: (payload: UpdateUserPayload) => ApiResponse<{ email: string }>;
   updateGeneralSettings: (payload: GeneralSettingsPayload) => ApiResponse<GeneralSettings>;
+  updateReceiptWriterUrl: (payload: ReceiptWriterUrlPayload) => ApiResponse<{ url: string }>;
   listAiModels: (payload: ListAiModelsPayload) => ApiResponse<{ models: AiModel[] }>;
   registerAiKey: (payload: RegisterAiKeyPayload) => ApiResponse<AiKeyRegistration>;
   updateAiSettings: (payload: ReceiptModelTarget) => ApiResponse<AiConnectionTest>;

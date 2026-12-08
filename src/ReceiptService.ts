@@ -293,6 +293,60 @@ function getOrCreateFolder_(parent: GoogleAppsScript.Drive.Folder, name: string)
   return matches.hasNext() ? matches.next() : parent.createFolder(name);
 }
 
+// Receipt writer (src/ReceiptWriter.ts, docs/08). Script Properties: RECEIPT_WRITER_URL (set by the owner in the settings
+// screen; with no URL images are saved as the signed-in user) and RECEIPT_WRITER_SECRET (made when the URL is saved). With a
+// URL but no secret nothing is saved (as when the writer fails). The values are never logged or returned.
+function receiptWriterConfig_(): ReceiptWriterConfig | null {
+  const properties = PropertiesService.getScriptProperties();
+  const url = properties.getProperty('RECEIPT_WRITER_URL');
+  if (!url) return null;
+  const secret = properties.getProperty('RECEIPT_WRITER_SECRET');
+  if (!secret) {
+    console.error('Receipt writer is selected but its settings are incomplete');
+    throw appError_('RECEIPT_STORAGE_ACCESS', 'การตั้งค่าที่เก็บรูปใบเสร็จไม่ครบถ้วน กรุณาติดต่อเจ้าของ');
+  }
+  return { url: url, secret: secret };
+}
+
+function receiptWriterHex_(bytes: number[]): string {
+  return bytes.map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+
+// Same canonical form as writerSign_ in src/ReceiptWriter.ts.
+function receiptWriterSign_(fields: string[], secret: string): string {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(fields.join('\n'), secret));
+}
+
+function receiptWriterPost_(config: ReceiptWriterConfig, body: object): ReceiptWriterReply {
+  const response = UrlFetchApp.fetch(config.url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true, followRedirects: true });
+  try { return JSON.parse(response.getContentText()); } catch (error) { return { ok: false, error: 'HTTP_' + response.getResponseCode() }; }
+}
+
+// No fallback to saving as the signed-in user when the writer fails: that would quietly create member-owned images again.
+function saveReceiptImageViaWriter_(config: ReceiptWriterConfig, payload: ReceiptImagePayload, transactionId: string): SavedReceiptImage {
+  const ts = String(Date.now()); const nonce = Utilities.getUuid();
+  const digest = receiptWriterHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, payload.image.base64));
+  const body: Record<string, string> = { action: 'create', ts: ts, nonce: nonce, businessId: payload.businessId, date: payload.date, transactionId: transactionId, base64: payload.image.base64 };
+  body.sig = receiptWriterSign_(['create', ts, nonce, payload.businessId, payload.date, transactionId, digest], config.secret);
+  let result: ReceiptWriterReply;
+  try { result = receiptWriterPost_(config, body); } catch (error) { result = { ok: false, error: 'FETCH_FAILED' }; }
+  if (!result || !result.ok || !result.fileId) {
+    console.error('Receipt writer refused or failed: ' + String(result && result.error || 'UNKNOWN').slice(0, 40));
+    if (result && result.error === 'STORAGE_QUOTA') throw appError_('RECEIPT_STORAGE_QUOTA', 'พื้นที่ Google Drive ของเจ้าของเต็มแล้ว กรุณาติดต่อเจ้าของ');
+    throw appError_('RECEIPT_STORAGE_ACCESS', 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
+  }
+  const fileId = String(result.fileId);
+  // Callers undo a failed save with file.setTrashed(true); the writer trashes only files it created minutes ago.
+  const file = { getId: () => fileId, setTrashed: () => {
+    const trashTs = String(Date.now()); const trashNonce = Utilities.getUuid();
+    const trashBody = { action: 'trash', ts: trashTs, nonce: trashNonce, fileId: fileId, sig: receiptWriterSign_(['trash', trashTs, trashNonce, fileId], config.secret) };
+    let trashed: ReceiptWriterReply;
+    try { trashed = receiptWriterPost_(config, trashBody); } catch (error) { trashed = { ok: false, error: 'FETCH_FAILED' }; }
+    if (!trashed || !trashed.ok) console.error('Receipt writer could not trash a rolled-back image: ' + String(trashed && trashed.error || 'UNKNOWN').slice(0, 40));
+  } };
+  return { file: file, fileId: fileId, url: String(result.url || '') };
+}
+
 // Saves every image of the payload in order. If one fails, the ones already saved are trashed, so no file is left behind.
 // The result has the shape of one saved image: ids and urls joined with ',' in attach order (an older single value reads as one image).
 function saveReceiptImages_(payload: ReceiptImagesPayload, transactionId: string): SavedReceiptImages {
@@ -312,6 +366,8 @@ function receiptListValues_(value: unknown): string[] {
 }
 
 function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string, nameSuffix?: string): SavedReceiptImage {
+  const writer = receiptWriterConfig_();
+  if (writer) return saveReceiptImageViaWriter_(writer, payload, transactionId);
   const rootId = (readAll_('settings').find((item) => item.key === 'drive_root_folder_id') || {}).value;
   if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
   let stage = 'business_folder';

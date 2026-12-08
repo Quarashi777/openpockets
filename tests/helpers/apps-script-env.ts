@@ -9,9 +9,12 @@ export type AppServer = typeof AppServerGlobals;
  */
 export type Loosened<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: { [I in keyof A]?: unknown }) => R : T[K] };
 
+// Script Properties default to empty, so the receipt writer (src/ReceiptService.ts) stays off in every test that does not set it.
+const EMPTY_PROPERTIES = { getScriptProperties: () => ({ getProperty: () => null }) };
+
 // The context is typed as the globals the scripts define together with the mocks passed in.
 function loadAppsScript<Globals = AppServer, Mocks extends object = {}>(files: string[], globals: Mocks = {} as Mocks): Globals & Mocks {
-  const context = vm.createContext({ ...globals });
+  const context = vm.createContext({ PropertiesService: EMPTY_PROPERTIES, ...globals });
 
   for (const file of files) {
     vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
