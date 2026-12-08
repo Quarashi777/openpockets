@@ -8,7 +8,7 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-07
+receipt-writer（メンバーの画像をオーナーの権限で保存する仕組み）を入れてから 0.2.0 として出す。2026-12-07 に一度 v0.2.0 を公開したが、メンバーの画像の保存が自分用アプリと異なっていたため取り下げた。
 
 ### Added
 
@@ -69,6 +69,5 @@ First public release.
 
 - Unused code (`normalizeDiscountSatang_`, `THAI_WEEKDAYS`)
 
-[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/Quarashi777/openpockets/compare/v0.1.0...v0.2.0
+[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.1.0
