@@ -455,3 +455,13 @@
 **推奨（決定ではない）：** 分離構成の最初の実装は **A のまま**にし、承認画面の文言と理由（スクリプトはデータ用スプレッドシートと `receipts` 以外に触れないこと、コードは公開されていること）を手順書に書く。並行して `spike/setup-split/CHECKLIST-scope.md` の実機検証を行い、B が成り立つと確かめられたら、別の作業で移行を検討する（21.9 のステップ6）。C・D は実装量と危険に見合わないため勧めない。
 
 **オーナーが決めること：** 未決事項1（A〜E のどれにするか）、未決事項2（A〜D のどれにするか）、`CHECKLIST-scope.md` の実機検証を行うか。
+
+## 21.17 分離構成と Setup の自動化の実装（2026-12-09 決定）
+
+自分用アプリ（unified-finance-dashboard）で 2026-12-08〜09 に本番へ入れた分離構成を移し、新しく使い始める人の Setup を一部自動にした。21.4〜21.7 の設計のうち、入れたのは次だけ。
+
+- **決定（オーナー）：** `setupOpenPockets` は、新しい利用者（`DATA_SPREADSHEET_ID` が無く、アプリ用スプレッドシートにアプリのシートが 1 つも無い）のときだけ、マイドライブ直下に `Finance`・`Finance/receipts`・データ用スプレッドシート `OpenPockets data` を作り、`DATA_SPREADSHEET_ID` と `settings.drive_root_folder_id` を書き込む。2 回目は何もしない。アプリ用スプレッドシートは `Finance` に入れない（フォルダの共有が引き継がれるため）
+- **入れないもの：** テンプレートの `/copy`（B-2）、メニュー（B-3）、自動デプロイ（B-4）、メンバー追加時の自動共有（B-5、21.7）。メンバーへの共有は、オーナーが `Finance` を 1 回共有するだけ
+- **既存の利用者：** 自動では移さない。`inspectDataSpreadsheet`・`backupSpreadsheet`・`copyToDataSpreadsheet`・`compareDataSpreadsheet`（自分用アプリと同じ）に、照合が合ったときだけ `DATA_SPREADSHEET_ID` を入れる `switchToDataSpreadsheet` を足した（`src/DataSplit.ts`。手順は docs/08 の「既存の利用者の分離構成への移行」）
+- **実機確認の範囲：** 自分用アプリで本番まで確かめた部分（写す・照合、`DATA_SPREADSHEET_ID` での読み書き、メンバーがアプリ用スプレッドシートとスクリプトを開けないこと、書き込み口で写真の持ち主がオーナーになること、移行の手順）は、OpenPockets ではテストで同じ動きを確かめるだけにする。実機で確かめるのは、Setup の自動化と、同じプロジェクトの 2 つ目のデプロイを書き込み口にする組み方だけ（新しく使い始める人の流れを 1 回通す）
+- **スコープ：** 変えていない（`drive`・`spreadsheets` は前から入っている。`SpreadsheetApp.create`・`openById`・`DriveApp.getRootFolder().createFolder` はその範囲で動く）

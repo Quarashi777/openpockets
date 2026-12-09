@@ -1,3 +1,14 @@
+// The spreadsheet that holds the app's data. In the split layout the DATA_SPREADSHEET_ID script property names a separate
+// data spreadsheet shared with members, and the bound spreadsheet (holding the code) is not shared. Without the property
+// the bound spreadsheet is used as before. Opened once per execution.
+let dataSpreadsheetCache_: GoogleAppsScript.Spreadsheet.Spreadsheet | null = null;
+function dataSpreadsheet_(): GoogleAppsScript.Spreadsheet.Spreadsheet {
+  if (dataSpreadsheetCache_) return dataSpreadsheetCache_;
+  const id = String(PropertiesService.getScriptProperties().getProperty('DATA_SPREADSHEET_ID') || '').trim();
+  dataSpreadsheetCache_ = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  return dataSpreadsheetCache_;
+}
+
 function snakeToCamel_(value: string): string {
   return value.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
 }
@@ -7,7 +18,7 @@ function camelToSnake_(value: string): string {
 }
 
 function getSheetData_(sheetName: string): SheetData {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  const sheet = dataSpreadsheet_().getSheetByName(sheetName);
   if (!sheet) throw new Error('Sheet not found: ' + sheetName);
   const lastRow = sheet.getLastRow();
   const lastColumn = sheet.getLastColumn();
@@ -65,7 +76,7 @@ function dashboardRequiredHeaders_(sheetName: string): string[] {
 
 function readDashboardBatch_(sheetNames: SheetName[], authorize?: (users: UserRow[]) => AppUser): DashboardContext {
   if (authorize) requireSetup_();
-  const valueRanges = batchGetValues_(SpreadsheetApp.getActiveSpreadsheet().getId(), sheetNames.map((name) => DASHBOARD_BATCH_RANGES_[name]));
+  const valueRanges = batchGetValues_(dataSpreadsheet_().getId(), sheetNames.map((name) => DASHBOARD_BATCH_RANGES_[name]));
   if (valueRanges.length !== sheetNames.length) throw dashboardReadError_();
   // Keyed by the camelCase sheet name (receipt_items -> receiptItems); only the sheets asked for are present.
   return sheetNames.reduce((result: Partial<DashboardContext> & Record<string, unknown>, name, index) => {

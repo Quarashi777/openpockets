@@ -7,7 +7,7 @@ import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadshee
 const projectRoot = path.resolve(import.meta.dirname, '..');
 
 function loadSubject(spreadsheet: FakeSpreadsheet) {
-  return loadAppsScript(['Config.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js'].map((name) => path.join(projectRoot, 'dist', name)), {
+  return loadAppsScript(['Config.js', 'SheetRepo.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js'].map((name) => path.join(projectRoot, 'dist', name)), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-13T12:00:00+07:00' }

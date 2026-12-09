@@ -10,7 +10,7 @@ const projectRoot = path.resolve(import.meta.dirname, '..');
 
 function loadSubject(email = 'owner@example.com') {
   const spreadsheet = new FakeSpreadsheet();
-  const files = ['Config.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js']
+  const files = ['Config.js', 'SheetRepo.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js']
     .map((name) => path.join(projectRoot, 'dist', name))
     .filter((file) => fs.existsSync(file));
   const context = loadAppsScript(files, {

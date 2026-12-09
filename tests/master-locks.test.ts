@@ -16,7 +16,7 @@ for (const [name, payload, sheet, id, expected] of [
       Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
       Utilities: { formatDate: () => '2026-09-15' },
       LockService: { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; } }) },
-      PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'test-only-key' }) },
+      PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => key === 'DATA_SPREADSHEET_ID' ? null : 'test-only-key' }) },
       UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200, getContentText: () => '{"content":[{"type":"text","text":"OK"}]}' }) },
       console: { log() {}, error() {} }
     });

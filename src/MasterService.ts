@@ -2,7 +2,7 @@ function initializeSheets_(): void {
   const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   if (!email) throw new Error('Unable to identify active user');
 
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = dataSpreadsheet_();
   const names = Object.keys(SHEET_SCHEMAS) as SheetName[];
   const coreNames = names.filter((name) => ['receipt_items', 'receipts'].indexOf(name) < 0);
   const existing = names.filter((name) => spreadsheet.getSheetByName(name));
@@ -33,7 +33,7 @@ function initializeSheets_(): void {
 }
 
 function ensureSchema_(): void {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  const spreadsheet = dataSpreadsheet_();
   ['transactions', 'businesses', 'categories', 'users', 'settings'].forEach((name) => {
     if (!spreadsheet.getSheetByName(name)) throw new Error('Spreadsheet schema is incomplete');
   });
@@ -70,15 +70,36 @@ function runEnsureSchema(): ApiResponse<Record<string, never>> {
   });
 }
 
-// First setup, run from the editor (names ending in _ are not listed in its run menu). It makes the sheets with the runner
-// as the owner, and running it again changes nothing. Being public it is also callable from google.script.run, so once an
-// users sheet has rows only an active owner may run it; an empty users sheet takes the runner as the first owner.
+// A new install only (no DATA_SPREADSHEET_ID and none of the app's sheets in the bound spreadsheet): makes Finance and
+// Finance/receipts in the runner's My Drive and the data spreadsheet in Finance, and sets DATA_SPREADSHEET_ID. Members are
+// shared on Finance, so the bound spreadsheet (code and script properties) is never put in it. Returns the receipts
+// folder id, or '' when the layout already exists (an existing install, or a second run).
+function createSplitLayout_(): string {
+  const properties = PropertiesService.getScriptProperties();
+  if (String(properties.getProperty('DATA_SPREADSHEET_ID') || '').trim()) return '';
+  const bound = SpreadsheetApp.getActiveSpreadsheet();
+  if ((Object.keys(SHEET_SCHEMAS) as SheetName[]).some((name) => bound.getSheetByName(name))) return '';
+  const finance = DriveApp.getRootFolder().createFolder('Finance');
+  const receipts = finance.createFolder('receipts');
+  const data = SpreadsheetApp.create(DATA_SPREADSHEET_NAME_);
+  DriveApp.getFileById(data.getId()).moveTo(finance);
+  properties.setProperty('DATA_SPREADSHEET_ID', data.getId());
+  dataSpreadsheetCache_ = data;
+  return receipts.getId();
+}
+
+// First setup, run from the editor (names ending in _ are not listed in its run menu). A new install gets the split layout
+// (createSplitLayout_) and the sheets with the runner as the owner; running it again changes nothing. Being public it is
+// also callable from google.script.run, so once an users sheet has rows only an active owner may run it; an empty users
+// sheet takes the runner as the first owner.
 function setupOpenPockets(): ApiResponse<Record<string, never>> {
   const result = apiCall_(function () {
     withMasterLock_(function () {
-      const users = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('users') ? readAll_('users') : [];
+      const users = dataSpreadsheet_().getSheetByName('users') ? readAll_('users') : [];
       if (users.length) requireOwner_();
+      const receiptsFolderId = createSplitLayout_();
       initializeSheets_();
+      if (receiptsFolderId) upsertSetting_('drive_root_folder_id', receiptsFolderId);
       if (!readAll_('users').length) {
         const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
         if (!email) throw new Error('Unable to identify active user');
@@ -171,7 +192,7 @@ function aiStoreBaseUrl_(baseUrl: string): void {
 // Settings sheets created before a key existed have no row for it yet.
 // Any row counts, deleted ones included: their amounts are in the current currency too.
 function hasTransactions_(): boolean {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('transactions');
+  const sheet = dataSpreadsheet_().getSheetByName('transactions');
   return !!sheet && sheet.getLastRow() > 1;
 }
 

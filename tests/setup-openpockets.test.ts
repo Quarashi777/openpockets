@@ -6,25 +6,43 @@ import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './he
 
 const dist = (name: string) => path.resolve(import.meta.dirname, '..', 'dist', name);
 
-function subject() {
-  const spreadsheet = new FakeSpreadsheet();
+interface FakeFolder { id: string; name: string; parent: string }
+
+// The bound spreadsheet holds the code; a new install makes the data spreadsheet (with Sheets' default Sheet1) in Finance.
+function subject(options: { properties?: Record<string, string> } = {}) {
+  const bound = new FakeSpreadsheet();
+  let data: FakeSpreadsheet | null = null;
+  const properties: Record<string, string> = { ...(options.properties || {}) };
+  const folders: FakeFolder[] = [];
+  const moves: string[] = [];
   const logs: string[] = [];
   let email = 'owner@example.com';
+  const folder = (id: string, name: string, parent: string) => {
+    const made = { id, name, parent };
+    folders.push(made);
+    return { getId: () => id, createFolder: (child: string) => folder(child + '-id', child, id) };
+  };
   const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js'].map(dist), {
-    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets: createSheetsService(spreadsheet), Date, Session: { getActiveUser: () => ({ getEmail: () => email }) },
+    SpreadsheetApp: { ...createSpreadsheetApp(bound),
+      create: (name: string) => { data = new FakeSpreadsheet(); data.getId = () => 'data-id'; data.insertSheet('Sheet1'); (data as FakeSpreadsheet & { name?: string }).name = name; return data; },
+      openById: (id: string) => { if (data && id === 'data-id') return data; throw new Error('not found ' + id); } },
+    Sheets: createSheetsService(bound),
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => properties[key] || null, setProperty: (key: string, value: string) => { properties[key] = value; } }) },
+    DriveApp: { getRootFolder: () => ({ createFolder: (name: string) => folder(name + '-id', name, 'root') }), getFileById: (id: string) => ({ moveTo: () => { moves.push(id); } }) }, Date, Session: { getActiveUser: () => ({ getEmail: () => email }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: { getUuid: () => 'uuid', formatDate: () => '2026-09-10T12:00:00+07:00' },
     console: { log: (text: string) => logs.push(String(text)), warn() {}, error: (text: unknown) => logs.push('error ' + String(text)) }
   });
-  const snapshot = () => JSON.stringify(spreadsheet.sheets.map((sheet) => [sheet.name, sheet.values]));
-  return { context, spreadsheet, logs, snapshot, as: (next: string) => { email = next; } };
+  const current = () => data || bound;
+  const snapshot = () => JSON.stringify([bound, data].map((item) => item && item.sheets.map((sheet) => [sheet.name, sheet.values])).concat([folders, moves, properties] as never[]));
+  return { context, bound, get spreadsheet() { return current(); }, properties, folders, moves, logs, snapshot, as: (next: string) => { email = next; } };
 }
 
 test('setupOpenPockets is listed in the editor (no trailing _) and the first run makes the sheets with the runner as owner', () => {
   const s = subject();
   assert.equal(typeof s.context.setupOpenPockets, 'function');
   assert.equal(s.context.setupOpenPockets().ok, true);
-  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts']);
+  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts']);
   assert.deepEqual(s.spreadsheet.getSheetByName('users')!.values.slice(1).map((row) => row.slice(0, 4)), [['owner@example.com', 'owner@example.com', 'owner', true]]);
   assert.match(s.logs.join(' '), /"ok":true/);
 });
@@ -118,4 +136,45 @@ test('before setup, the app endpoints ask for setupOpenPockets instead of failin
   }
   assert.doesNotMatch(s.logs.join(' '), /error/);
   assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1']);
+});
+
+test('a new install makes Finance, Finance/receipts and the OpenPockets data spreadsheet in Finance, and writes both ids', () => {
+  const s = subject();
+  s.bound.insertSheet('Sheet1');
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.deepEqual(s.folders, [{ id: 'Finance-id', name: 'Finance', parent: 'root' }, { id: 'receipts-id', name: 'receipts', parent: 'Finance-id' }]);
+  assert.notEqual(s.spreadsheet, s.bound);
+  assert.equal((s.spreadsheet as FakeSpreadsheet & { name?: string }).name, 'OpenPockets data');
+  assert.deepEqual(s.properties, { DATA_SPREADSHEET_ID: 'data-id' });
+  const settings = s.spreadsheet.getSheetByName('settings')!.values;
+  assert.deepEqual(settings.filter((row) => row[0] === 'drive_root_folder_id'), [['drive_root_folder_id', 'receipts-id']]);
+  // Only the data spreadsheet goes in Finance: Finance is what members are shared on, so the bound one (the code) stays out.
+  assert.deepEqual(s.moves, ['data-id']);
+  assert.deepEqual(s.bound.sheets.map((sheet) => sheet.name), ['Sheet1']);
+});
+
+test('a second run of a new install changes nothing: no second Finance, spreadsheet or property', () => {
+  const s = subject();
+  s.context.setupOpenPockets();
+  const first = s.snapshot();
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.equal(s.snapshot(), first);
+  assert.equal(s.folders.length, 2);
+});
+
+test('an existing install (app sheets in the bound spreadsheet, no DATA_SPREADSHEET_ID) changes nothing and gets no Finance', () => {
+  const s = subject();
+  s.context.initializeSheets_(); // a v0.1.0 install: the sheets are in the bound spreadsheet
+  const before = s.snapshot();
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.equal(s.snapshot(), before);
+  assert.deepEqual(s.folders, []);
+  assert.equal(s.spreadsheet, s.bound);
+});
+
+test('with DATA_SPREADSHEET_ID already set, setup opens that id (never the bound spreadsheet) and makes no folder', () => {
+  const again = subject({ properties: { DATA_SPREADSHEET_ID: 'other-id' } });
+  assert.equal(again.context.setupOpenPockets().ok, false);
+  assert.deepEqual(again.folders, []);
+  assert.deepEqual(again.bound.sheets, []);
 });

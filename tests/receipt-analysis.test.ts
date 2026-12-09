@@ -23,7 +23,7 @@ function subject(apiResponse: object, options: AnalysisOptions = {}) {
   const context = loadAppsScript([src('ApiResponse.js'), src('SheetRepo.js'), src('AuthService.js'), src('ReceiptCalculation.js'), src('GeneralSettings.js'), src('ReceiptService.js'), src('AiProviders.js'), src('AiProviderAnthropic.js'), src('AiProviderGemini.js'), src('AiProviderOpenAiCompat.js')], {
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet },
     Session: { getActiveUser: () => ({ getEmail: () => options.email || 'owner@example.com' }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => options.noKey ? '' : 'secret-test-key' }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => key === 'DATA_SPREADSHEET_ID' ? null : options.noKey ? '' : 'secret-test-key' }) },
     Utilities: { formatDate: () => options.today || '2026-09-10' },
     UrlFetchApp: { fetch: (_url: string, request: FetchRequest) => { calls += 1; (context as AppServer & { lastRequest?: FetchRequest }).lastRequest = request; if (options.throwFetch) throw new Error('timeout'); return { getResponseCode: () => options.status || 200, getContentText: () => JSON.stringify(apiResponse) }; } },
     console: { error: () => {} }, Date

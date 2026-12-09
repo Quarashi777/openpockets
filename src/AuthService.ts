@@ -4,7 +4,7 @@ function isTrue_(value: unknown): boolean {
 
 // Before the first setup there is no users sheet: point to the setup instead of an internal or read error.
 function requireSetup_(): void {
-  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName('users')) throw appError_('SETUP_REQUIRED', 'ยังไม่ได้ตั้งค่าระบบ กรุณาให้เจ้าของรัน setupOpenPockets ในตัวแก้ไข Apps Script ก่อน');
+  if (!dataSpreadsheet_().getSheetByName('users')) throw appError_('SETUP_REQUIRED', 'ยังไม่ได้ตั้งค่าระบบ กรุณาให้เจ้าของรัน setupOpenPockets ในตัวแก้ไข Apps Script ก่อน');
 }
 
 function requireUser_(users?: UserRow[]): AppUser {
