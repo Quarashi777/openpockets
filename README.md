@@ -29,9 +29,9 @@ Download a release and read its notes on the [Releases](https://github.com/Quara
 
 | Role | Implementation |
 |---|---|
-| Data storage | Google Sheets (on Google Drive) |
-| Receipt image storage | Google Drive folder |
-| Server | Google Apps Script (bound to the spreadsheet) |
+| Data storage | Google Sheets: the data spreadsheet `OpenPockets data` in a `Finance` folder on Google Drive |
+| Receipt image storage | Google Drive folder (`Finance/receipts`) |
+| Server | Google Apps Script (bound to a separate app spreadsheet that is shared with nobody) |
 | Screens | Apps Script web app (HtmlService / responsive) |
 | Receipt AI categorization | Anthropic Claude API (Vision) |
 | Sign-in | Google account (web app access control) |

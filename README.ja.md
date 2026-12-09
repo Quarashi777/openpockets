@@ -29,9 +29,9 @@
 
 | 役割 | 実体 |
 |---|---|
-| データ保管 | Google スプレッドシート（Google Drive上） |
-| レシート画像保管 | Google Drive フォルダ |
-| サーバー | Google Apps Script（スプレッドシートにバインド） |
+| データ保管 | Google スプレッドシート（Google Drive の `Finance` フォルダにあるデータ用スプレッドシート `OpenPockets data`） |
+| レシート画像保管 | Google Drive フォルダ（`Finance/receipts`） |
+| サーバー | Google Apps Script（誰とも共有しない別のアプリ用スプレッドシートにバインド） |
 | 画面 | Apps Script Web アプリ（HtmlService / レスポンシブ） |
 | レシートAI分類 | Anthropic Claude API（Vision） |
 | ログイン | Googleアカウント（Web アプリのアクセス制御） |

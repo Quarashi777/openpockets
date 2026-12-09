@@ -27,6 +27,9 @@ const INITIAL_CATEGORIES = [
   ['hh_income_other', 'household', 'income', 'อื่นๆ', 'Other', '', 3, true]
 ];
 
+// The data spreadsheet of the split layout (setupOpenPockets for a new install, copyToDataSpreadsheet for an existing one).
+const DATA_SPREADSHEET_NAME_ = 'OpenPockets data';
+
 const INITIAL_SETTINGS = [
   ['currency', 'THB'],
   ['timezone', APP_TIMEZONE],

@@ -29,9 +29,9 @@
 
 | หน้าที่ | สิ่งที่ใช้ |
 |---|---|
-| เก็บข้อมูล | Google Sheets (บน Google Drive) |
-| เก็บรูปใบเสร็จ | โฟลเดอร์ใน Google Drive |
-| เซิร์ฟเวอร์ | Google Apps Script (ผูกกับสเปรดชีต) |
+| เก็บข้อมูล | Google Sheets: สเปรดชีตข้อมูล `OpenPockets data` ในโฟลเดอร์ `Finance` บน Google Drive |
+| เก็บรูปใบเสร็จ | โฟลเดอร์ใน Google Drive (`Finance/receipts`) |
+| เซิร์ฟเวอร์ | Google Apps Script (ผูกกับสเปรดชีตของแอปอีกไฟล์หนึ่ง ที่ไม่แชร์ให้ใคร) |
 | หน้าจอ | Apps Script web app (HtmlService / รองรับทุกขนาดหน้าจอ) |
 | AI จัดหมวดหมู่ใบเสร็จ | Anthropic Claude API (Vision) |
 | การเข้าสู่ระบบ | บัญชี Google (การควบคุมการเข้าถึงของ web app) |
