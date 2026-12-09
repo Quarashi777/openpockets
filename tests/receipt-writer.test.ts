@@ -102,16 +102,28 @@ function loadProject(spreadsheet: FakeSpreadsheet, drive: FakeDrive, props: Prop
   return { context, logs };
 }
 
+// One project, so one script lock for both deployments (LockService.getScriptLock is per project). Like Apps Script, a
+// waitLock while another execution holds it throws once the wait runs out. User locks are per user, kept apart here.
+function projectLocks() {
+  const held = { script: false };
+  const lock = (key: 'script') => ({
+    waitLock() { if (held[key]) throw new Error('Lock timeout: another process was holding the lock for too long.'); held[key] = true; },
+    releaseLock() { held[key] = false; }
+  });
+  return { held, LockService: { getScriptLock: () => lock('script'), getUserLock: () => ({ waitLock() {}, releaseLock() {} }) } };
+}
+
 function setup(initial: PropertyStore) {
   const drive = makeDrive();
+  const locks = projectLocks();
   const spreadsheet = new FakeSpreadsheet(); spreadsheet.getId = () => 'writer-test-sheet';
   const props = properties(initial);
   const fetches: { url: string; body: Record<string, string> }[] = [];
-  const writerProject = loadProject(spreadsheet, drive, props, '', {});
+  const writerProject = loadProject(spreadsheet, drive, props, '', { LockService: locks.LockService });
   const writer: WriterDeployment = {
     doPost: (e) => { const user = drive.user; drive.user = OWNER; try { return writerProject.context.doPost(e as GoogleAppsScript.Events.DoPost) as unknown as { text: string }; } finally { drive.user = user; } }
   };
-  const app = loadProject(spreadsheet, drive, props, MEMBER, {
+  const app = loadProject(spreadsheet, drive, props, MEMBER, { LockService: locks.LockService,
     UrlFetchApp: { fetch: (url: string, options: { payload: string }) => { fetches.push({ url, body: JSON.parse(options.payload) }); const reply = writer.doPost({ postData: { contents: options.payload } }); return { getContentText: () => reply.text, getResponseCode: () => 200 }; } }
   });
   const context = app.context;
@@ -122,7 +134,7 @@ function setup(initial: PropertyStore) {
   context.updateRow_('users', MEMBER, { role: 'member' });
   context.appendRow_('users', { email: OWNER, displayName: 'Owner', role: 'owner', active: true });
   drive.user = MEMBER;
-  return { context, drive, props, writer, fetches, logs: app.logs.concat(writerProject.logs), writerLogs: writerProject.logs };
+  return { context, drive, props, writer, fetches, locks, logs: app.logs.concat(writerProject.logs), writerLogs: writerProject.logs };
 }
 
 function post(writer: WriterDeployment, body: object) {
@@ -146,6 +158,14 @@ test('without a writer URL the image is saved as the signed-in user and the writ
     assert.equal(files.length, 1);
     assert.equal(files[0].owner, MEMBER);
   }
+});
+
+test('the writer saves while the app holds the project script lock (both deployments share one project lock)', () => {
+  const { context, drive, locks } = setup(writerOn);
+  const saved = context.createTransaction(photo);
+  assert.equal(saved.ok, true, JSON.stringify((saved as ApiFailure).error));
+  assert.equal(allFiles(drive.root).length, 1);
+  assert.equal(locks.held.script, false);
 });
 
 test('a writer URL without the secret refuses to save and does not fall back', () => {

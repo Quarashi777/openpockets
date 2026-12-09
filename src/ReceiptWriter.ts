@@ -50,9 +50,12 @@ function writerValidDate_(value: string): boolean {
   return date.getUTCFullYear() === parts[0] && date.getUTCMonth() === parts[1] - 1 && date.getUTCDate() === parts[2];
 }
 
-// Records the nonce in Script Properties under the script lock, so a nonce is accepted once; entries older than the TTL are pruned.
+// Records the nonce in Script Properties under a lock, so a nonce is accepted once; entries older than the TTL are pruned.
+// Not the script lock: the writer is a deployment of the same project, and the app holds the project's script lock while it
+// posts here (createTransaction, updateTransaction), so waiting on it would always time out. The user lock is separate from
+// it, and every writer execution runs as the owner.
 function writerUseNonce_(nonce: string, now: number): boolean {
-  const lock = LockService.getScriptLock();
+  const lock = LockService.getUserLock();
   lock.waitLock(10000);
   try {
     const store = PropertiesService.getScriptProperties();
