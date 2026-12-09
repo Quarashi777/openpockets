@@ -8,14 +8,15 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
-receipt-writer（メンバーの画像をオーナーの権限で保存する仕組み）と分離構成（データ用スプレッドシートを分ける）を入れてから 0.2.0 として出す。2026-12-07 に一度 v0.2.0 を公開したが、メンバーの画像の保存が自分用アプリと異なっていたため取り下げた。
+## [0.2.0] - 2026-12-09
+
+A v0.2.0 published on 2026-12-07 was withdrawn because members' receipt images were saved differently from the owner's own app; this release replaces it and adds the receipt writer and the split layout.
 
 ### Added
 
 - Split layout: the data lives in a separate data spreadsheet, `OpenPockets data`, in a `Finance` folder, and the spreadsheet holding the code and script properties (API keys, the receipt writer secret) is shared with nobody. Members are shared on the `Finance` folder once. The app reads the data spreadsheet from the `DATA_SPREADSHEET_ID` script property; without it, the bound spreadsheet is used as before
 - For a new install, `setupOpenPockets` makes `Finance`, `Finance/receipts` and `OpenPockets data` in the owner's My Drive and fills in `DATA_SPREADSHEET_ID` and `drive_root_folder_id`; running it again changes nothing. An existing install is left as it is
 - Owner-only editor functions to move an existing install to the split layout: `inspectDataSpreadsheet`, `backupSpreadsheet`, `copyToDataSpreadsheet`, `compareDataSpreadsheet`, and `switchToDataSpreadsheet`, which sets `DATA_SPREADSHEET_ID` only when the copy still matches and otherwise changes nothing and reports the differences. See docs/08
-
 - An optional receipt writer: deploy the same project a second time as a web app that runs as the owner, and paste its URL in the settings (ตั้งค่า → ทั่วไป → ที่เก็บรูปใบเสร็จ). Receipt images that members save, and their folders, are then owned by the owner and use the owner's Drive storage. Without the URL, images are saved as the signed-in user as before. The shared secret is created automatically. See docs/08
 - The tab and home screen icon (favicon) shows the OpenPockets logo
 - Receipts with up to three images (for long receipts or several screenshots of one order): the images are analyzed together in one request, overlapping lines are checked, and a warning is shown when a line may be counted twice
@@ -75,5 +76,6 @@ First public release.
 
 - Unused code (`normalizeDiscountSatang_`, `THAI_WEEKDAYS`)
 
-[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.1.0
