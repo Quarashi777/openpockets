@@ -8,7 +8,9 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
-receipt-writer（メンバーの画像をオーナーの権限で保存する仕組み）と分離構成（データ用スプレッドシートを分ける）を入れてから 0.2.0 として出す。2026-12-07 に一度 v0.2.0 を公開したが、メンバーの画像の保存が自分用アプリと異なっていたため取り下げた。
+## [0.2.0] - 2026-12-09
+
+A v0.2.0 published on 2026-12-07 was withdrawn because members' receipt images were saved differently from the owner's own app; this release replaces it and adds the receipt writer and the split layout.
 
 ### Added
 
@@ -75,5 +77,6 @@ First public release.
 
 - Unused code (`normalizeDiscountSatang_`, `THAI_WEEKDAYS`)
 
-[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.1.0
