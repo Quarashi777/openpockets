@@ -103,10 +103,11 @@ USER_ACCESSINGではusers登録だけでGoogle権限は付与されない（ア�
 
 ### 既存の利用者（v0.1.0・v0.2.0 から）の更新
 
-1. 新しい版のコードをプロジェクトに入れる（clasp なら `npm run build` → `clasp push`。手で貼る場合は `dist/` の全ファイル。新しいファイル `ReceiptWriter.js`・`AppIcon.js`・`DataSplit.js` も入れる）
+1. 新しい版のコードをプロジェクトに入れる（clasp なら `npm run build` → `clasp push`。手で貼る場合は `dist/` の全ファイル。新しいファイル `ReceiptWriter.js`・`AppIcon.js`・`DataSplit.js`・`SheetProtection.js` も入れる）
 2. デプロイを管理 → アプリのデプロイ（`v1`）を編集 → 版：新しい版 → 「次のユーザーとして実行」が**アクセスしているユーザー**のままか確かめてデプロイ。URL は変わらない
 3. 書き込み口を使う場合は、上の「レシート画像の書き込み口」の手順 2〜7 を行う
-4. ここまででは、データは今までどおりアプリ用スプレッドシートにあり、メンバーへの共有も今のままでよい。`setupOpenPockets` を再実行しても、すでにシートがあれば `Finance` やデータ用スプレッドシートは作らない。メンバーにコードを見せないようにするには、次の「分離構成への移行」を行う
+4. **設定のシートの保護（1 回だけ）：** エディタで `protectMasterSheets` を実行し、続けて `inspectMasterSheetProtection` で `ok: true` を確かめる（下の「設定のシートの保護」）。v0.2.0 までは保護が無く、メンバーが `users` の role を書き換えてオーナーになれた（Issue #17）
+5. ここまででは、データは今までどおりアプリ用スプレッドシートにあり、メンバーへの共有も今のままでよい。`setupOpenPockets` を再実行しても、すでにシートがあれば `Finance` やデータ用スプレッドシートは作らない。メンバーにコードを見せないようにするには、次の「分離構成への移行」を行う
 
 ### 既存の利用者の分離構成への移行（任意・おすすめ）
 
@@ -119,6 +120,7 @@ USER_ACCESSINGではusers登録だけでGoogle権限は付与されない（ア�
 | 3 | メンバーに書き込みを止めてもらう | 写したあとに保存された分は元にだけ入るため |
 | 4 | `copyToDataSpreadsheet` | `receipts` の親フォルダ（`Finance`）に `OpenPockets data` ができ、全シートが順に写り、`match: true`。ID は `STAGED_DATA_SPREADSHEET_ID` に置かれ、アプリはまだ読まない。戻すときは `OpenPockets data` と `STAGED_DATA_SPREADSHEET_ID` を消す |
 | 5 | `switchToDataSpreadsheet` | もう一度照合し、合ったときだけ `DATA_SPREADSHEET_ID` を入れて `STAGED_DATA_SPREADSHEET_ID` を消す（`switched: true`）。合わなければ何も変えず、`switched: false` と `differences`（差）を出して止まる。そのときは差を見て 4 からやり直す |
+| 5a | `protectMasterSheets` を実行し、`inspectMasterSheetProtection` で `ok: true` を確かめる | 写したシートには保護が付かないため（下の「設定のシートの保護」）。戻すときは同じ節の「保護を外す」 |
 | 6 | オーナーがアプリを開き、一覧・集計・登録を確かめる | 戻すときは下の「戻し方」 |
 | 7 | 元のスプレッドシートを `Finance` の外（マイドライブ直下）へ移し、名前に `旧_` を付ける。メンバーへの共有が元のファイルに直接ある場合は外し、メンバーに `Finance` を共有する（上の「メンバーへの共有」） | 移すと、`Finance` から引き継いでいた共有が外れる。ファイルの共有画面でメンバーを外すと `Finance` からも外れるので、共有画面に「`Finance` から継承」と出ているときは、外さずに移す |
 | 8 | メンバーの端末で、閲覧・登録・写真つきの保存・AI 解析と、元のスプレッドシートとスクリプトが開けないことを確かめる | — |
@@ -131,6 +133,26 @@ USER_ACCESSINGではusers登録だけでGoogle権限は付与されない（ア�
 - 試しにスプレッドシートを「コピーを作成」して移行を練習するときは、コピーにも元の `settings.drive_root_folder_id` と `businesses.drive_folder_id` が入っている。そのままだと、写真が本番の `receipts` に保存され、`copyToDataSpreadsheet` も本番の `Finance` にデータ用を作る。先にテスト用の `receipts` フォルダ（本番の `Finance` の外）に替えてから実行する。コピーのスクリプトは、最初の実行で承認画面が出る
 
 **戻し方：** 先に `compareDataSpreadsheet` で差を見る（`DATA_SPREADSHEET_ID` を消すと比べる相手が無くなるため）→ 切り替えのあとに入った取引を手で元へ写す → スクリプト プロパティの `DATA_SPREADSHEET_ID` を消す（次の実行から元のスプレッドシートに戻る）→ 元のスプレッドシートの名前と場所・共有を戻す
+
+### 設定のシートの保護（Issue #17）
+
+メンバーはデータ用スプレッドシートの編集者なので、保護が無いと `users` の role を自分で `owner` に書き換えられる。`users`・`settings`・`businesses`・`categories` の 4 シートをシートごと保護し、編集できる人を `users` の有効なオーナー（`role=owner`・`active=TRUE`）だけにする。取引・レシートのシートは保護しない（メンバーの登録に要る）。
+
+- 新しく使い始める人：`setupOpenPockets` の最初の実行で自動でかかる。2 回目以降の `setupOpenPockets` は保護を変えない
+- 既存の利用者（v0.2.0 まで）：エディタで `protectMasterSheets` を 1 回実行する
+- **オーナーを足した・外した・メンバーに変えたあと**は、`protectMasterSheets` をもう一度実行する（保護の編集者は自動では変わらない。足したオーナーは実行するまで設定を保存できない）
+- 分離構成へ移行したら、写したあとにもう一度実行する（上の表の 5a）
+
+| 関数 | すること |
+|---|---|
+| `protectMasterSheets` | 4 シートに保護をかけ、編集できる人を有効なオーナーだけにする。ログはシートごとに `protected`（新しくかけた）・`updated`（直した）・`already`（済み）と、編集できる人。2 回目は何も変えない |
+| `inspectMasterSheetProtection` | 読むだけ。シートごとの保護の有無・編集できる人を出し、全部オーナーだけなら `ok: true` |
+
+どちらもオーナーだけが実行できる。スプレッドシートの持ち主は保護から外せない（Google の仕様）ので、持ち主はオーナーであること。
+
+**書き込み口を使うのがおすすめ：** 書き込み口を使わない場合、メンバーが写真つきで保存したとき、`businesses` に簿帳のフォルダ ID を書き戻すところだけが保護で失敗する。保存は続き、実行ログに出るだけだが、書き込み口を使えばこの書き戻しは起きない。
+
+**保護を外す：** データ用スプレッドシートを開き「データ → シートと範囲を保護」で、説明が `Owners only (protectMasterSheets)` の 4 件を削除する。
 
 ### メンバーが持ち主の既存の画像をオーナーに移す（任意）
 

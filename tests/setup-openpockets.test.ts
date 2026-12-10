@@ -22,7 +22,7 @@ function subject(options: { properties?: Record<string, string> } = {}) {
     folders.push(made);
     return { getId: () => id, createFolder: (child: string) => folder(child + '-id', child, id) };
   };
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js'].map(dist), {
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js', 'SheetProtection.js'].map(dist), {
     SpreadsheetApp: { ...createSpreadsheetApp(bound),
       create: (name: string) => { data = new FakeSpreadsheet(); data.getId = () => 'data-id'; data.insertSheet('Sheet1'); (data as FakeSpreadsheet & { name?: string }).name = name; return data; },
       openById: (id: string) => { if (data && id === 'data-id') return data; throw new Error('not found ' + id); } },
@@ -177,4 +177,37 @@ test('with DATA_SPREADSHEET_ID already set, setup opens that id (never the bound
   assert.equal(again.context.setupOpenPockets().ok, false);
   assert.deepEqual(again.folders, []);
   assert.deepEqual(again.bound.sheets, []);
+});
+
+const MASTER = ['users', 'settings', 'businesses', 'categories'];
+const protectionsOf = (spreadsheet: FakeSpreadsheet) => spreadsheet.sheets.map((sheet) => [sheet.name, (sheet.protections || []).map((item) => [item.editors.slice(), item.warningOnly, item.description])]);
+
+test('a new install protects the four master sheets so only the first owner can edit them (#17)', () => {
+  const s = subject();
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  for (const sheet of s.spreadsheet.sheets) {
+    const expected = MASTER.indexOf(sheet.name) >= 0 ? [[['owner@example.com'], false, 'Owners only (protectMasterSheets)']] : [];
+    assert.deepEqual(JSON.parse(JSON.stringify((sheet.protections || []).map((item) => [item.editors, item.warningOnly, item.description]))), expected, sheet.name);
+  }
+  assert.match(s.logs.join(' '), /setupOpenPockets protectMasterSheets .*"result":"protected"/);
+});
+
+test('running setupOpenPockets again leaves the protections as they are', () => {
+  const s = subject();
+  s.context.setupOpenPockets();
+  const first = JSON.stringify(protectionsOf(s.spreadsheet));
+  const protections = s.spreadsheet.sheets.map((sheet) => (sheet.protections || []).slice());
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.equal(JSON.stringify(protectionsOf(s.spreadsheet)), first);
+  s.spreadsheet.sheets.forEach((sheet, index) => assert.deepEqual(sheet.protections || [], protections[index], sheet.name));
+});
+
+test('an existing user who runs setupOpenPockets again gets no protection: protectMasterSheets is run once by hand', () => {
+  const s = subject();
+  s.context.setupOpenPockets();
+  s.spreadsheet.sheets.forEach((sheet) => { sheet.protections = []; });
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.ok(s.spreadsheet.sheets.every((sheet) => !(sheet.protections || []).length));
+  assert.equal(s.context.protectMasterSheets().ok, true);
+  assert.deepEqual(MASTER.map((name) => s.spreadsheet.getSheetByName(name)!.protections!.length), [1, 1, 1, 1]);
 });

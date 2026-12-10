@@ -66,6 +66,21 @@ class FakeRange {
   setFontWeight() { return this; }
 }
 
+// A sheet protection as Apps Script makes it: a new one starts with the file owner as its only editor here.
+class FakeProtection {
+  declare editors: string[]; declare warningOnly: boolean; declare description: string;
+  constructor(editors: string[]) { this.editors = editors.slice(); this.warningOnly = false; this.description = ''; }
+  getEditors() { return this.editors.map((email) => ({ getEmail: () => email })); }
+  addEditors(emails: string[]) { emails.forEach((email) => { if (this.editors.indexOf(email) < 0) this.editors.push(email); }); return this; }
+  removeEditors(emails: string[]) { this.editors = this.editors.filter((email) => emails.indexOf(email) < 0); return this; }
+  isWarningOnly() { return this.warningOnly; }
+  setWarningOnly(value: boolean) { this.warningOnly = value; return this; }
+  canDomainEdit(): boolean { throw new Error('not a Google Workspace domain'); }
+  setDomainEdit() { return this; }
+  getDescription() { return this.description; }
+  setDescription(value: string) { this.description = value; return this; }
+}
+
 class FakeSheet {
   // Set in the constructor; the optional ones only by tests (declare: no class field is emitted).
   declare name: string;
@@ -78,6 +93,10 @@ class FakeSheet {
   /** How a date cell is shown when it has no displayText (default: its ISO text). */
   declare dateDisplay?: (date: Date) => string;
   constructor(name: string) { this.name = name; this.values = []; this.formats = []; this.cellFormats = {}; this.dataRangeCalls = 0; }
+  /** Sheet protections made by protect(). */
+  declare protections?: FakeProtection[];
+  getProtections() { return (this.protections || []).slice(); }
+  protect() { const protection = new FakeProtection([]); this.protections = (this.protections || []).concat(protection); return protection; }
   getName() { return this.name; }
   getLastRow() { return this.values.length; }
   getLastColumn() { return Math.max(0, ...this.values.map((row) => row.length)); }
@@ -94,7 +113,7 @@ class FakeSpreadsheet {
   getSheets() { return this.sheets.slice(); }
 }
 
-function createSpreadsheetApp(spreadsheet: FakeSpreadsheet) { return { getActiveSpreadsheet: () => spreadsheet }; }
+function createSpreadsheetApp(spreadsheet: FakeSpreadsheet) { return { getActiveSpreadsheet: () => spreadsheet, ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' } }; }
 
 // Mirrors Sheets.Spreadsheets.Values.batchGet with FORMATTED_STRING date rendering; `calls` records the requested ranges.
 function createSheetsService(spreadsheet: FakeSpreadsheet, calls: string[][] = []) {
@@ -108,4 +127,4 @@ function createSheetsService(spreadsheet: FakeSpreadsheet, calls: string[][] = [
   } } } };
 }
 
-export { FakeSpreadsheet, FakeSheet, FakeRange, createSpreadsheetApp, createSheetsService };
+export { FakeSpreadsheet, FakeSheet, FakeProtection, FakeRange, createSpreadsheetApp, createSheetsService };
