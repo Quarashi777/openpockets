@@ -8,6 +8,12 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-10
+
+### Added
+
+- Protection of the four settings sheets (`users`, `settings`, `businesses`, `categories`): only active owners can edit them. The owner-only editor functions `protectMasterSheets` and `inspectMasterSheetProtection` apply and check it. For a new install, `setupOpenPockets` protects them automatically; running it again changes no protection. Existing installs run `protectMasterSheets` once from the editor after updating, and again after adding or removing an owner. See [docs/08](docs/08-setup-guide.md#設定のシートの保護issue-17) (Japanese)
+
 ## [0.2.0] - 2026-12-09
 
 A v0.2.0 published on 2026-12-07 was withdrawn because members' receipt images were saved differently from the owner's own app; this release replaces it and adds the receipt writer and the split layout.
@@ -76,6 +82,7 @@ First public release.
 
 - Unused code (`normalizeDiscountSatang_`, `THAI_WEEKDAYS`)
 
-[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.1.0
