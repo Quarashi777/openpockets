@@ -105,6 +105,9 @@ function setupOpenPockets(): ApiResponse<Record<string, never>> {
         if (!email) throw new Error('Unable to identify active user');
         appendRow_('users', { email: email, displayName: email, role: 'owner', active: true, createdAt: Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX") });
       }
+      // A new install (no users before this run): only the first owner may edit the master sheets (Issue #17).
+      // Existing users run protectMasterSheets by hand once, so a second run here changes no protection.
+      if (!users.length) applyMasterSheetProtection_('setupOpenPockets protectMasterSheets');
     });
     return {};
   });
