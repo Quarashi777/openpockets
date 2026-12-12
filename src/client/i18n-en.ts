@@ -43,6 +43,7 @@ var I18N_EN: I18nDictionary = {
   'savings.noGoalsMember': 'No goals yet. Ask an owner to create one first.',
   'savings.noEntries': 'No entries yet',
   'savings.schemaRequired': 'The data structure needs an update first. Please contact an owner.',
+  'savings.schemaRequiredOwner': 'The data structure needs an update first. Run runEnsureSchema once in the Apps Script editor (or run setupOpenPockets again).',
   'savings.insufficient': 'Not enough savings',
   'savings.chooseGoal': 'Please choose a goal',
   'savings.amountInvalid': 'Please enter an amount',

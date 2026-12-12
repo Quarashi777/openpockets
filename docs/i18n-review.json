@@ -61,6 +61,7 @@
     "savings.chooseCategory": { "reviewed": false },
     "savings.expenseOverWithdraw": { "reviewed": false },
     "summary.remaining": { "reviewed": false },
-    "summary.remainingTotal": { "reviewed": false }
+    "summary.remainingTotal": { "reviewed": false },
+    "savings.schemaRequiredOwner": { "reviewed": false }
   }
 }
