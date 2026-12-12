@@ -43,6 +43,7 @@ var I18N_TH: I18nDictionary = {
   'savings.noGoalsMember': 'ยังไม่มีเป้าหมาย ให้เจ้าของสร้างเป้าหมายก่อน',
   'savings.noEntries': 'ยังไม่มีรายการ',
   'savings.schemaRequired': 'ต้องอัปเดตโครงสร้างข้อมูลก่อนใช้งาน กรุณาติดต่อเจ้าของ',
+  'savings.schemaRequiredOwner': 'ต้องอัปเดตโครงสร้างข้อมูลก่อนใช้งาน กรุณารัน runEnsureSchema ในตัวแก้ไข Apps Script หนึ่งครั้ง (หรือรัน setupOpenPockets อีกครั้ง)',
   'savings.insufficient': 'ยอดเงินออมไม่พอ',
   'savings.chooseGoal': 'กรุณาเลือกเป้าหมาย',
   'savings.amountInvalid': 'กรุณากรอกจำนวนเงิน',

@@ -13,6 +13,7 @@ Before 1.0.0, minor versions may include breaking changes.
 - Savings (the เงินออม tab): goals, deposits and withdrawals with a passbook per goal, the month-end leftover saved automatically, opening cash per account, cash and savings balances on home, and savings rows in สรุป. A withdrawal can be recorded as expenses, and an expense can be paid from a goal (ใช้เงินออม). See [docs/25](docs/25-savings-design.md) (Japanese)
 - The savings words are in the i18n dictionaries in English, Thai and Japanese
 - Existing installs run `runEnsureSchema` once from the editor after updating; it adds the `savings` sheet to the data spreadsheet and changes no other sheet. New installs get it from `setupOpenPockets`
+- Until then, the เงินออม tab tells an owner to run `runEnsureSchema` (or `setupOpenPockets` again), and a member to contact an owner
 
 ### Changed
 

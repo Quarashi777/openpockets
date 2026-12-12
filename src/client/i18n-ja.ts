@@ -43,6 +43,7 @@ var I18N_JA: I18nDictionary = {
   'savings.noGoalsMember': 'まだ目標がありません。先にオーナーが目標を作ってください。',
   'savings.noEntries': 'まだ記録がありません',
   'savings.schemaRequired': '先にデータ構造の更新が必要です。オーナーに連絡してください。',
+  'savings.schemaRequiredOwner': '先にデータ構造の更新が必要です。Apps Script のエディタで runEnsureSchema を 1 回実行してください（setupOpenPockets の再実行でも構いません）。',
   'savings.insufficient': '貯金の残高が足りません',
   'savings.chooseGoal': '目標を選んでください',
   'savings.amountInvalid': '金額を入力してください',

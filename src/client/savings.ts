@@ -130,7 +130,7 @@ function renderSavings() {
   root.textContent = '';
   const data = savingsState.data;
   if (!data) return;
-  if (!data.schemaReady) { root.appendChild(savingsElement('p', 'panel savings-notice', t('savings.schemaRequired'))); return; }
+  if (!data.schemaReady) { root.appendChild(savingsElement('p', 'panel savings-notice', t(data.canManageGoals ? 'savings.schemaRequiredOwner' : 'savings.schemaRequired'))); return; }
   if (savingsState.view === 'entry') root.appendChild(renderSavingsEntryForm(data, kept));
   else if (savingsState.view === 'goal') root.appendChild(renderSavingsGoalForm());
   else if (savingsState.view === 'passbook' && savingsGoal(savingsState.goalId)) root.appendChild(renderSavingsPassbook(data, savingsGoal(savingsState.goalId)!));

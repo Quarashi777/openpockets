@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Page } from 'playwright';
 import { openApp } from '../helpers/live-page.ts';
-import type { Intercept } from '../helpers/live-page.ts';
+import type { Intercept, LiveServer } from '../helpers/live-page.ts';
 
 // The fake server always runs as the owner, so the member's view is the owner's answers with the member's role
 // (the server's own refusal of members is covered in tests/savings-service.test.ts).
@@ -125,17 +125,23 @@ test('a member deposits and withdraws but cannot create or delete goals', async 
   } finally { await browser.close(); }
 });
 
-test('without the savings sheet the tab asks for the schema update and home still works', async () => {
-  const { page, browser, consoleErrors } = await openApp({
-    seed: (server) => { const spreadsheet = server.dataSpreadsheet_() as unknown as { sheets: { name: string }[] }; spreadsheet.sheets = spreadsheet.sheets.filter((sheet) => sheet.name !== 'savings'); }
+const withoutSavingsSheet = (server: LiveServer) => { const spreadsheet = server.dataSpreadsheet_() as unknown as { sheets: { name: string }[] }; spreadsheet.sheets = spreadsheet.sheets.filter((sheet) => sheet.name !== 'savings'); };
+
+// P5: the owner is told to run runEnsureSchema; a member is told to contact the owner.
+for (const [role, intercept, expected] of [
+  ['owner', undefined, 'ต้องอัปเดตโครงสร้างข้อมูลก่อนใช้งาน กรุณารัน runEnsureSchema ในตัวแก้ไข Apps Script หนึ่งครั้ง (หรือรัน setupOpenPockets อีกครั้ง)'],
+  ['member', asMember, 'ต้องอัปเดตโครงสร้างข้อมูลก่อนใช้งาน กรุณาติดต่อเจ้าของ']
+] as const) {
+  test(`without the savings sheet the tab asks the ${role} for the schema update and home still works`, async () => {
+    const { page, browser, consoleErrors } = await openApp({ intercept, seed: withoutSavingsSheet });
+    try {
+      assert.notEqual(await page.locator('#summary-income').textContent(), '');
+      await openSavings(page);
+      assert.equal(await page.locator('#savings-screen').textContent(), expected);
+      assert.deepEqual(consoleErrors, []);
+    } finally { await browser.close(); }
   });
-  try {
-    assert.notEqual(await page.locator('#summary-income').textContent(), '');
-    await openSavings(page);
-    assert.equal(await page.locator('#savings-screen').textContent(), 'ต้องอัปเดตโครงสร้างข้อมูลก่อนใช้งาน กรุณาติดต่อเจ้าของ');
-    assert.deepEqual(consoleErrors, []);
-  } finally { await browser.close(); }
-});
+}
 
 // P9-M2: home balances (K8), the opening cash of a business (K3) and the three savings rows of สรุป.
 const homeBalances = (page: Page) => page.evaluate(() => ['balance-cash', 'balance-savings'].map((id) => document.querySelector(`#${id} strong`)?.textContent || ''));
