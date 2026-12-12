@@ -9,7 +9,7 @@ function subject() {
   const spreadsheet = new FakeSpreadsheet();
   const lock = { waited: 0, released: 0, waitLock(ms: number) { this.waited = ms; }, releaseLock() { this.released += 1; } };
   let uuid = 0;
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js'].map(src), {
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     LockService: { getScriptLock: () => lock },

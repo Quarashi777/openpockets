@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
-import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
 
 // The built app (npm run build, run by pretest): the dictionaries and the screens are dist/ui/*.html.
 const SRC = path.resolve(import.meta.dirname, '../dist');
@@ -101,9 +101,10 @@ test('the Thai dictionary keeps the current page text, so the page looks the sam
 });
 
 function server() {
-  const files = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'GeneralSettings.js', 'DateService.js', 'MasterService.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js'];
+  const files = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'GeneralSettings.js', 'DateService.js', 'MasterService.js', 'SavingsService.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js'];
+  const spreadsheet = new FakeSpreadsheet();
   const context = loadAppsScript(files.map((file) => path.join(SRC, file)), {
-    SpreadsheetApp: createSpreadsheetApp(new FakeSpreadsheet()),
+    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets: createSheetsService(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-11-02' },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },

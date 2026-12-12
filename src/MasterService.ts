@@ -4,7 +4,7 @@ function initializeSheets_(): void {
 
   const spreadsheet = dataSpreadsheet_();
   const names = Object.keys(SHEET_SCHEMAS) as SheetName[];
-  const coreNames = names.filter((name) => ['receipt_items', 'receipts'].indexOf(name) < 0);
+  const coreNames = names.filter((name) => ['receipt_items', 'receipts', 'savings'].indexOf(name) < 0);
   const existing = names.filter((name) => spreadsheet.getSheetByName(name));
   if (existing.length === names.length) return;
   if (coreNames.every((name) => spreadsheet.getSheetByName(name))) {
@@ -21,7 +21,8 @@ function initializeSheets_(): void {
     users: [[email, email, 'owner', true, createdAt]],
     settings: INITIAL_SETTINGS,
     receipt_items: [],
-    receipts: []
+    receipts: [],
+    savings: []
   };
 
   names.forEach((name) => {
@@ -38,7 +39,7 @@ function ensureSchema_(): void {
     if (!spreadsheet.getSheetByName(name)) throw new Error('Spreadsheet schema is incomplete');
   });
 
-  (['transactions', 'receipt_items', 'receipts'] as SheetName[]).forEach((name) => {
+  (['transactions', 'receipt_items', 'receipts', 'savings'] as SheetName[]).forEach((name) => {
     let sheet = spreadsheet.getSheetByName(name);
     if (!sheet) {
       sheet = spreadsheet.insertSheet(name);
@@ -116,27 +117,46 @@ function setupOpenPockets(): ApiResponse<Record<string, never>> {
   return result;
 }
 
-function getBootstrap(): ApiResponse<Bootstrap> {
+function getBootstrap(params?: BootstrapParams): ApiResponse<Bootstrap> {
   return apiCall_(function () {
-    const user = requireUser_();
-    const allBusinesses = readAll_('businesses');
-    const businesses = allBusinesses
+    const wanted = params && params.dashboard;
+    if (wanted) {
+      // The first home data comes from the same batchGet, saving the client a second call (about 1.5-2 s) before the numbers show.
+      try {
+        const context = readDashboardBatch_(dashboardSheetNames_(), requireUser_);
+        const bootstrap = bootstrapFromContext_(context);
+        const dashboardParams = { businessId: String(wanted.businessId), range: wanted.range, anchorDate: String(wanted.anchorDate) };
+        bootstrap.dashboard = { params: dashboardParams, data: dashboardFromContext_(context, dashboardParams) };
+        return bootstrap;
+      } catch (error) {
+        const code = error && (error as AppError).code;
+        if (code === 'UNAUTHORIZED' || code === 'SETUP_REQUIRED') throw error;
+        // Any other failure belongs to the home data: start as before, and the client's getDashboard shows its error.
+      }
+    }
+    // One batchGet for the four sheets: reading them one by one took about 3 s before the first screen.
+    return bootstrapFromContext_(readDashboardBatch_(['users', 'businesses', 'categories', 'settings'], requireUser_));
+  });
+}
+
+function bootstrapFromContext_(context: DashboardContext): Bootstrap {
+    const user = context.user!;
+    const businesses = context.businesses
       .filter((business) => isTrue_(business.active))
       .sort((left, right) => Number(left.sortOrder) - Number(right.sortOrder))
       .map((business) => ({ id: business.id, nameTh: business.nameTh, nameEn: business.nameEn, sortOrder: business.sortOrder }));
-    const categories = readAll_('categories')
+    const categories = context.categories
       .filter((category) => isTrue_(category.active))
       .map((category) => ({ id: category.id, businessId: category.businessId, type: category.type,
         nameTh: category.nameTh, nameEn: category.nameEn, keywords: category.keywords, sortOrder: category.sortOrder }));
-    const settingRows = readAll_('settings');
+    const settingRows = context.settings!;
     const settings = settingRows.reduce((result: Record<string, CellValue>, setting) => {
       result[snakeToCamel_(setting.key)] = setting.value;
       return result;
     }, {});
     const settingValues = settingRows.reduce((result: SettingsMap, setting) => { result[setting.key] = setting.value; return result; }, {});
     const general = generalSettingsFrom_(settingValues);
-    return { user: user, businesses: businesses, businessOrder: allBusinesses.map((business) => business.id), categories: categories, settings: settings, general: general, language: appLanguageFrom_(settingValues) };
-  });
+    return { user: user, businesses: businesses, businessOrder: context.businesses.map((business) => business.id), categories: categories, settings: settings, general: general, language: appLanguageFrom_(settingValues) };
 }
 
 function businessIdFromName_(name: unknown): string {
@@ -173,7 +193,10 @@ function archiveBusiness(payload: IdPayload): ApiResponse<{ id: string }> {
 }
 
 function getAdminData(): ApiResponse<AdminData> {
-  return apiCall_(function(){requireOwner_();const settings=readAll_('settings').reduce((result: SettingsMap,item)=>{result[item.key]=item.value;return result;},{});return{businesses:readAll_('businesses').map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0})),categories:readAll_('categories'),users:readAll_('users'),aiProviders:aiProviderSummaries_(),generalSettings:generalSettingsFrom_(settings),currencyOptions:generalCurrencyOptions_(),currencyLocked:hasTransactions_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings)),receiptWriterUrl:receiptWriterUrl_()};});
+  return apiCall_(function(){
+    // One batchGet like getBootstrap, checked for an owner on the users range it read: reading the sheets one by one took about 4 s.
+    const context=readDashboardBatch_((['users','businesses','categories','settings'] as SheetName[]).concat(savingsSheetExists_()?['savings']:[]),requireOwner_);
+    const settings=context.settings!.reduce((result: SettingsMap,item)=>{result[item.key]=item.value;return result;},{});const opening=openingCashByBusiness_(context.savings||[]);return{businesses:context.businesses.map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0,openingCashSatang:opening[item.id]||0})),categories:context.categories,users:context.users,aiProviders:aiProviderSummaries_(),generalSettings:generalSettingsFrom_(settings),currencyOptions:generalCurrencyOptions_(),currencyLocked:hasTransactions_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings)),receiptWriterUrl:receiptWriterUrl_()};});
 }
 
 function listAiModels(payload: ListAiModelsPayload): ApiResponse<{ models: AiModel[] }> {

@@ -15,8 +15,9 @@ function requireUser_(users?: UserRow[]): AppUser {
   return { email: email, displayName: user.displayName, role: user.role };
 }
 
-function requireOwner_(): AppUser {
-  const user = requireUser_();
+// Given the users rows already read (readDashboardBatch_), it checks them instead of reading the sheet again.
+function requireOwner_(users?: UserRow[]): AppUser {
+  const user = requireUser_(users);
   if (user.role !== 'owner') throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
   return user;
 }

@@ -12,7 +12,9 @@ interface FakeNode { tagName?: string; textContent?: string; href?: string; chil
 function subject() {
   const file = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui', 'app.html');
   if (!fs.existsSync(file)) return {};
-  const source = fs.readFileSync(file, 'utf8').replace(/<\/?script>/g, '');
+  // renderDashboard draws the home balances with the savings screen's helpers (P9-M2), whose words come from t().
+  const source = ['i18n-en.html', 'i18n-th.html', 'i18n-ja.html', 'i18n.html', 'app.html', 'savings.html'].map((name) => fs.readFileSync(path.join(path.dirname(file), name), 'utf8'))
+    .join('\n').replace(/<\/?script>/g, '');
   const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
   vm.runInContext(source, context, { filename: file });
   return context;
@@ -34,8 +36,8 @@ test('initial UI state selects all businesses and daily view', () => {
 
 test('settings navigation is visible only to owners', () => {
   const context = subject();
-  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('owner'))), ['หน้าหลัก', 'รายการ', 'สรุป', 'ตั้งค่า']);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('member'))), ['หน้าหลัก', 'รายการ', 'สรุป']);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('owner'))), ['หน้าหลัก', 'รายการ', 'เงินออม', 'สรุป']);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.navigationForRole('member'))), ['หน้าหลัก', 'รายการ', 'เงินออม', 'สรุป']);
 });
 
 test('dashboard response status distinguishes loading, failure, empty and ready', () => {

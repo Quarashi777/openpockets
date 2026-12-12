@@ -12,7 +12,7 @@
   <main class="app-shell" id="app" data-screen="dashboard" aria-live="polite">
     <header class="topbar">
       <div><p class="brand"><svg class="brand-icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><path d="M74.31 38.42 A28 28 0 1 1 57.58 21.69" fill="none" stroke="#0F766E" stroke-width="11" stroke-linecap="round"/><circle cx="77" cy="19" r="9" fill="#F5A524"/><circle cx="48" cy="48" r="6" fill="#7CCBBF"/></svg><span class="wordmark">Open<span class="wordmark-accent">Pockets</span></span></p></div>
-      <div class="user-chip" id="user-name"></div>
+      <div class="topbar-actions"><div class="user-chip" id="user-name"></div><button type="button" class="settings-gear" id="settings-gear" data-screen="settings" aria-label="ตั้งค่า" hidden><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
     </header>
     <div class="dashboard-toolbar dashboard-chrome surface-group">
       <nav class="business-tabs" id="business-tabs" aria-label="บัญชี"></nav>
@@ -30,8 +30,9 @@
       <div class="summary-strip dashboard-summary">
         <article><span>รายรับ</span><strong id="summary-income">—</strong></article>
         <article><span>รายจ่าย</span><strong id="summary-expense">—</strong></article>
-        <article><span>กำไรสุทธิ</span><strong id="summary-net">—</strong></article>
+        <article><span data-i18n="summary.remaining">คงเหลือ</span><strong id="summary-net">—</strong></article>
       </div>
+      <div id="dashboard-balances" class="dashboard-balances" hidden></div>
       <section class="panel"><h1 class="screen-heading">รายรับ-รายจ่าย</h1><div class="chart-frame"><canvas id="cashflow-chart"></canvas></div></section>
       <section class="panel"><h2 id="category-chart-title">สัดส่วนรายจ่ายตามหมวดหมู่</h2><div class="chart-frame chart-frame-small"><canvas id="category-chart"></canvas><p id="category-empty" class="chart-empty" hidden>ไม่มีข้อมูลรายจ่ายในช่วงนี้</p></div></section>
       <section class="panel"><h2>รายการล่าสุด</h2><div id="recent-list"></div><p id="recent-empty" class="recent-empty" hidden>ยังไม่มีรายการในช่วงนี้</p></section>
@@ -39,7 +40,7 @@
     </section>
     <section id="transactions-screen" hidden>
       <div class="panel filters"><label>วันที่เริ่มต้น<input id="filter-from" type="date"></label><label>วันที่สิ้นสุด<input id="filter-to" type="date"></label><label>ประเภท<select id="filter-type"><option value="">ทั้งหมด</option><option value="income">รายรับ</option><option value="expense">รายจ่าย</option></select></label><label>หมวดหมู่<select id="filter-category"><option value="">ทั้งหมด</option></select></label><button id="apply-filters">ค้นหา</button></div>
-      <div class="summary-strip"><article><span>รวมรายรับ</span><strong id="list-income">—</strong></article><article><span>รวมรายจ่าย</span><strong id="list-expense">—</strong></article><article><span>กำไรสุทธิ</span><strong id="list-net">—</strong></article></div>
+      <div class="summary-strip"><article><span>รวมรายรับ</span><strong id="list-income">—</strong></article><article><span>รวมรายจ่าย</span><strong id="list-expense">—</strong></article><article><span data-i18n="summary.remaining">คงเหลือ</span><strong id="list-net">—</strong></article></div>
       <section class="panel"><div class="transactions-heading" id="transactions-heading"><h1 class="screen-heading">รายการ</h1><div id="transaction-pager-top" class="form-actions transaction-pager"></div></div><div id="transaction-list"></div><div id="transaction-pager" class="form-actions transaction-pager"></div></section>
     </section>
     <section id="transaction-form-screen" hidden>
@@ -55,6 +56,7 @@
         <div class="form-field"><span class="form-field-label">ประเภท</span><div id="form-type-chips" class="choice-chips choice-segment" role="group" aria-label="ประเภท"></div><select id="form-type" hidden><option value="expense">รายจ่าย</option><option value="income">รายรับ</option></select></div>
         <div class="form-field"><span class="form-field-label">บัญชี</span><div id="form-business-chips" class="choice-chips" role="group" aria-label="บัญชี"></div><select id="form-business" hidden></select></div>
         <div class="form-field"><span class="form-field-label">หมวดหมู่</span><div id="form-category-chips" class="choice-chips" role="group" aria-label="หมวดหมู่"></div><select id="form-category" hidden></select></div>
+        <div class="form-field" id="form-savings-field" hidden><span class="form-field-label" data-i18n="savings.useSavings">ใช้เงินออม</span><div id="form-savings-chips" class="choice-chips" role="group" aria-label="ใช้เงินออม" data-i18n-attr="aria-label:savings.useSavings"></div><small id="form-savings-note" class="form-savings-note" role="status" hidden></small></div>
         <div class="form-field"><label for="form-date" class="form-field-label">วันที่</label><div class="date-choice"><div class="choice-chips" role="group" aria-label="วันที่"><button type="button" class="choice-chip" id="form-date-today" aria-pressed="false">วันนี้</button><button type="button" class="choice-chip" id="form-date-yesterday" aria-pressed="false">เมื่อวาน</button></div><input id="form-date" type="date"></div><small id="form-date-source" class="form-date-source" hidden></small></div>
         <label>จำนวนเงิน (<span id="form-amount-unit">บาท</span>)<input id="form-amount" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
         <label>ร้านค้า / ผู้รับเงิน<input id="form-vendor" type="text"></label>
@@ -81,6 +83,7 @@
         <div class="form-actions"><button type="button" id="saved-add-another">เพิ่มรายการใหม่</button><button type="button" class="primary" id="saved-view-transaction">ดูรายการนี้</button></div>
       </div>
     </section>
+    <section id="savings-screen" class="savings-screen" hidden></section>
     <section id="profit-screen" hidden><div class="panel"><div class="period-navigation profit-period-navigation"><button id="profit-prev" type="button" aria-label="เดือนก่อนหน้า">‹</button><h1 id="profit-month-label">—</h1><button id="profit-next" type="button" aria-label="เดือนถัดไป">›</button></div><div class="profit-view-toggle" id="profit-view-toggle" role="tablist" aria-label="รูปแบบการแสดงผล"><button id="profit-view-summary" type="button" role="tab" data-profit-view="summary" aria-selected="true">รวม</button><button id="profit-view-businesses" type="button" role="tab" data-profit-view="businesses" aria-selected="false">ตามบัญชี</button><button id="profit-view-payments" type="button" role="tab" data-profit-view="payments" aria-selected="false">ตามวิธีจ่าย</button></div><div id="profit-table"></div></div></section>
     <section id="settings-screen" class="settings-screen" hidden>
       <header class="settings-heading"><h1>ตั้งค่า</h1><p>จัดการบัญชี หมวดหมู่ ผู้ใช้ และการเชื่อมต่อ AI</p></header>
@@ -134,6 +137,7 @@
   <?!= include_('ui/charts'); ?>
   <?!= include_('ui/receipt'); ?>
   <?!= include_('ui/profit-loss'); ?>
+  <?!= include_('ui/savings'); ?>
   <?!= include_('ui/settings'); ?>
 </body>
 </html>

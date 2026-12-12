@@ -1,0 +1,542 @@
+// The เงินออม screen (docs/25-savings-design.md 25.7): goal cards, each goal's passbook, the deposit/withdraw form and
+// the goal form. Everything is built here from t() so the words stay in the i18n dictionaries.
+
+interface SavingsViewState {
+  data: SavingsData | null;
+  view: 'list' | 'entry' | 'goal' | 'passbook';
+  goalId: string;
+  entryKind: 'deposit' | 'withdraw';
+  /** Where the entry form returns to. */
+  returnTo: 'list' | 'passbook';
+  requestId: string;
+  goalBusinessId: string;
+  confirmDelete: boolean;
+  saving: boolean;
+  error: string;
+  /** บันทึกเป็นรายจ่ายด้วย: the expense lines of a withdrawal, or null while it is not ticked. */
+  expenses: SavingsExpenseDraft[] | null;
+}
+
+interface SavingsExpenseDraft { requestId: string; categoryId: string; amount: string; vendor: string }
+
+var savingsState: SavingsViewState = { data: null, view: 'list', goalId: '', entryKind: 'deposit', returnTo: 'list', requestId: '', goalBusinessId: '', confirmDelete: false, saving: false, error: '', expenses: null };
+var SAVINGS_LAST_GOAL_KEY = 'savings.lastGoalId';
+
+// The goal the entry form starts on: the one asked for, else the last one used, else the first in order.
+function savingsDefaultGoalId(goals: SavingsGoalSummary[], wanted: string, lastUsed: string) {
+  if (goals.some(function (goal) { return goal.id === wanted; })) return wanted;
+  if (goals.some(function (goal) { return goal.id === lastUsed; })) return lastUsed;
+  return goals.length ? goals[0].id : '';
+}
+
+// The typed amount in satang, or null when it is not a positive amount with at most the currency's decimals.
+function savingsAmountToSatang(text: string, decimals: number) {
+  const value = String(text || '').trim();
+  if (!(decimals ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(value)) return null;
+  const satang = Math.round(Number(value) * 100);
+  return satang > 0 && satang < 100000000000 ? satang : null;
+}
+
+// Percent reached (whole number, may pass 100) and the bar's width (0-100), or null without a target.
+function savingsProgress(goal: SavingsGoalSummary) {
+  if (!goal.targetAmountSatang) return null;
+  const ratio = goal.balanceSatang / goal.targetAmountSatang;
+  return { pct: Math.floor(ratio * 100), width: Math.max(0, Math.min(100, ratio * 100)) };
+}
+
+function savingsMoney(satang: number) { return formatMoney(satang / 100); }
+
+function savingsElement(tag: string, className?: string, text?: string) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function savingsButton(text: string, className: string, onClick: () => void) {
+  const button = savingsElement('button', className, text) as HTMLButtonElement;
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function savingsLastGoal() { try { return localStorage.getItem(SAVINGS_LAST_GOAL_KEY) || ''; } catch (error) { return ''; } }
+function rememberSavingsGoal(id: string) { try { localStorage.setItem(SAVINGS_LAST_GOAL_KEY, id); } catch (error) { /* private mode */ } }
+
+function savingsBusinessName(id: string) {
+  const business = bootstrapData!.businesses.find(function (item) { return item.id === id; });
+  return business ? business.nameTh : id;
+}
+
+function savingsGoal(id: string) {
+  return savingsState.data ? savingsState.data.goals.find(function (goal) { return goal.id === id; }) || null : null;
+}
+
+async function loadSavings() {
+  const businessId = appState.businessId;
+  setStatus('loading', t('savings.loading'));
+  const result = await apiRequest('getSavings', [{ businessId: businessId }]);
+  if (appState.screen !== 'savings' || appState.businessId !== businessId) return;
+  if (!result.ok) { setStatus('error', result.error.message); return; }
+  setStatus('', '');
+  savingsState.data = result.data;
+  if ((savingsState.view === 'passbook' || savingsState.view === 'entry') && !savingsGoal(savingsState.goalId)) savingsState.view = 'list';
+  renderSavings();
+}
+
+function showSavingsList() { savingsState.view = 'list'; savingsState.confirmDelete = false; savingsState.error = ''; renderSavings(); }
+function showSavingsPassbook(goalId: string) { savingsState.view = 'passbook'; savingsState.goalId = goalId; savingsState.confirmDelete = false; savingsState.error = ''; renderSavings(); }
+
+function showSavingsEntryForm(kind: 'deposit' | 'withdraw', goalId: string, returnTo: 'list' | 'passbook') {
+  const goals = savingsState.data ? savingsState.data.goals : [];
+  savingsState.view = 'entry'; savingsState.entryKind = kind; savingsState.returnTo = returnTo; savingsState.error = ''; savingsState.saving = false;
+  savingsState.goalId = savingsDefaultGoalId(goals, goalId, savingsLastGoal());
+  savingsState.requestId = crypto.randomUUID();
+  savingsState.expenses = null;
+  renderSavings();
+}
+
+function showSavingsGoalForm() {
+  savingsState.view = 'goal'; savingsState.error = ''; savingsState.saving = false; savingsState.requestId = crypto.randomUUID();
+  savingsState.goalBusinessId = bootstrapData!.businesses.some(function (item) { return item.id === appState.businessId; }) ? appState.businessId : (bootstrapData!.businesses[0] ? bootstrapData!.businesses[0].id : '');
+  renderSavings();
+}
+
+// Home (K8): cash on hand and savings up to today, then the period's deposits less withdrawals (docs/25 25.6.2).
+function renderDashboardBalances(data: Dashboard) {
+  const box = document.getElementById('dashboard-balances');
+  if (!box) return;
+  box.textContent = '';
+  box.hidden = !data.balances;
+  if (!data.balances) return;
+  const item = function (id: string, label: string, satang: number) {
+    const span = savingsElement('span', 'dashboard-balance');
+    span.id = id;
+    span.append(savingsElement('span', '', label), savingsElement('strong', '', savingsMoney(satang)));
+    return span;
+  };
+  box.append(item('balance-cash', t('savings.cash'), data.balances.cashSatang), item('balance-savings', t('savings.total'), data.balances.savingsSatang),
+    savingsElement('small', 'dashboard-period-savings', t('savings.periodNet', { amount: savingsMoney(data.periodSavingsSatang) })));
+}
+
+function renderSavings() {
+  const root = document.getElementById('savings-screen')!;
+  // Read what was typed before the screen is cleared, so a chip press (ออม/ถอน, goal) keeps it.
+  const kept = document.getElementById('savings-entry-form') ? {
+    amount: (document.getElementById('savings-amount') as HTMLInputElement).value,
+    date: (document.getElementById('savings-date') as HTMLInputElement).value,
+    note: (document.getElementById('savings-note') as HTMLInputElement).value
+  } : null;
+  root.textContent = '';
+  const data = savingsState.data;
+  if (!data) return;
+  if (!data.schemaReady) { root.appendChild(savingsElement('p', 'panel savings-notice', t('savings.schemaRequired'))); return; }
+  if (savingsState.view === 'entry') root.appendChild(renderSavingsEntryForm(data, kept));
+  else if (savingsState.view === 'goal') root.appendChild(renderSavingsGoalForm());
+  else if (savingsState.view === 'passbook' && savingsGoal(savingsState.goalId)) root.appendChild(renderSavingsPassbook(data, savingsGoal(savingsState.goalId)!));
+  else root.appendChild(renderSavingsList(data));
+}
+
+function renderSavingsList(data: SavingsData) {
+  const wrap = savingsElement('div', 'savings-list');
+  const summary = savingsElement('div', 'summary-strip savings-summary');
+  const total = savingsElement('article');
+  total.append(savingsElement('span', '', t('savings.total')), savingsElement('strong', '', savingsMoney(data.totalSatang)));
+  total.id = 'savings-total';
+  const cash = savingsElement('article');
+  cash.id = 'savings-cash';
+  cash.append(savingsElement('span', '', t('savings.cash')), savingsElement('strong', '', savingsMoney(data.cashSatang)));
+  const assets = savingsElement('article');
+  assets.id = 'savings-total-assets';
+  assets.append(savingsElement('span', '', t('savings.totalAssets')), savingsElement('strong', '', savingsMoney(data.totalAssetsSatang)));
+  summary.append(cash, total, assets);
+  wrap.appendChild(summary);
+  const panel = savingsElement('section', 'panel');
+  const heading = savingsElement('div', 'savings-heading');
+  heading.appendChild(savingsElement('h1', 'screen-heading', t('savings.goals')));
+  if (data.canManageGoals) {
+    const add = savingsButton('＋ ' + t('savings.newGoal'), 'primary-action', showSavingsGoalForm);
+    add.id = 'savings-new-goal';
+    heading.appendChild(add);
+  }
+  panel.appendChild(heading);
+  if (!data.goals.length) panel.appendChild(savingsElement('p', 'recent-empty', t(data.canManageGoals ? 'savings.noGoals' : 'savings.noGoalsMember')));
+  let lastBusiness = '';
+  data.goals.forEach(function (goal) {
+    if (appState.businessId === 'ALL' && goal.businessId !== lastBusiness) {
+      lastBusiness = goal.businessId;
+      panel.appendChild(savingsElement('h2', 'savings-business-heading', savingsBusinessName(goal.businessId)));
+    }
+    panel.appendChild(renderSavingsGoalCard(goal, true));
+  });
+  wrap.appendChild(panel);
+  return wrap;
+}
+
+function renderSavingsGoalCard(goal: SavingsGoalSummary, openable: boolean) {
+  const card = savingsElement('article', 'savings-goal-card');
+  card.dataset.goalId = goal.id;
+  const top = savingsElement(openable ? 'button' : 'div', 'savings-goal-open');
+  if (openable) { (top as HTMLButtonElement).type = 'button'; top.addEventListener('click', function () { showSavingsPassbook(goal.id); }); }
+  top.appendChild(savingsElement('strong', 'savings-goal-name', goal.name));
+  const progress = savingsProgress(goal);
+  if (progress) {
+    top.appendChild(savingsElement('span', 'savings-goal-amount', savingsMoney(goal.balanceSatang) + ' / ' + savingsMoney(goal.targetAmountSatang!)));
+    top.appendChild(savingsElement('span', 'savings-goal-pct', t('savings.achieved', { pct: progress.pct })));
+    const bar = savingsElement('div', 'savings-progress');
+    bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-valuenow', String(Math.round(progress.width)));
+    const fill = savingsElement('span'); fill.style.width = progress.width + '%';
+    bar.appendChild(fill);
+    top.appendChild(bar);
+  } else {
+    top.appendChild(savingsElement('span', 'savings-goal-amount', t('savings.saved', { amount: savingsMoney(goal.balanceSatang) })));
+  }
+  if (goal.overdue) top.appendChild(savingsElement('small', 'savings-goal-due overdue', t('savings.overdue')));
+  else if (goal.monthsLeft) {
+    const due = [t('savings.monthsLeft', { months: goal.monthsLeft })];
+    if (goal.monthlyNeededSatang !== null) due.push(t('savings.monthlyNeeded', { amount: savingsMoney(goal.monthlyNeededSatang) }));
+    top.appendChild(savingsElement('small', 'savings-goal-due', due.join(' · ')));
+  }
+  card.appendChild(top);
+  const actions = savingsElement('div', 'savings-goal-actions');
+  const returnTo = openable ? 'list' : 'passbook';
+  actions.append(
+    savingsButton(t('savings.deposit'), 'savings-deposit', function () { showSavingsEntryForm('deposit', goal.id, returnTo); }),
+    savingsButton(t('savings.withdraw'), 'savings-withdraw', function () { showSavingsEntryForm('withdraw', goal.id, returnTo); })
+  );
+  card.appendChild(actions);
+  return card;
+}
+
+function renderSavingsPassbook(data: SavingsData, goal: SavingsGoalSummary) {
+  const panel = savingsElement('section', 'panel savings-passbook');
+  panel.appendChild(savingsButton('‹ ' + t('savings.back'), 'savings-back', showSavingsList));
+  panel.appendChild(renderSavingsGoalCard(goal, false));
+  panel.appendChild(savingsElement('h2', '', t('savings.passbook')));
+  const entries = data.entries.filter(function (item) { return item.goalId === goal.id; });
+  if (!entries.length) panel.appendChild(savingsElement('p', 'recent-empty', t('savings.noEntries')));
+  const list = savingsElement('div', 'savings-entries');
+  entries.forEach(function (item) {
+    const row = savingsElement('div', 'savings-entry ' + item.kind);
+    row.dataset.entryId = item.id;
+    const detail = savingsElement('div', 'savings-entry-detail');
+    const title = savingsElement('span', 'savings-entry-kind', t(item.kind === 'deposit' ? 'savings.deposit' : 'savings.withdraw'));
+    if (item.source === 'auto') title.appendChild(savingsElement('small', 'savings-badge', t('savings.auto')));
+    if (item.source === 'goal_close') title.appendChild(savingsElement('small', 'savings-badge', t('savings.returnedToCash')));
+    detail.append(title, savingsElement('small', 'muted', displayDate(item.date) + (item.note ? ' · ' + item.note : '')));
+    const amounts = savingsElement('div', 'savings-entry-amounts');
+    amounts.append(savingsElement('span', 'amount ' + (item.kind === 'deposit' ? 'income' : 'expense'), (item.kind === 'deposit' ? '+' : '−') + savingsMoney(item.amountSatang)),
+      savingsElement('small', 'muted', t('savings.balance') + ' ' + savingsMoney(item.balanceAfterSatang)));
+    row.append(detail, amounts);
+    if (item.expenses && item.expenses.length) row.appendChild(renderSavingsEntryLinks(item));
+    list.appendChild(row);
+  });
+  panel.appendChild(list);
+  if (data.canManageGoals) panel.appendChild(renderSavingsDelete(goal));
+  return panel;
+}
+
+// Under a withdrawal: the expenses paid from it and how much of it they used (never more than withdrawn, Q1).
+function renderSavingsEntryLinks(item: SavingsEntry) {
+  const box = savingsElement('div', 'savings-entry-links');
+  (item.expenses || []).forEach(function (expense) {
+    const line = savingsElement('div', 'savings-entry-link');
+    line.append(savingsElement('small', 'muted', displayDate(expense.date) + ' · ' + expense.categoryName), savingsElement('small', '', savingsMoney(expense.amountSatang)));
+    box.appendChild(line);
+  });
+  box.appendChild(savingsElement('small', 'savings-entry-used', t('savings.used', { used: savingsMoney(item.usedSatang || 0), withdrawn: savingsMoney(item.amountSatang) })));
+  return box;
+}
+
+function renderSavingsDelete(goal: SavingsGoalSummary) {
+  const box = savingsElement('div', 'savings-delete');
+  if (!savingsState.confirmDelete) {
+    box.appendChild(savingsButton(t('savings.deleteGoal'), 'danger danger-button', function () { savingsState.confirmDelete = true; renderSavings(); }));
+    return box;
+  }
+  box.appendChild(savingsElement('p', 'savings-delete-confirm', goal.balanceSatang > 0 ? t('savings.deleteConfirm', { amount: savingsMoney(goal.balanceSatang) }) : t('savings.deleteConfirmEmpty')));
+  if (savingsState.error) box.appendChild(savingsElement('p', 'form-error savings-error', savingsState.error));
+  const actions = savingsElement('div', 'form-actions');
+  const confirm = savingsButton(t('savings.deleteGoal'), 'danger danger-button', async function () {
+    confirm.disabled = true;
+    const result = await apiRequest('deleteSavingsGoal', [{ id: goal.id, expectedUpdatedAt: goal.updatedAt }]);
+    if (!result.ok) { savingsState.error = result.error.message; renderSavings(); return; }
+    savingsState.confirmDelete = false; savingsState.view = 'list';
+    await loadSavings();
+  });
+  confirm.id = 'savings-delete-confirm';
+  actions.append(savingsButton(t('savings.cancel'), '', function () { savingsState.confirmDelete = false; savingsState.error = ''; renderSavings(); }), confirm);
+  box.appendChild(actions);
+  return box;
+}
+
+function savingsChips(name: string, options: { value: string; label: string }[], selected: string, onSelect: (value: string) => void) {
+  const group = savingsElement('div', 'choice-chips');
+  group.setAttribute('role', 'group'); group.dataset.field = name;
+  options.forEach(function (option) {
+    const chip = savingsButton(option.label, 'choice-chip', function () { onSelect(option.value); });
+    chip.dataset.value = option.value;
+    chip.setAttribute('aria-pressed', String(option.value === selected));
+    group.appendChild(chip);
+  });
+  return group;
+}
+
+function savingsField(label: string, control: HTMLElement) {
+  const field = savingsElement('label', 'savings-field');
+  field.appendChild(savingsElement('span', 'field-label', label));
+  field.appendChild(control);
+  return field;
+}
+
+function savingsInput(id: string, type: string, value: string) {
+  const input = document.createElement('input');
+  input.id = id; input.type = type; input.value = value;
+  return input;
+}
+
+function renderSavingsEntryForm(data: SavingsData, typed: { amount: string; date: string; note: string } | null) {
+  const form = savingsElement('form', 'panel savings-form') as HTMLFormElement;
+  form.id = 'savings-entry-form'; form.noValidate = true;
+  form.appendChild(savingsElement('h1', 'screen-heading', t(savingsState.entryKind === 'deposit' ? 'savings.deposit' : 'savings.withdraw')));
+  const kept = typed || { amount: '', date: todayInAppTimezone(), note: '' };
+  form.appendChild(savingsChips('kind', [{ value: 'deposit', label: t('savings.deposit') }, { value: 'withdraw', label: t('savings.withdraw') }], savingsState.entryKind,
+    function (value) { savingsState.entryKind = value as 'deposit' | 'withdraw'; renderSavings(); }));
+  if (data.goals.length > 1) {
+    form.appendChild(savingsElement('span', 'field-label', t('savings.goals')));
+    form.appendChild(savingsChips('goal', data.goals.map(function (goal) {
+      return { value: goal.id, label: (appState.businessId === 'ALL' && bootstrapData!.businesses.length > 1 ? savingsBusinessName(goal.businessId) + ' · ' : '') + goal.name };
+    }), savingsState.goalId, function (value) { savingsState.goalId = value; renderSavings(); }));
+  }
+  const goal = savingsGoal(savingsState.goalId);
+  if (goal) form.appendChild(savingsElement('small', 'muted savings-goal-balance', goal.name + ' · ' + t('savings.balance') + ' ' + savingsMoney(goal.balanceSatang)));
+  const amount = savingsInput('savings-amount', 'number', kept.amount);
+  const currency = appCurrency();
+  amount.inputMode = currency.decimals ? 'decimal' : 'numeric'; amount.step = currency.decimals ? '0.01' : '1'; amount.min = '0'; amount.required = true;
+  form.appendChild(savingsField(t('savings.amount') + ' (' + currency.unit + ')', amount));
+  const date = savingsInput('savings-date', 'date', kept.date);
+  date.max = todayInAppTimezone();
+  // The same chips as the transaction form: the one matching the date is pressed, typing another date clears both.
+  const dateRow = savingsElement('div', 'date-choice');
+  const chips = savingsElement('div', 'choice-chips');
+  chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', t('savings.date'));
+  const todayChip = savingsButton(t('savings.today'), 'choice-chip savings-date-today', function () { date.value = todayInAppTimezone(); markDate(); });
+  const yesterdayChip = savingsButton(t('savings.yesterday'), 'choice-chip savings-date-yesterday', function () { date.value = yesterdayOf(todayInAppTimezone()); markDate(); });
+  function markDate() {
+    const today = todayInAppTimezone();
+    todayChip.setAttribute('aria-pressed', String(date.value === today));
+    yesterdayChip.setAttribute('aria-pressed', String(date.value === yesterdayOf(today)));
+  }
+  date.addEventListener('input', markDate); date.addEventListener('change', markDate);
+  chips.append(todayChip, yesterdayChip);
+  dateRow.append(chips, date);
+  markDate();
+  form.appendChild(savingsField(t('savings.date'), dateRow));
+  form.appendChild(savingsField(t('savings.note'), savingsInput('savings-note', 'text', kept.note)));
+  if (savingsState.entryKind === 'withdraw' && goal) form.appendChild(renderSavingsExpenses(goal));
+  if (savingsState.error) form.appendChild(savingsElement('p', 'form-error savings-error', savingsState.error));
+  const actions = savingsElement('div', 'form-actions');
+  const save = savingsElement('button', 'primary', t(savingsState.saving ? 'savings.saving' : 'savings.save')) as HTMLButtonElement;
+  save.type = 'submit'; save.id = 'savings-save'; save.disabled = savingsState.saving;
+  actions.append(savingsButton(t('savings.cancel'), '', function () { if (savingsState.returnTo === 'passbook') showSavingsPassbook(savingsState.goalId); else showSavingsList(); }), save);
+  form.appendChild(actions);
+  form.addEventListener('submit', function (event) { event.preventDefault(); submitSavingsEntry(); });
+  return form;
+}
+
+function newSavingsExpense(): SavingsExpenseDraft { return { requestId: crypto.randomUUID(), categoryId: '', amount: '', vendor: '' }; }
+
+// บันทึกเป็นรายจ่ายด้วย: expense lines of the goal's business; typing keeps the lines in savingsState so a re-render keeps them.
+function renderSavingsExpenses(goal: SavingsGoalSummary) {
+  const box = savingsElement('div', 'savings-expenses');
+  const toggle = savingsElement('label', 'savings-record-expense');
+  const check = document.createElement('input');
+  check.type = 'checkbox'; check.id = 'savings-record-expense'; check.checked = Boolean(savingsState.expenses);
+  check.addEventListener('change', function () { savingsState.expenses = check.checked ? [newSavingsExpense()] : null; renderSavings(); });
+  toggle.append(check, savingsElement('span', '', t('savings.recordExpense')));
+  box.appendChild(toggle);
+  if (!savingsState.expenses) return box;
+  const categories = categoriesForForm(bootstrapData!.categories, goal.businessId, 'expense');
+  const lines = savingsState.expenses;
+  lines.forEach(function (line, index) {
+    if (!categories.some(function (category) { return category.id === line.categoryId; })) line.categoryId = '';
+    const item = savingsElement('div', 'savings-expense');
+    item.dataset.index = String(index);
+    item.appendChild(savingsElement('span', 'field-label', t('savings.category')));
+    item.appendChild(savingsChips('expense-category', categories.map(function (category) { return { value: category.id, label: category.nameTh }; }), line.categoryId,
+      function (value) { line.categoryId = value; renderSavings(); }));
+    const amount = savingsInput('savings-expense-amount-' + index, 'number', line.amount);
+    amount.inputMode = appCurrency().decimals ? 'decimal' : 'numeric'; amount.step = appCurrency().decimals ? '0.01' : '1'; amount.min = '0';
+    amount.addEventListener('input', function () { line.amount = amount.value; });
+    item.appendChild(savingsField(t('savings.amount') + ' (' + appCurrency().unit + ')', amount));
+    const vendor = savingsInput('savings-expense-vendor-' + index, 'text', line.vendor);
+    vendor.addEventListener('input', function () { line.vendor = vendor.value; });
+    item.appendChild(savingsField(t('savings.vendor'), vendor));
+    if (lines.length > 1) item.appendChild(savingsButton(t('savings.removeExpense'), 'secondary-button savings-expense-remove', function () { lines.splice(index, 1); renderSavings(); }));
+    box.appendChild(item);
+  });
+  box.appendChild(savingsButton(t('savings.addExpense'), 'secondary-button savings-expense-add', function () { lines.push(newSavingsExpense()); renderSavings(); }));
+  return box;
+}
+
+// The expense lines to send, or an error message: each needs a category and an amount, and together no more than the withdrawal.
+function savingsExpenseLines(lines: SavingsExpenseDraft[], withdrawSatang: number): SavingsExpenseLine[] | string {
+  let total = 0;
+  for (const line of lines) {
+    if (!line.categoryId) return t('savings.chooseCategory');
+    const satang = savingsAmountToSatang(line.amount, appCurrency().decimals);
+    if (satang === null) return t('savings.amountInvalid');
+    total += satang;
+  }
+  if (total > withdrawSatang) return t('savings.expenseOverWithdraw');
+  return lines.map(function (line) { return { requestId: line.requestId, categoryId: line.categoryId, amount: line.amount.trim(), vendor: line.vendor.trim() }; });
+}
+
+async function submitSavingsEntry() {
+  if (savingsState.saving) return;
+  const amountSatang = savingsAmountToSatang((document.getElementById('savings-amount') as HTMLInputElement).value, appCurrency().decimals);
+  const goal = savingsGoal(savingsState.goalId);
+  const fail = function (message: string) { savingsState.error = message; renderSavings(); };
+  if (!goal) { fail(t('savings.chooseGoal')); return; }
+  if (amountSatang === null) { fail(t('savings.amountInvalid')); return; }
+  if (savingsState.entryKind === 'withdraw' && amountSatang > goal.balanceSatang) { fail(t('savings.insufficient')); return; }
+  const expenses = savingsState.entryKind === 'withdraw' && savingsState.expenses ? savingsExpenseLines(savingsState.expenses, amountSatang) : null;
+  if (typeof expenses === 'string') { fail(expenses); return; }
+  const payload: CreateSavingsEntryPayload = { kind: savingsState.entryKind, goalId: goal.id, amountSatang: amountSatang,
+    date: (document.getElementById('savings-date') as HTMLInputElement).value, note: (document.getElementById('savings-note') as HTMLInputElement).value.trim(), requestId: savingsState.requestId };
+  if (expenses) payload.expenses = expenses;
+  savingsState.saving = true; savingsState.error = ''; renderSavings();
+  const result = await apiRequest('createSavingsEntry', [payload]);
+  savingsState.saving = false;
+  if (!result.ok) { fail(result.error.message); return; }
+  rememberSavingsGoal(goal.id);
+  savingsState.expenses = null;
+  savingsState.view = savingsState.returnTo === 'passbook' ? 'passbook' : 'list';
+  await loadSavings();
+}
+
+function renderSavingsGoalForm() {
+  const form = savingsElement('form', 'panel savings-form') as HTMLFormElement;
+  form.id = 'savings-goal-form'; form.noValidate = true;
+  form.appendChild(savingsElement('h1', 'screen-heading', t('savings.newGoal')));
+  const kept = { name: '', target: '', due: '' };
+  if (document.getElementById('savings-goal-form')) {
+    kept.name = (document.getElementById('savings-goal-name') as HTMLInputElement).value;
+    kept.target = (document.getElementById('savings-goal-target') as HTMLInputElement).value;
+    kept.due = (document.getElementById('savings-goal-due') as HTMLInputElement).value;
+  }
+  if (appState.businessId === 'ALL' && bootstrapData!.businesses.length > 1) {
+    form.appendChild(savingsElement('span', 'field-label', t('savings.business')));
+    form.appendChild(savingsChips('business', bootstrapData!.businesses.map(function (item) { return { value: item.id, label: item.nameTh }; }), savingsState.goalBusinessId,
+      function (value) { savingsState.goalBusinessId = value; renderSavings(); }));
+  }
+  form.appendChild(savingsField(t('savings.goalName'), savingsInput('savings-goal-name', 'text', kept.name)));
+  const target = savingsInput('savings-goal-target', 'number', kept.target);
+  target.inputMode = appCurrency().decimals ? 'decimal' : 'numeric'; target.min = '0';
+  form.appendChild(savingsField(t('savings.targetAmount') + ' (' + appCurrency().unit + ')', target));
+  form.appendChild(savingsField(t('savings.dueDate'), savingsInput('savings-goal-due', 'date', kept.due)));
+  if (savingsState.error) form.appendChild(savingsElement('p', 'form-error savings-error', savingsState.error));
+  const actions = savingsElement('div', 'form-actions');
+  const save = savingsElement('button', 'primary', t(savingsState.saving ? 'savings.saving' : 'savings.save')) as HTMLButtonElement;
+  save.type = 'submit'; save.id = 'savings-goal-save'; save.disabled = savingsState.saving;
+  actions.append(savingsButton(t('savings.cancel'), '', showSavingsList), save);
+  form.appendChild(actions);
+  form.addEventListener('submit', function (event) { event.preventDefault(); submitSavingsGoal(); });
+  return form;
+}
+
+async function submitSavingsGoal() {
+  if (savingsState.saving) return;
+  const name = (document.getElementById('savings-goal-name') as HTMLInputElement).value.trim();
+  const targetText = (document.getElementById('savings-goal-target') as HTMLInputElement).value.trim();
+  const target = targetText ? savingsAmountToSatang(targetText, appCurrency().decimals) : null;
+  const fail = function (message: string) { savingsState.error = message; renderSavings(); };
+  if (!name) { fail(t('savings.nameRequired')); return; }
+  if (targetText && target === null) { fail(t('savings.amountInvalid')); return; }
+  const payload: CreateSavingsGoalPayload = { businessId: savingsState.goalBusinessId, name: name, targetAmountSatang: target,
+    dueDate: (document.getElementById('savings-goal-due') as HTMLInputElement).value || null, requestId: savingsState.requestId };
+  savingsState.saving = true; savingsState.error = ''; renderSavings();
+  const result = await apiRequest('createSavingsGoal', [payload]);
+  savingsState.saving = false;
+  if (!result.ok) { fail(result.error.message); return; }
+  savingsState.view = 'list';
+  await loadSavings();
+}
+
+// Switching business or coming back to the tab starts on the goal list.
+function openSavingsScreen() {
+  savingsState.view = 'list'; savingsState.confirmDelete = false; savingsState.error = '';
+  loadSavings();
+}
+
+// ---- ใช้เงินออม on the transaction form (P9-M3, docs/25 25.5) ----
+
+var savingsUse: { goals: SavingsUsage['goals']; goalId: string; loaded: boolean; token: number } = { goals: [], goalId: '', loaded: false, token: 0 };
+
+// Q2: only an expense of one business, not split into installments (a photo receipt counts when all its lines are in the form's business).
+function savingsUseAvailable(form: TransactionFormValues, receiptBusinessIds: string[]) {
+  return form.type === 'expense' && !installmentRequested(form) && !form.installmentLocked &&
+    receiptBusinessIds.every(function (id) { return id === form.businessId; });
+}
+
+// Q1: warned before saving; the server pays the part above the withdrawals in cash.
+function savingsUseWarning(goal: { availableSatang: number } | null, amountSatang: number) {
+  if (!goal) return '';
+  if (goal.availableSatang <= 0) return t('savings.noWithdrawal');
+  return amountSatang > goal.availableSatang ? t('savings.overWithdrawn', { amount: savingsMoney(amountSatang - goal.availableSatang) }) : '';
+}
+
+function receiptBusinessIdsOnForm_(): string[] {
+  const detail = typeof receiptImageState !== 'undefined' && receiptImageState ? receiptImageState.detailState : null;
+  return detail && detail.items ? detail.items.map(function (item) { return String(item.businessId || ''); }) : [];
+}
+
+// Q3: the goals of the form's business, once loaded.
+function savingsUseGoals() {
+  const form = currentForm();
+  if (!savingsUse.loaded || !savingsUseAvailable(form, receiptBusinessIdsOnForm_())) return [];
+  return savingsUse.goals.filter(function (goal) { return goal.businessId === form.businessId; });
+}
+
+async function loadSavingsUse(transactionId: string) {
+  const token = ++savingsUse.token;
+  savingsUse.goals = []; savingsUse.goalId = ''; savingsUse.loaded = false;
+  renderSavingsUse();
+  const result = await apiRequest('getSavingsUsage', [transactionId ? { transactionId: transactionId } : {}]);
+  if (token !== savingsUse.token || !result || !result.ok) return;
+  savingsUse.goals = result.data.goals; savingsUse.goalId = result.data.selectedGoalId; savingsUse.loaded = true;
+  renderSavingsUse();
+}
+
+function renderSavingsUse() {
+  const field = document.getElementById('form-savings-field');
+  if (!field) return;
+  const goals = savingsUseGoals();
+  if (!goals.some(function (goal) { return goal.id === savingsUse.goalId; })) savingsUse.goalId = '';
+  field.hidden = !goals.length;
+  const group = document.getElementById('form-savings-chips')!;
+  // Rebuilt only when the goals change: a tap that blurs the amount field fires change first, and a rebuilt chip would lose the tap.
+  const key = JSON.stringify(goals.map(function (goal) { return [goal.id, goal.name]; }));
+  if (group.dataset.options !== key) {
+    group.dataset.options = key;
+    group.textContent = '';
+    goals.forEach(function (goal) {
+      const chip = savingsButton(goal.name, 'choice-chip', function () { savingsUse.goalId = savingsUse.goalId === goal.id ? '' : goal.id; renderSavingsUse(); });
+      chip.dataset.value = goal.id;
+      group.appendChild(chip);
+    });
+  }
+  Array.from(group.querySelectorAll('button')).forEach(function (chip) { chip.setAttribute('aria-pressed', String(chip.dataset.value === savingsUse.goalId)); });
+  const selected = goals.find(function (goal) { return goal.id === savingsUse.goalId; }) || null;
+  const amount = savingsAmountToSatang(formValue('form-amount'), appCurrency().decimals) || 0;
+  const note = document.getElementById('form-savings-note')!;
+  note.textContent = savingsUseWarning(selected, amount);
+  note.hidden = !note.textContent;
+}
+
+// What the save sends: a new expense names its goal; an edit always says it ('' removes the links) once the goals loaded.
+function savingsUsePayload(editing: boolean): { savingsGoalId?: string } {
+  if (!savingsUse.loaded) return {};
+  const goalId = savingsUseGoals().some(function (goal) { return goal.id === savingsUse.goalId; }) ? savingsUse.goalId : '';
+  return goalId || editing ? { savingsGoalId: goalId } : {};
+}

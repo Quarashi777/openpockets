@@ -14,7 +14,7 @@ function subject(withSeptemberSeed?: boolean) {
     calls.push(options.ranges);
     return { valueRanges: options.ranges.map((range) => ({ range, values: spreadsheet.getSheetByName(range.match(/'([^']+)'/)![1])!.values })) };
   } } } };
-  const context = loadAppsScript(['Config.js','SheetRepo.js','ApiResponse.js','AuthService.js','MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js','TransactionService.js','DateService.js','DashboardService.js'].map(src), {
+  const context = loadAppsScript(['Config.js','SheetRepo.js','ApiResponse.js','AuthService.js','MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js','TransactionService.js','DateService.js','DashboardService.js'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-10T12:00:00+07:00' }, Sheets
   });
@@ -94,5 +94,5 @@ test('getDashboard reads users, the five dashboard ranges and settings in one ba
 
   assert.equal(result.ok, true);
   assert.deepEqual(reads, {});
-  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboardBatchCalls)), [["'users'!A1:E", "'businesses'!A1:G", "'categories'!A1:H", "'receipts'!A1:AA", "'transactions'!A1:AF", "'receipt_items'!A1:X", "'settings'!A1:B"]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.dashboardBatchCalls)), [["'users'!A1:E", "'businesses'!A1:G", "'categories'!A1:H", "'receipts'!A1:AA", "'transactions'!A1:AF", "'receipt_items'!A1:X", "'settings'!A1:B", "'savings'!A1:U"]]);
 });

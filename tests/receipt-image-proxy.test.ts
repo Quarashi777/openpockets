@@ -15,7 +15,7 @@ function subject() {
     if (!files[id]) throw new Error('File not found');
     return { getBlob: () => ({ getContentType: () => id === 'doc' ? 'application/pdf' : 'image/jpeg', getBytes: () => Array.from(Buffer.from(files[id])) }) };
   } };
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js', 'ReceiptService.js'].map(src), {
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js', 'ReceiptService.js'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: (): string => 'owner@example.com' }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, DriveApp,
     Utilities: { getUuid: () => 'uuid', formatDate: () => '2026-09-10T12:00:00+07:00', base64Encode: (bytes: number[]) => Buffer.from(bytes).toString('base64') }, Date,

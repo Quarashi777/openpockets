@@ -11,7 +11,7 @@ import { FakeSpreadsheet, createSpreadsheetApp } from './fake-spreadsheet.ts';
 import type { DisplayDate } from './fake-spreadsheet.ts';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
-const FILES = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js', 'DateService.js', 'DashboardService.js', 'ReceiptCalculation.js', 'ReceiptService.js'];
+const FILES = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js', 'DateService.js', 'DashboardService.js', 'ReceiptCalculation.js', 'ReceiptService.js', 'SavingsService.js'];
 const FIXED_NOW = '2026-10-13T05:00:00Z';
 
 // Every browser openApp starts, until it closes. A browser left open (openApp or a test's own setup failed before the

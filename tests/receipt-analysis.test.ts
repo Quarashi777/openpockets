@@ -292,3 +292,159 @@ test('a reply with a sentence around the JSON or a fenced block still parses, an
   const s = subject({ content: [{ text: 'no json here' }] });
   assert.equal((s.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }) as ApiFailure).error.code, 'AI_FAILED');
 });
+
+test('several images of different stores give every store name, in order, joined with " / "', () => {
+  const s = subject({ content: [{ text: '{"type":"expense","date":"2026-09-01","amount":100,"vendor":"North Mall","store_names":["North Mall"," Corner.Store ","North Mall","Bloomly",""],"category_id":"hh_food","confidence":0.9}' }] });
+  const result = s.context.analyzeReceipt({ images: [{ base64: 'first', mimeType: 'image/jpeg' }, { base64: 'second', mimeType: 'image/jpeg' }], businessId: 'household' });
+  assert.equal(result.ok, true);
+  assert.equal(result.data.vendor, 'North Mall / Corner.Store / Bloomly');
+  const content = JSON.parse(s.context.lastRequest.payload).messages[0].content;
+  assert.match(content[2].text, /store_names/);
+  // Without store_names the printed vendor stays.
+  const one = subject({ content: [{ text: '{"type":"expense","date":"2026-09-01","amount":100,"vendor":"ร้าน","category_id":"hh_food","confidence":0.9}' }] });
+  assert.equal((one.context.analyzeReceipt({ images: [{ base64: 'a', mimeType: 'image/jpeg' }, { base64: 'b', mimeType: 'image/jpeg' }], businessId: 'household' }) as ApiSuccess<ReceiptAnalysis>).data.vendor, 'ร้าน');
+});
+
+// Answers of several stores whose store list is missing, oddly shaped, or wrapped in other text still give a result.
+test('several images: a missing, odd or wrapped store list never fails the analysis', () => {
+  const body = (extra: string) => '{"type":"expense","date":"2026-09-01","amount":190,"vendor":"gammashop7","category_id":"hh_food","confidence":0.9' + extra + '}';
+  const images = [{ base64: 'a', mimeType: 'image/jpeg' }, { base64: 'b', mimeType: 'image/jpeg' }, { base64: 'c', mimeType: 'image/jpeg' }];
+  const cases: [string, string][] = [
+    [body(''), 'gammashop7'],
+    [body(',"store_names":"sunnyshop / Beta Official Shop"'), 'sunnyshop / Beta Official Shop'],
+    [body(',"store_names":[{"name":"sunnyshop"},{"store_name":"Beta Official Shop"},null,3]'), 'sunnyshop / Beta Official Shop'],
+    [body(',"store_names":null'), 'gammashop7'],
+    ['Here is the JSON:\n```json\n' + body(',"store_names":["sunnyshop","gammashop7"]') + '\n```\nStores: {sunnyshop}, {gammashop7}', 'sunnyshop / gammashop7'],
+    [body(',"store_names":["sunnyshop","gammashop7"]') + '\n' + body(''), 'sunnyshop / gammashop7']
+  ];
+  const got = cases.map(([text]) => { const result = subject({ content: [{ text }] }).context.analyzeReceipt({ images, businessId: 'household' }); return result.ok ? result.data.vendor : 'FAILED ' + result.error.code; });
+  assert.deepEqual(got, cases.map((item) => item[1]));
+});
+
+// Three online-shop orders analyzed together (one card payment each).
+const shopee = {
+  sunnyshop: { amount: 543, vendor: 'sunnyshop', summary: { item_subtotal: '780', order_discount: '285', shipping_fee: '48', shipping_discount: '0', payment_total: '543' },
+    items: [1, 2, 3, 4, 5, 6].map((n) => ({ name: 'เสื้อยืด ' + n, quantity: 1, unit_price: '130', base_amount: '130', final_amount: '130', category_id: 'hh_food' })) },
+  beta: { amount: 1313, vendor: 'Beta Official Shop', summary: { item_subtotal: '1990', order_discount: '677', shipping_fee: '220', shipping_discount: '220', payment_total: '1313' },
+    items: [{ name: 'หมอนยางพารา', quantity: 1, unit_price: '1990', base_amount: '1990', final_amount: '1990', category_id: 'hh_food' }] },
+  gammashop7: { amount: 190, vendor: 'gammashop7', summary: { item_subtotal: '228', order_discount: '76', shipping_fee: '38', shipping_discount: '0', payment_total: '190' },
+    items: [{ name: 'A', quantity: 1, unit_price: '139', base_amount: '139', final_amount: '139', category_id: 'hh_food' }, { name: 'B', quantity: 1, unit_price: '89', base_amount: '89', final_amount: '89', category_id: 'hh_food' }] }
+};
+const shopeeJson = (order: typeof shopee.beta, extra: object = {}) => JSON.stringify({ type: 'expense', date: '2026-12-10', amount: order.amount, vendor: order.vendor, category_id: 'hh_food', confidence: 0.9,
+  receipt_summary: { ...order.summary, coupon_scope: 'all_products', receipt_tax_mode: 'none', receipt_tax_scope: 'none', payment_status: 'confirmed' }, items: order.items, ...extra });
+const threeImages = [{ base64: 'a', mimeType: 'image/jpeg' }, { base64: 'b', mimeType: 'image/jpeg' }, { base64: 'c', mimeType: 'image/jpeg' }];
+const analyzeText = (text: string) => subject({ content: [{ text }] }).context.analyzeReceipt({ images: threeImages, businessId: 'household' });
+
+test('several stores: the store list in any shape, or the AI vendor, fills the vendor; it is never left empty when a name came back', () => {
+  const merged = { amount: 2046, vendor: null as unknown, summary: { item_subtotal: '2998', order_discount: '1038', shipping_fee: '306', shipping_discount: '220', payment_total: '2046' },
+    items: [...shopee.sunnyshop.items, ...shopee.beta.items, ...shopee.gammashop7.items] };
+  const vendorOf = (extra: object, vendor: unknown = null) => {
+    const result = analyzeText(shopeeJson({ ...merged, vendor } as unknown as typeof shopee.beta, extra));
+    assert.equal(result.ok, true, JSON.stringify(result));
+    return (result as ApiSuccess<ReceiptAnalysis>).data.vendor;
+  };
+  const expected = 'sunnyshop / Beta Official Shop / gammashop7';
+  assert.equal(vendorOf({ store_names: [{ image: 1, store: 'sunnyshop' }, { image: 2, shop_name: 'Beta Official Shop' }, { image: 3, seller: 'gammashop7' }] }), expected);
+  assert.equal(vendorOf({ store_names: { 1: 'sunnyshop', 2: 'Beta Official Shop', 3: 'gammashop7' } }), expected);
+  assert.equal(vendorOf({ stores: ['sunnyshop', 'Beta Official Shop', 'gammashop7'] }), expected);
+  assert.equal(vendorOf({ store_names: [{ image: 1 }] }, 'sunnyshop'), 'sunnyshop');
+  assert.equal(vendorOf({ store_names: [] }, 'sunnyshop'), 'sunnyshop');
+  // The prompt asks for every name in vendor too.
+  const s = subject({ content: [{ text: shopeeJson(shopee.beta) }] });
+  s.context.analyzeReceipt({ images: threeImages, businessId: 'household' });
+  assert.match(JSON.parse(s.context.lastRequest.payload).messages[0].content[3].text, /"vendor": every store name/);
+  assert.match(JSON.parse(s.context.lastRequest.payload).messages[0].content[3].text, /still return ONE JSON object: every summary amount/);
+});
+
+test('an answer split into one JSON per store is read whole: items, amounts and store names added up', () => {
+  for (const text of [[shopee.sunnyshop, shopee.beta, shopee.gammashop7].map((order) => shopeeJson(order)).join('\n\n'),
+    '[' + [shopee.sunnyshop, shopee.beta, shopee.gammashop7].map((order) => shopeeJson(order)).join(',') + ']',
+    '```json\n' + shopeeJson(shopee.sunnyshop) + '\n```\n```json\n' + shopeeJson(shopee.beta) + '\n```\nและ ' + shopeeJson(shopee.gammashop7)]) {
+    const result = analyzeText(text);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const data = (result as ApiSuccess<ReceiptAnalysis>).data;
+    assert.equal(data.amount, 2046);
+    assert.equal(data.vendor, 'sunnyshop / Beta Official Shop / gammashop7');
+    assert.equal(data.items!.length, 9);
+    const summary = data.receiptSummary!;
+    assert.deepEqual([summary.paymentTotalSatang, summary.orderDiscountSatang, summary.shippingFeeSatang, summary.shippingDiscountSatang], [204600, 103800, 30600, 22000]);
+    assert.equal(data.partialStores, undefined);
+  }
+});
+
+test('an answer split into parts that cannot be added up is read as far as it goes and says only some stores were read', () => {
+  const broken = JSON.stringify({ type: 'expense', vendor: 'gammashop7', amount: null });
+  const result = analyzeText(shopeeJson(shopee.sunnyshop) + '\n' + shopeeJson(shopee.beta) + '\n' + broken);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const data = (result as ApiSuccess<ReceiptAnalysis>).data;
+  assert.equal(data.partialStores, true);
+  assert.equal(data.amount, 1856);
+  assert.equal(data.vendor, 'sunnyshop / Beta Official Shop');
+});
+
+// 2026-12-12 on /dev (PR #129): the 9 items came through but the totals were sunnyshop's only (285 discount, 48 shipping,
+// no payment total). Two answer shapes give exactly that; both must add up all three stores.
+const shopeeTotals = (data: ReceiptAnalysis) => [data.amount, data.vendor, data.items!.length, data.receiptSummary!.paymentTotalSatang,
+  data.receiptSummary!.orderDiscountSatang, data.receiptSummary!.shippingFeeSatang, data.receiptSummary!.shippingDiscountSatang];
+const shopeeExpected = [2046, 'sunnyshop / Beta Official Shop / gammashop7', 9, 204600, 103800, 30600, 22000];
+const okData = (result: ApiResponse<ReceiptAnalysis>) => { assert.equal(result.ok, true, JSON.stringify(result)); return (result as ApiSuccess<ReceiptAnalysis>).data; };
+// sunnyshop prints no order total: its payment_total is null and only amount carries 543.
+const sunnyshopNoTotal = { ...shopee.sunnyshop, summary: { ...shopee.sunnyshop.summary, payment_total: null as unknown as string } };
+
+test('one JSON per store where only the first carries receipt_summary and the others put the amounts flat still adds up every store', () => {
+  const flat = (order: typeof shopee.beta) => JSON.stringify({ type: 'expense', date: '2026-12-10', amount: order.amount, vendor: order.vendor, category_id: 'hh_food', confidence: 0.9,
+    ...order.summary, items: order.items });
+  const data = okData(analyzeText([shopeeJson(sunnyshopNoTotal), flat(shopee.beta), flat(shopee.gammashop7)].join('\n')));
+  assert.deepEqual(shopeeTotals(data), shopeeExpected);
+  assert.equal(data.partialStores, undefined);
+});
+
+test('one JSON whose summary is the first store\'s and which lists each store\'s totals inside still adds up every store', () => {
+  const stores = [sunnyshopNoTotal, shopee.beta, shopee.gammashop7].map((order) => ({ store_name: order.vendor, amount: order.amount, receipt_summary: order.summary }));
+  const text = JSON.stringify({ type: 'expense', date: '2026-12-10', amount: 543, vendor: 'sunnyshop', category_id: 'hh_food', confidence: 0.9,
+    receipt_summary: { ...sunnyshopNoTotal.summary, coupon_scope: 'all_products', receipt_tax_mode: 'none' }, items: [...shopee.sunnyshop.items, ...shopee.beta.items, ...shopee.gammashop7.items], stores });
+  assert.deepEqual(shopeeTotals(okData(analyzeText(text))), shopeeExpected);
+});
+
+test('one JSON per store, sunnyshop without a printed total: its amount is its payment', () => {
+  assert.deepEqual(shopeeTotals(okData(analyzeText([sunnyshopNoTotal, shopee.beta, shopee.gammashop7].map((order) => shopeeJson(order)).join('\n')))), shopeeExpected);
+});
+
+test('the PR #128 shape (one JSON already added up for all stores) and a one-image receipt read as before', () => {
+  const merged = { amount: 2046, vendor: 'sunnyshop / Beta Official Shop / gammashop7', summary: { item_subtotal: '2998', order_discount: '1038', shipping_fee: '306', shipping_discount: '220', payment_total: '2046' },
+    items: [...shopee.sunnyshop.items, ...shopee.beta.items, ...shopee.gammashop7.items] };
+  assert.deepEqual(shopeeTotals(okData(analyzeText(shopeeJson(merged as unknown as typeof shopee.beta)))), shopeeExpected);
+  // One image: nothing is added, a missing payment total stays missing.
+  const one = subject({ content: [{ text: shopeeJson(sunnyshopNoTotal as unknown as typeof shopee.beta) }] });
+  const data = okData(one.context.analyzeReceipt({ base64: 'a', mimeType: 'image/jpeg', businessId: 'household' }));
+  assert.deepEqual([data.amount, data.vendor, data.items!.length, data.receiptSummary!.paymentTotalSatang, data.receiptSummary!.orderDiscountSatang], [543, 'sunnyshop', 6, null, 28500]);
+});
+
+// Reviewer findings on 3698f58: shapes the AI can plausibly return when sunnyshop prints no order total.
+test('nested stores: a store with neither total nor amount is worked out from its own summary; items inside the stores are kept', () => {
+  const noAmount = { ...sunnyshopNoTotal, amount: null as unknown as number };
+  const nested = (orders: (typeof shopee.beta)[], withItemsInside: boolean) => JSON.stringify({ type: 'expense', date: '2026-12-10', amount: null, vendor: 'sunnyshop', category_id: 'hh_food', confidence: 0.9,
+    ...(withItemsInside ? {} : { items: [...shopee.sunnyshop.items, ...shopee.beta.items, ...shopee.gammashop7.items] }),
+    stores: orders.map((order) => ({ store_name: order.vendor, amount: order.amount, receipt_summary: order.summary, ...(withItemsInside ? { items: order.items } : {}) })) });
+  assert.deepEqual(shopeeTotals(okData(analyzeText(nested([noAmount, shopee.beta, shopee.gammashop7], false)))), shopeeExpected);
+  assert.deepEqual(shopeeTotals(okData(analyzeText(nested([shopee.sunnyshop, shopee.beta, shopee.gammashop7], true)))), shopeeExpected);
+  // Split answers: the same store is worked out, not dropped with its items.
+  const data = okData(analyzeText([noAmount, shopee.beta, shopee.gammashop7].map((order) => shopeeJson(order)).join('\n')));
+  assert.deepEqual(shopeeTotals(data), shopeeExpected);
+  assert.equal(data.partialStores, undefined);
+});
+
+test('a store that cannot be worked out at all is still flagged, and a null order_discount falls back to receipt_discount', () => {
+  const unreadable = JSON.stringify({ type: 'expense', vendor: 'sunnyshop', amount: null, receipt_summary: { payment_total: null }, items: shopee.sunnyshop.items });
+  const nested = JSON.stringify({ type: 'expense', date: '2026-12-10', amount: null, category_id: 'hh_food', confidence: 0.9, items: [...shopee.beta.items, ...shopee.gammashop7.items],
+    stores: [JSON.parse(unreadable), { store_name: 'Beta Official Shop', receipt_summary: shopee.beta.summary }, { store_name: 'gammashop7', receipt_summary: shopee.gammashop7.summary }] });
+  const data = okData(analyzeText(nested));
+  assert.equal(data.partialStores, true);
+  assert.equal(data.amount, 1503);
+  const mixed = { ...shopee.sunnyshop, summary: { ...shopee.sunnyshop.summary, order_discount: null as unknown as string, receipt_discount: '285' } as typeof shopee.sunnyshop.summary };
+  assert.deepEqual(shopeeTotals(okData(analyzeText([mixed, shopee.beta, shopee.gammashop7].map((order) => shopeeJson(order)).join('\n')))), shopeeExpected);
+  // An amount written with a thousands separator is read, whatever the shape.
+  const merged = { amount: '2,046', vendor: 'sunnyshop / Beta Official Shop / gammashop7', summary: { item_subtotal: '2998', order_discount: '1038', shipping_fee: '306', shipping_discount: '220', payment_total: '2,046' },
+    items: [...shopee.sunnyshop.items, ...shopee.beta.items, ...shopee.gammashop7.items] };
+  assert.deepEqual(shopeeTotals(okData(analyzeText(shopeeJson(merged as unknown as typeof shopee.beta)))), shopeeExpected);
+});

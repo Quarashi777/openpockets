@@ -5,10 +5,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
 import type { AppServer } from './helpers/apps-script-env.ts';
-import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
 
 const SRC = path.resolve(import.meta.dirname, '../dist');
-const FILES = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'GeneralSettings.js', 'DateService.js', 'MasterService.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'ReceiptCalculation.js', 'ReceiptService.js', 'TransactionService.js'];
+const FILES = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'GeneralSettings.js', 'DateService.js', 'MasterService.js', 'SavingsService.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'ReceiptCalculation.js', 'ReceiptService.js', 'TransactionService.js'];
 
 // Like Apps Script: 'XXX' gives the zone's real offset (Z for UTC) so saved zones pass the Utilities check.
 function fakeOffset(date: Date, zone: string) {
@@ -23,8 +23,9 @@ type Methods = Record<string, (...args: unknown[]) => unknown>;
 function subject() {
   let held = false;
   let context: Context;
+  const spreadsheet = new FakeSpreadsheet();
   context = loadAppsScript(FILES.map((file) => path.join(SRC, file)), {
-    SpreadsheetApp: createSpreadsheetApp(new FakeSpreadsheet()),
+    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets: createSheetsService(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => context && context.currentEmail || 'owner@example.com' }) },
     Utilities: { formatDate: (date: Date, zone: string, pattern: string) => pattern === 'XXX' ? fakeOffset(date, zone) : '2026-10-19' },
     LockService: { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; } }) },
@@ -127,7 +128,7 @@ test('the server uses the saved timezone for today, timestamps and the receipt p
   s.context.receiptToday_();
   assert.deepEqual(zones, ['America/New_York']);
   assert.match((s.context.receiptUserPrompt_ as (categories: CategoryRow[], today: string, selectedBusinessId: string, timezone: string) => string)([], '2026-10-19', 'household', s.context.appTimezone_()), /Today's date is 2026-10-19 \(America\/New_York\)/);
-  const source = ['TransactionService.js', 'MasterService.js', 'ReceiptService.js'].map((name) => fs.readFileSync(path.join(SRC, name), 'utf8')).join(' ');
+  const source = ['TransactionService.js', 'MasterService.js', 'SavingsService.js', 'ReceiptService.js'].map((name) => fs.readFileSync(path.join(SRC, name), 'utf8')).join(' ');
   assert.doesNotMatch(source, /APP_TIMEZONE|'Asia\/Bangkok'/);
 });
 

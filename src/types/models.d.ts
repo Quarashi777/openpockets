@@ -4,7 +4,7 @@
 /** A cell as the code reads it: date cells are turned into their display text first (textForDateCells_). */
 type CellValue = string | number | boolean;
 
-type SheetName = 'transactions' | 'businesses' | 'categories' | 'users' | 'settings' | 'receipt_items' | 'receipts';
+type SheetName = 'transactions' | 'businesses' | 'categories' | 'users' | 'settings' | 'receipt_items' | 'receipts' | 'savings';
 
 type TransactionType = 'income' | 'expense';
 /** Stored as '' when no method was chosen. */
@@ -172,6 +172,40 @@ interface ReceiptItemRow {
   shippingEligible: boolean | '';
 }
 
+/** The kind of a savings row (docs/25-savings-design.md 25.3.2). M1 writes goal, deposit and withdraw; M3 writes link. */
+type SavingsKind = 'goal' | 'deposit' | 'withdraw' | 'link' | 'config' | 'opening';
+/** How a deposit or withdrawal was made: by hand, by the monthly auto savings, or by deleting its goal (returned to cash). */
+type SavingsSource = 'manual' | 'auto' | 'goal_close' | 'expense';
+
+/** Sheet "savings": goals and their passbook rows in one sheet, told apart by kind. Amounts are satang integers. */
+interface SavingsRow {
+  id: string;
+  businessId: string;
+  kind: SavingsKind;
+  goalId: string;
+  /** yyyy-MM-dd in the owner's timezone. */
+  date: string;
+  /** Always positive; kind tells a deposit from a withdrawal. */
+  amountSatang: Satang | '';
+  name: string;
+  /** '' when the goal has no target amount. */
+  targetAmountSatang: Satang | '';
+  /** yyyy-MM-dd, or '' when the goal has no due date. */
+  dueDate: string;
+  autoSharePct: number | '';
+  sortOrder: number | '';
+  source: SavingsSource | '';
+  withdrawId: string;
+  transactionId: string;
+  note: string;
+  settingsJson: string;
+  requestId: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  status: RowStatus;
+}
+
 interface SheetRowMap {
   transactions: TransactionRow;
   businesses: BusinessRow;
@@ -180,6 +214,7 @@ interface SheetRowMap {
   settings: SettingRow;
   receipt_items: ReceiptItemRow;
   receipts: ReceiptRow;
+  savings: SavingsRow;
 }
 
 /** What appendRow_ and updateRow_ write: some or all of a row's fields; null is written as an empty cell. */
@@ -209,6 +244,7 @@ interface DashboardContext {
   transactions: TransactionRow[];
   receiptItems: ReceiptItemRow[];
   settings?: SettingRow[];
+  savings?: SavingsRow[];
   /** Set when an authorize function is given; it runs right after the users range is read. */
   user?: AppUser;
 }
@@ -472,6 +508,9 @@ interface AiReceiptJson {
   date?: string | null;
   amount?: number | string | null;
   vendor?: string | null;
+  store_names?: unknown;
+  /** Set by the server when an answer split per store could not all be added up. */
+  partial_stores?: boolean;
   category_id?: string;
   confidence?: number | string;
   receipt_summary?: AiReceiptSummaryJson;

@@ -339,3 +339,48 @@ test('editing a saved one-business receipt and picking another business moves th
 test('a business picked while the saved receipt is still loading moves the receipt once its lines arrive', async () => {
   assert.deepEqual(await moveSavedReceipt(true), { lines: [['workshop', 'ws_materials']], rows: ['workshop'] });
 });
+
+// The three Shopee orders of 2026-12-12: the AI said mismatch (there is no one printed total) while the app's own check matches.
+const shopeeAnalysis = (extra: object = {}) => ({ ok: true, data: { type: 'expense', date: '2026-10-12', amount: 2046, vendor: 'sunnyshop / Beta Official Shop / gammashop7', categoryId: 'hh_food', confidence: 0.9, model: 'anthropic:claude-sonnet-5-5',
+  receiptSummary: { paymentTotalSatang: 204600, orderDiscountSatang: 103800, receiptDiscountSatang: 103800, shippingFeeSatang: 30600, shippingDiscountSatang: 22000, couponScope: 'all_products', receiptTaxSatang: 0, receiptTaxMode: 'none', receiptTaxScope: 'none', roundingSatang: 0, paymentStatus: 'confirmed' },
+  items: [13000, 13000, 13000, 13000, 13000, 13000, 199000, 13900, 8900].map((satang, index) => ({ lineNo: index + 1, name: 'สินค้า ' + (index + 1), quantity: 1, unitPriceSatang: satang, baseAmountSatang: satang, discountSatang: 0, taxSatang: 0, taxMode: 'none', businessId: 'household', categoryId: 'hh_food', finalAmountSatang: satang, orderDiscountEligible: true, shippingEligible: true, source: 'ai' })),
+  overlapCheck: { status: 'mismatch', suspectedLineNos: [], note: 'several orders' }, ...extra } });
+
+test('several stores: no red overlap warning when the app\'s own check matches; a partial read is warned about', async () => {
+  let reply: object = shopeeAnalysis();
+  const { page, browser, consoleErrors } = await openApp({ intercept: (name) => name === 'analyzeReceipt' ? reply : undefined });
+  try {
+    await page.evaluate(() => { crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000'; appState.businessId = 'household'; showManualForm(null); });
+    await pick(page, ['#f00', '#0f0', '#00f']);
+    await page.waitForFunction(() => receiptImageState && receiptImageState.analysisStatus === 'done');
+    assert.match((await page.textContent('#receipt-reconciliation'))!, /ยอดเงินตรงกับยอดชำระ/);
+    assert.equal(await page.isVisible('#receipt-overlap-warning'), false);
+    assert.equal(await page.inputValue('#form-vendor'), 'sunnyshop / Beta Official Shop / gammashop7');
+
+    reply = shopeeAnalysis({ partialStores: true });
+    await page.click('#receipt-previews .receipt-thumb:nth-child(3) .receipt-thumb-remove');
+    await page.waitForFunction(() => receiptImageState!.images!.length === 2 && receiptImageState!.analysisStatus === 'done');
+    assert.match((await page.textContent('#receipt-overlap-warning'))!, /อ่านได้เพียงบางร้าน/);
+    assert.deepEqual(consoleErrors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('several stores: when the app\'s own check does not match, the red overlap warning still shows', async () => {
+  const reply = shopeeAnalysis();
+  (reply.data.items[0] as { finalAmountSatang: number; baseAmountSatang: number; unitPriceSatang: number }).finalAmountSatang = 26000;
+  (reply.data.items[0] as { baseAmountSatang: number }).baseAmountSatang = 26000;
+  (reply.data.items[0] as { unitPriceSatang: number }).unitPriceSatang = 26000;
+  const { page, browser, consoleErrors } = await openApp({ intercept: (name) => name === 'analyzeReceipt' ? reply : undefined });
+  try {
+    await page.evaluate(() => { crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000'; appState.businessId = 'household'; showManualForm(null); });
+    await pick(page, ['#f00', '#0f0', '#00f']);
+    await page.waitForFunction(() => receiptImageState && receiptImageState.analysisStatus === 'done');
+    assert.match((await page.textContent('#receipt-reconciliation'))!, /ยอดรวมไม่ตรงกัน/);
+    assert.match((await page.textContent('#receipt-overlap-warning'))!, /ยอดรวมของสินค้าจากหลายรูปไม่ตรงกับยอดในใบเสร็จ/);
+    assert.deepEqual(consoleErrors, []);
+  } finally {
+    await browser.close();
+  }
+});

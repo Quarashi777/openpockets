@@ -7,7 +7,7 @@ const src = (name: string) => path.resolve(import.meta.dirname, '..', 'dist', na
 
 function subject() {
   const spreadsheet = new FakeSpreadsheet(); let email = 'owner@example.com'; let clock = 0;
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js'].map(src), {
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: () => email }) }, Sheets: createSheetsService(spreadsheet),
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: { getUuid: () => `id-${clock}`, formatDate: (_d: Date, _z: string, f: string) => f === 'yyyy-MM-dd' ? '2026-09-10' : `time-${++clock}` }
