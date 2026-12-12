@@ -8,6 +8,10 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+**Existing installs: after updating, run `runEnsureSchema` once from the Apps Script editor** (add the new files `SavingsService.js` and `ui/savings.html`). It adds the `savings` sheet to the data spreadsheet and changes no other sheet. See [docs/08](docs/08-setup-guide.md) (Japanese).
+
 ### Added
 
 - Savings (the เงินออม tab): goals, deposits and withdrawals with a passbook per goal, the month-end leftover saved automatically, opening cash per account, cash and savings balances on home, and savings rows in สรุป. A withdrawal can be recorded as expenses, and an expense can be paid from a goal (ใช้เงินออม). See [docs/25](docs/25-savings-design.md) (Japanese)
@@ -101,7 +105,8 @@ First public release.
 
 - Unused code (`normalizeDiscountSatang_`, `THAI_WEEKDAYS`)
 
-[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.3.0
 [0.2.1]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.1.0
