@@ -8,6 +8,24 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- Savings (the เงินออม tab): goals, deposits and withdrawals with a passbook per goal, the month-end leftover saved automatically, opening cash per account, cash and savings balances on home, and savings rows in สรุป. A withdrawal can be recorded as expenses, and an expense can be paid from a goal (ใช้เงินออม). See [docs/25](docs/25-savings-design.md) (Japanese)
+- The savings words are in the i18n dictionaries in English, Thai and Japanese
+- Existing installs run `runEnsureSchema` once from the editor after updating; it adds the `savings` sheet to the data spreadsheet and changes no other sheet. New installs get it from `setupOpenPockets`
+
+### Changed
+
+- The income-minus-expense label กำไรสุทธิ is now คงเหลือ ("Remaining" in English)
+- Receipts with several stores: the store names are joined, and the paid total, discounts and shipping add up over every store
+- Settings (owners only) moved to the gear at the top right, so the bottom menu holds home, รายการ, ＋ เพิ่ม, เงินออม and สรุป
+- Faster startup, settings and photo saves (fewer sheet reads and writes)
+
+### Fixed
+
+- iPhone: closing the keyboard brings the bottom bars back even if an input keeps the focus
+- Inputs no longer zoom the page on iPhone
+
 ## [0.2.1] - 2026-12-10
 
 ### Added

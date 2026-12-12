@@ -3,9 +3,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
 import { addWorkshop } from './helpers/workshop.ts';
-import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
 const src=(n: string)=>path.resolve(import.meta.dirname,'..','dist',n);
-function subject(){const spreadsheet=new FakeSpreadsheet();const c=loadAppsScript(['Config.js','SheetRepo.js','ApiResponse.js','AuthService.js','MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js','TransactionService.js','DashboardService.js'].map(src),{SpreadsheetApp:createSpreadsheetApp(spreadsheet),Session:{getActiveUser:()=>({getEmail:()=> 'owner@example.com'})},Utilities:{formatDate:()=> '2026-09-10',getUuid:()=> 'id'},Date});c.initializeSheets_();addWorkshop(c);c.updateRow_('businesses','workshop',{active:false});([
+function subject(){const spreadsheet=new FakeSpreadsheet();const c=loadAppsScript(['Config.js','SheetRepo.js','ApiResponse.js','AuthService.js','MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js','TransactionService.js','DashboardService.js'].map(src),{SpreadsheetApp:createSpreadsheetApp(spreadsheet),Sheets:createSheetsService(spreadsheet),Session:{getActiveUser:()=>({getEmail:()=> 'owner@example.com'})},Utilities:{formatDate:()=> '2026-09-10',getUuid:()=> 'id'},Date});c.initializeSheets_();addWorkshop(c);c.updateRow_('businesses','workshop',{active:false});([
 {id:'a',businessId:'household',type:'income',date:'2026-09-01',amount:1000,categoryId:'hh_salary',status:'active'},
 {id:'b',businessId:'household',type:'expense',date:'2026-09-02',amount:200,categoryId:'hh_food',status:'active'},
 {id:'c',businessId:'workshop',type:'income',date:'2026-09-03',amount:300,categoryId:'ws_sales',status:'active'},

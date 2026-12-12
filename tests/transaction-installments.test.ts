@@ -10,7 +10,7 @@ function subject(today: string) {
   const spreadsheet = new FakeSpreadsheet();
   const lock = { waitLock() {}, releaseLock() {} };
   let uuid = 0;
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js'].map(src), {
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'TransactionService.js'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: (): string => 'owner@example.com' }) },
     LockService: { getScriptLock: () => lock },

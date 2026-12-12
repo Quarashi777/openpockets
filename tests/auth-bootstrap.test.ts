@@ -3,7 +3,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
 import { addWorkshop } from './helpers/workshop.ts';
-import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
 import fs from 'node:fs';
 
 const src = (name: string) => path.resolve(import.meta.dirname, '..', 'dist', name);
@@ -12,11 +12,11 @@ function load(email: string) {
   const spreadsheet = new FakeSpreadsheet();
   let activeEmail = 'owner@example.com';
   const globals = {
-    SpreadsheetApp: createSpreadsheetApp(spreadsheet),
+    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets: createSheetsService(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => activeEmail }) },
     Utilities: { formatDate: () => '2026-09-10T12:00:00+07:00' }
   };
-  const files = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js']
+  const files = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js']
     .map(src).filter(fs.existsSync);
   const context = loadAppsScript(files, globals);
   if (typeof context.initializeSheets_ === 'function') { context.initializeSheets_(); addWorkshop(context); }

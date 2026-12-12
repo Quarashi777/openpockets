@@ -5,10 +5,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
 import type { AppServer } from './helpers/apps-script-env.ts';
-import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
 
 const SRC = path.resolve(import.meta.dirname, '../dist');
-const FILES = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'ReceiptCalculation.js', 'ReceiptService.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js'];
+const FILES = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'ReceiptCalculation.js', 'ReceiptService.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js'];
 
 function anthropicModel(id: string, overrides: object = {}) {
   return {
@@ -45,8 +45,9 @@ function subject(options: SubjectOptions = {}) {
   const pages = options.pages || [{ data: [anthropicModel('claude-sonnet-5-5', { created_at: '2026-09-01T00:00:00Z' }), anthropicModel('claude-sonnet-5', { created_at: '2026-05-01T00:00:00Z' })], has_more: false, last_id: 'claude-sonnet-5' }];
   let page = 0;
   let context: Context;
+  const spreadsheet = new FakeSpreadsheet();
   context = loadAppsScript(FILES.map((file) => path.join(SRC, file)), {
-    SpreadsheetApp: createSpreadsheetApp(new FakeSpreadsheet()),
+    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets: createSheetsService(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => context && context.currentEmail || 'owner@example.com' }) },
     Utilities: {
       formatDate: () => '2026-10-18',

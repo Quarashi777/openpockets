@@ -230,9 +230,9 @@ function prepareReceiptDetails_(payload: TransactionPayload): ReceiptDetail | nu
 }
 
 function replaceReceiptItems_(transactionId: string, detail: ReceiptDetail, now: string): void {
-  readAll_('receipt_items').filter((item) => item.transactionId === transactionId && item.status === 'active')
-    .forEach((item) => updateRow_('receipt_items', item.id, { status: 'deleted', updatedAt: now }));
-  detail.items.forEach((item) => appendRow_('receipt_items', Object.assign({}, item, {
+  updateRows_('receipt_items', readAll_('receipt_items').filter((item) => item.transactionId === transactionId && item.status === 'active')
+    .map((item) => ({ id: item.id, patch: { status: 'deleted' as const, updatedAt: now } })));
+  appendRows_('receipt_items', detail.items.map((item) => Object.assign({}, item, {
     id: Utilities.getUuid(), transactionId: transactionId, status: 'active' as const, createdAt: now, updatedAt: now
   })));
 }
@@ -322,7 +322,9 @@ function attachReceiptToTransaction_(current: TransactionRow, payload: Transacti
   const ids = businessIds.reduce((result: Record<string, string>, businessId) => { result[businessId] = businessId === keptBusinessId ? current.id : Utilities.getUuid(); return result; }, {});
   const written: { image: SavedReceiptImages | null; parent: boolean; children: string[]; items: string[]; retired: { id: string; updatedAt: string }[] } = { image: null, parent: false, children: [], items: [], retired: [] };
   try {
+    markSaveStage_('before_images');
     written.image = saveReceiptImages_(payload, receiptId);
+    markSaveStage_('images');
     const parent = receiptParentFields_(payload, detail, { id: receiptId, fileId: written.image.fileId, url: written.image.url }, { email: current.createdBy }, now);
     appendRow_('receipts', parent);
     written.parent = true;
@@ -330,11 +332,9 @@ function attachReceiptToTransaction_(current: TransactionRow, payload: Transacti
       appendRow_('transactions', Object.assign({ id: ids[businessId], createdAt: now }, receiptChildFields_(payload, detail, parent, businessId, groups[businessId], current.createdBy, now)));
       written.children.push(ids[businessId]);
     });
-    detail.items.forEach((item) => {
-      const id = Utilities.getUuid();
-      appendRow_('receipt_items', Object.assign({}, item, { id: id, transactionId: ids[item.businessId], receiptId: receiptId, status: 'active' as const, createdAt: now, updatedAt: now }));
-      written.items.push(id);
-    });
+    // Written in one call; the ids are kept for the cleanup only once the rows exist.
+    const itemRows = appendRows_('receipt_items', detail.items.map((item) => Object.assign({}, item, { id: Utilities.getUuid(), transactionId: ids[item.businessId], receiptId: receiptId, status: 'active' as const, createdAt: now, updatedAt: now })));
+    itemRows.forEach((row) => written.items.push(row.id));
     written.children.forEach((id) => updateRow_('transactions', id, { commitState: 'committed', updatedAt: now }));
     updateRow_('receipts', receiptId, { commitState: 'committed', updatedAt: now });
     // Items saved on this transaction before it had a receipt are replaced by the receipt's items.
@@ -373,7 +373,9 @@ function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDeta
   if (!parent) {
     const receiptId = Utilities.getUuid();
     try {
+      markSaveStage_('before_images');
       savedImage = saveReceiptImages_(payload, receiptId);
+      markSaveStage_('images');
       appendRow_('receipts', receiptParentFields_(payload, detail, { id: receiptId, fileId: savedImage.fileId, url: savedImage.url }, user, now));
       parent = findById_('receipts', receiptId) || undefined;
     } catch (error) {
@@ -409,13 +411,15 @@ function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDeta
     transactionIds.push(child.id);
   });
   existingChildren.filter((row) => !groups[row.businessId]).forEach((row) => updateRow_('transactions', row.id, { status: 'deleted', updatedAt: now }));
-  readAll_('receipt_items').filter((item) => item.receiptId === parent.id && item.status === 'active')
-    .forEach((item) => updateRow_('receipt_items', item.id, { status: 'deleted', updatedAt: now }));
-  detail.items.forEach((item) => {
+  // The line rows are read once and written together: one read and write per line took about 1 s each.
+  updateRows_('receipt_items', readAll_('receipt_items').filter((item) => item.receiptId === parent.id && item.status === 'active')
+    .map((item) => ({ id: item.id, patch: { status: 'deleted' as const, updatedAt: now } })));
+  appendRows_('receipt_items', detail.items.map((item) => {
     const childId = transactionIds[Object.keys(groups).indexOf(item.businessId)];
-    appendRow_('receipt_items', Object.assign({}, item, { id: Utilities.getUuid(), transactionId: childId, receiptId: parent.id, status: 'active' as const, createdAt: now, updatedAt: now }));
-  });
+    return Object.assign({}, item, { id: Utilities.getUuid(), transactionId: childId, receiptId: parent.id, status: 'active' as const, createdAt: now, updatedAt: now });
+  }));
   transactionIds.forEach((id) => updateRow_('transactions', id, { commitState: 'committed', updatedAt: now }));
+  markSaveStage_('rows');
   if (!deferCommit) updateRow_('receipts', parent.id, { commitState: 'committed', updatedAt: now });
   return { id: transactionIds[0], receiptId: parent.id, transactionIds: transactionIds };
 }
@@ -542,13 +546,48 @@ function validateTransactionPayload_(payload: TransactionPayload, keptDate?: str
   }
 }
 
+// Stage times of the save that is running, logged as one line to measure it later. No ids, names or amounts are logged.
+let saveTiming_: { fn: string; start: number; last: number; stages: Record<string, number> } | null = null;
+
+function markSaveStage_(stage: string): void {
+  if (!saveTiming_) return;
+  const now = Date.now();
+  saveTiming_.stages[stage] = (saveTiming_.stages[stage] || 0) + now - saveTiming_.last;
+  saveTiming_.last = now;
+}
+
+function withSaveTiming_<T>(fn: string, operation: () => T): T {
+  const start = Date.now();
+  saveTiming_ = { fn: fn, start: start, last: start, stages: {} };
+  try { return operation(); } finally {
+    markSaveStage_('rest');
+    const timing = saveTiming_;
+    saveTiming_ = null;
+    // Logging never changes the result of the save.
+    try { console.log(JSON.stringify({ event: 'save_timing', fn: timing!.fn, totalMs: Date.now() - timing!.start, stages: timing!.stages })); } catch (error) { /* no log */ }
+  }
+}
+
+// The sheets a save reads inside the lock, read there in one batchGet: the masters for the line checks, the request id
+// lookups and the rows a receipt edit replaces. A save without line items reads only what it uses.
+function saveSheetsInLock_(withItems: boolean): SheetName[] {
+  return withItems ? ['settings', 'businesses', 'categories', 'receipts', 'transactions', 'receipt_items'] : ['settings', 'transactions'];
+}
+
 function createTransaction(payload: TransactionPayload): ApiResponse<SavedTransaction> {
-  return apiCall_(function () {
+  return apiCall_(function () { return withSaveTiming_('createTransaction', function () {
+    // One batchGet for the identity and the payload checks before the lock, as reading them one by one took 4-5 s.
+    return withBatchReads_(['users', 'settings', 'businesses', 'categories'], function () {
     const user = requireUser_();
     validateTransactionPayload_(payload);
+    markSaveStage_('checks');
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
+    markSaveStage_('lock_wait');
     try {
+      const savingsGoal = payload.savingsGoalId ? requireSavingsGoalFor_(payload.savingsGoalId, payload) : null;
+      const saved = withBatchReads_(saveSheetsInLock_(Array.isArray(payload && payload.items)), function (): SavedTransaction {
+      markSaveStage_('read_in_lock');
       const detail = prepareReceiptDetails_(payload);
       if (detail) {
         // With installments the receipt stays pending, so nothing is listed until every installment is written;
@@ -573,7 +612,9 @@ function createTransaction(payload: TransactionPayload): ApiResponse<SavedTransa
       let receipt: SavedReceiptImages | null = null;
       if (!existing) {
         try {
+          markSaveStage_('before_images');
           if (payload.inputMethod === 'photo') receipt = saveReceiptImages_(payload, id);
+          markSaveStage_('images');
         appendRow_('transactions', {
         id: id,
         businessId: payload.businessId,
@@ -611,10 +652,17 @@ function createTransaction(payload: TransactionPayload): ApiResponse<SavedTransa
         updateRow_('transactions', id, { commitState: 'committed' });
       }
       return { id: id };
+      });
+      if (savingsGoal) {
+        relinkSavings_(saved.transactionIds || [saved.id], savingsGoal, user);
+        markSaveStage_('savings');
+      }
+      return saved;
     } finally {
       lock.releaseLock();
     }
-  });
+    });
+  }); });
 }
 
 // Checks an edit of a saved receipt's images: keep lists file ids already on the receipt (in the order to show them),
@@ -661,19 +709,26 @@ function getTransactionDetail(id: string): ApiResponse<TransactionDetail> {
 }
 
 function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<SavedTransaction> {
-  return apiCall_(function () {
+  return apiCall_(function () { return withSaveTiming_('updateTransaction', function () {
     const user = requireUser_();
     patch = patch || {} as TransactionPatch;
-    const allowed = ['businessId', 'type', 'date', 'amount', 'categoryId', 'vendor', 'note', 'paymentMethod', 'receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths'];
+    const allowed = ['businessId', 'type', 'date', 'amount', 'categoryId', 'vendor', 'note', 'paymentMethod', 'receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths', 'savingsGoalId'];
+    // ใช้เงินออม: an edit that sends savingsGoalId makes the expense's links again ('' removes them); without it they stay.
+    const relinks = Object.prototype.hasOwnProperty.call(patch, 'savingsGoalId');
+    let savingsGoal: SavingsRow | null = null;
     const keys = Object.keys(patch).filter((key) => key !== 'expectedUpdatedAt');
     if (patch.image || patch.images) allowed.push('image', 'images', 'aiConfidence', 'aiModel');
     if (patch.receiptImages) allowed.push('receiptImages');
     if (!patch.expectedUpdatedAt || keys.some((key) => allowed.indexOf(key) === -1)) {
       throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     }
+    markSaveStage_('checks');
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
+    markSaveStage_('lock_wait');
     try {
+      const saved = withBatchReads_(saveSheetsInLock_(true), function (): SavedTransaction {
+      markSaveStage_('read_in_lock');
       // A missing row is rejected by requireCommittedTransaction_ (or has no pending parent to resume) before it is used.
       const current = findById_('transactions', id)!;
       const pendingParent = current && current.receiptId ? findById_('receipts', current.receiptId) : null;
@@ -686,6 +741,9 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
       if (parent && !isInstallment_(current)) current.updatedAt = parent.updatedAt;
       if (current.updatedAt !== patch.expectedUpdatedAt) throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
       if (isInstallment_(current) && hasInstallments_(patch)) throw appError_('VALIDATION_ERROR', 'รายการนี้แบ่งผ่อนชำระแล้ว');
+      if (relinks && patch.savingsGoalId) {
+        savingsGoal = requireSavingsGoalFor_(patch.savingsGoalId, Object.assign({}, current, patch, { installmentMonths: isInstallment_(current) ? current.installmentMonths : patch.installmentMonths }));
+      }
       // Receipts of installment rows are read-only, so a split amount is never recalculated from the line items.
       if (isInstallment_(current) && (patch.image || patch.images || patch.receiptImages || Array.isArray(patch.items))) {
         throw appError_('VALIDATION_ERROR', 'รายการผ่อนชำระนี้แก้ไขใบเสร็จไม่ได้');
@@ -711,7 +769,9 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
         let replaced: SavedReceipt;
         const receiptFiles = imageEdit ? { fileId: '', url: '', written: false } : null;
         try {
+          markSaveStage_('before_images');
           if (imageEdit && imageEdit.add.length) added = saveReceiptImages_({ businessId: merged.businessId, date: merged.date, images: imageEdit.add }, parent.id);
+          markSaveStage_('images');
           if (receiptFiles) {
             receiptFiles.fileId = imageEdit!.keep.map((image) => image.fileId).concat(added ? added.files.map((image) => image.fileId) : []).join(',');
             receiptFiles.url = imageEdit!.keep.map((image) => image.url).concat(added ? added.files.map((image) => image.url) : []).join(',');
@@ -725,7 +785,7 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
         if (hasInstallments_(merged)) splitIntoInstallments_(replaced.transactionIds, merged.installmentMonths, merged.note);
         return replaced;
       }
-      const changes = keys.filter((key) => ['receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths'].indexOf(key) < 0)
+      const changes = keys.filter((key) => ['receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths', 'savingsGoalId'].indexOf(key) < 0)
         .reduce((result: RowPatch<TransactionRow>, key) => { (result as Record<string, unknown>)[key] = merged[key as keyof typeof merged]; return result; }, {});
       changes.updatedAt = Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX");
       if (detail) {
@@ -735,10 +795,16 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
       } else updateRow_('transactions', id, changes);
       if (hasInstallments_(merged)) changes.updatedAt = splitIntoInstallments_([id], merged.installmentMonths, merged.note);
       return { id: id, updatedAt: changes.updatedAt };
+      });
+      if (relinks && (savingsGoal || savingsSheetExists_())) {
+        relinkSavings_(saved.transactionIds || [saved.id], savingsGoal, user);
+        markSaveStage_('savings');
+      }
+      return saved;
     } finally {
       lock.releaseLock();
     }
-  });
+  }); });
 }
 
 function deleteTransaction(id: string, expectedUpdatedAt: string): ApiResponse<{ id: string }> {
@@ -763,6 +829,7 @@ function deleteTransaction(id: string, expectedUpdatedAt: string): ApiResponse<{
       readAll_('receipt_items').filter((item) => transactionIds.indexOf(item.transactionId) >= 0 && item.status === 'active')
         .forEach((item) => updateRow_('receipt_items', item.id, { status: 'deleted', updatedAt: updatedAt }));
       if (parent) updateRow_('receipts', parent.id, { status: 'deleted', commitState: 'committed', updatedAt: updatedAt });
+      if (savingsSheetExists_()) relinkSavings_(transactionIds, null, user);
       return { id: id };
     } finally {
       lock.releaseLock();

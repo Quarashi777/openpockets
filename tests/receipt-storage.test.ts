@@ -27,7 +27,7 @@ function subject(consoleOverride?: ConsoleMock) {
   const spreadsheet = new FakeSpreadsheet(); const drive: FakeDrive = { sequence: 0, byId: {} }; const root = new Folder('root', 'receipts', drive); drive.byId.root = root; let uuid = 0;
   spreadsheet.getId = () => 'receipt-test-sheet';
   const Sheets = { Spreadsheets: { Values: { batchGet(_id: string, options: { ranges: string[] }) { return { valueRanges: options.ranges.map((range) => ({ range, values: spreadsheet.getSheetByName(range.match(/'([^']+)'/)![1])!.values })) }; } } } };
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js', 'ReceiptService.js'].map(src), {
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js', 'ReceiptService.js'].map(src), {
     SpreadsheetApp: createSpreadsheetApp(spreadsheet), Session: { getActiveUser: () => ({ getEmail: (): string => 'owner@example.com' }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, DriveApp: { getFolderById: (id: string) => drive.byId[id] } as FakeDriveApp,
     Utilities: { getUuid: () => `uuid-${++uuid}`, formatDate: (_date: Date, _tz: string, format: string): string => format === 'yyyy-MM-dd' ? '2026-09-10' : '2026-09-10T12:00:00+07:00', newBlob: (bytes: unknown, mime: string, name: string) => ({ bytes, mime, name }), base64Decode: (value: string) => value }, Date, Sheets,
@@ -134,13 +134,14 @@ test('failed shared edit resumes only with its complete payload and original ver
   const originalVersion = context.findById_('receipts', saved.receiptId)!.updatedAt;
   context.Utilities.formatDate = (_date, _tz, format) => format === 'yyyy-MM-dd' ? '2026-09-10' : '2026-09-10T12:01:00+07:00';
   const patch: TransactionPatch = { businessId: 'workshop', type: 'expense', date: photo.date, amount: 107, categoryId: 'ws_materials', vendor: 'edited', note: '', paymentMethod: 'cash', expectedUpdatedAt: originalVersion, receiptSummary: detailedPhoto.receiptSummary, items: [{ ...detailedPhoto.items[0], businessId: 'workshop', categoryId: 'ws_materials' }] };
-  const append = context.appendRow_;
-  context.appendRow_ = (sheet, row) => { if (sheet === 'receipt_items') throw new Error('interrupted edit'); return append(sheet, row); };
+  // The line rows are written together (appendRows_), so the edit is interrupted there.
+  const append = context.appendRows_;
+  context.appendRows_ = (sheet, rows) => { if (sheet === 'receipt_items') throw new Error('interrupted edit'); return append(sheet, rows); };
   assert.equal(context.updateTransaction(saved.id, patch).ok, false);
   assert.equal(context.findById_('receipts', saved.receiptId)!.updatedAt, originalVersion);
   assert.equal((context.getTransactionDetail(saved.id) as ApiFailure).error?.code, 'NOT_FOUND');
   assert.equal((context.updateTransaction(saved.id, { note: 'partial', expectedUpdatedAt: originalVersion }) as ApiFailure).error?.code, 'NOT_FOUND');
-  context.appendRow_ = append;
+  context.appendRows_ = append;
   const resumed = context.updateTransaction(saved.id, patch);
   assert.equal(resumed.ok, true);
   assert.equal(context.readAll_('transactions').filter(row => row.status === 'active').length, 1);
@@ -626,11 +627,11 @@ test('mixed receipt totals agree for each business, ALL, categories and profit l
 
 test('failed item save stays pending and same request resumes without duplicate image or transaction', () => {
   const { context, root } = subject();
-  const originalAppend = context.appendRow_;
+  const originalAppend = context.appendRows_;
   let failOnce = true;
-  context.appendRow_ = (sheet, row) => {
+  context.appendRows_ = (sheet, rows) => {
     if (sheet === 'receipt_items' && failOnce) { failOnce = false; throw new Error('item failed'); }
-    return originalAppend(sheet, row);
+    return originalAppend(sheet, rows);
   };
 
   const failed = context.createTransaction(detailedPhoto);
@@ -748,8 +749,8 @@ test('a failed image upload while adding a receipt leaves the transaction and re
 test('a sheet failure after the upload trashes the image and leaves the transaction unchanged', () => {
   const { context, root } = subject(silentConsole);
   const before = savedManual(context);
-  const original = context.appendRow_;
-  context.appendRow_ = (sheet, row) => { if (sheet === 'receipt_items') throw new Error('sheet down'); return original(sheet, row); };
+  const original = context.appendRows_;
+  context.appendRows_ = (sheet, rows) => { if (sheet === 'receipt_items') throw new Error('sheet down'); return original(sheet, rows); };
   const result = context.updateTransaction(before.id, addReceiptPatch(before));
   assert.equal(result.ok, false);
   assert.deepEqual(context.findById_('transactions', before.id), before);

@@ -2,10 +2,9 @@ function createInitialState(today: string): ClientAppState {
   return { businessId: 'ALL', range: 'day', anchorDate: today, profitMonth: today.slice(0, 7), profitView: 'summary', screen: 'dashboard', loading: false, error: null };
 }
 
+// Settings is the gear in the top bar (owner only, as before), not a bottom tab.
 function navigationForRole(role: string) {
-  const items = ['หน้าหลัก', 'รายการ', 'สรุป'];
-  if (role === 'owner') items.push('ตั้งค่า');
-  return items;
+  return ['หน้าหลัก', 'รายการ', 'เงินออม', 'สรุป'];
 }
 
 function settingsSections() { return ['general', 'ai', 'businesses', 'categories', 'users']; }
@@ -93,7 +92,8 @@ function emptyResponseFailure() {
 var apiRequestTimeoutMs = 30000;
 
 // Settings writes are included because the list shows business, category and user names.
-var transactionWriteApis = ['createTransaction', 'updateTransaction', 'deleteTransaction', 'createBusiness', 'archiveBusiness', 'createCategory', 'updateCategory', 'archiveCategory', 'createUser', 'updateUser'];
+var transactionWriteApis = ['createTransaction', 'updateTransaction', 'deleteTransaction', 'createBusiness', 'archiveBusiness', 'createCategory', 'updateCategory', 'archiveCategory', 'createUser', 'updateUser', 'createSavingsGoal', 'deleteSavingsGoal', 'createSavingsEntry', 'setOpeningCash'];
+var balanceWriteApis = ['deleteSavingsGoal', 'createSavingsEntry', 'setOpeningCash'];
 
 // The result is the function's ApiResponse; transport failures and timeouts come back as an ok:false response too.
 function apiRequest<K extends keyof ClientApi>(name: K, args?: Parameters<ClientApi[K]>, timeoutMs?: number): Promise<ReturnType<ClientApi[K]>> {
@@ -102,6 +102,8 @@ function apiRequest<K extends keyof ClientApi>(name: K, args?: Parameters<Client
   }).catch(function (error) { return apiFailureResponse(error) as ReturnType<ClientApi[K]>; });
   // Any settled write drops the stored lists, even a failed one: a lost response may still have changed the sheet.
   if (transactionWriteApis.indexOf(name) >= 0) call.then(function () { transactionCache.clear(); dashboardCache.clear(); receiptImageCache = {}; });
+  // These change the home balances (K8) from another screen, so home reads them again on return.
+  if (balanceWriteApis.indexOf(name) >= 0) call.then(function () { if (appState.screen !== 'dashboard') dashboardStale = true; });
   if (!timeoutMs) return call;
   return new Promise<ReturnType<ClientApi[K]>>(function (resolve) {
     const timer = setTimeout(function () { resolve(({ ok: false, error: { code: 'TIMEOUT', message: 'ใช้เวลานานเกินไป' } }) as ReturnType<ClientApi[K]>); }, timeoutMs);
@@ -233,11 +235,12 @@ function showDashboardError(message: string) {
 
 function renderNavigation() {
   const nav = document.getElementById('bottom-nav'); nav!.textContent = '';
-  const screens = ['dashboard', 'transactions', 'profit', 'settings'];
+  const screens = ['dashboard', 'transactions', 'savings', 'profit'];
+  document.getElementById('settings-gear')!.hidden = bootstrapData!.user.role !== 'owner';
   navigationForRole(bootstrapData!.user.role).forEach(function (label, index) {
     const button = document.createElement('button'); button.textContent = label; button.dataset.screen = screens[index];
     nav!.appendChild(button);
-    button.addEventListener('click', function () { if (index === 0) showScreen('dashboard'); else if (index === 1) showScreen('transactions'); else if (index === 2) showScreen('profit'); else if(index===3)showScreen('settings'); });
+    button.addEventListener('click', function () { showScreen(screens[index]); });
     if (index === 1) {
       const add = document.createElement('button'); add.id = 'bottom-add-transaction'; add.className = 'nav-add'; add.type = 'button'; add.textContent = '＋ เพิ่ม'; add.setAttribute('aria-label', 'เพิ่มรายการ');
       add.addEventListener('click', function () { showManualForm(null); }); nav!.appendChild(add);
@@ -248,7 +251,7 @@ function renderNavigation() {
 
 function updateNavigationState_() {
   const activeScreen = appState.screen === 'form' || appState.screen === 'saved' ? 'transactions' : appState.screen;
-  document.querySelectorAll('#bottom-nav button').forEach(function (button) {
+  document.querySelectorAll('#bottom-nav button, #settings-gear').forEach(function (button) {
     if ((button as HTMLElement).dataset.screen === activeScreen) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
@@ -262,6 +265,7 @@ function showScreen(screen: string) {
   document.getElementById('transactions-screen')!.hidden = screen !== 'transactions';
   document.getElementById('transaction-form-screen')!.hidden = screen !== 'form';
   document.getElementById('transaction-saved-screen')!.hidden = screen !== 'saved';
+  document.getElementById('savings-screen')!.hidden = screen !== 'savings';
   document.getElementById('profit-screen')!.hidden = screen !== 'profit';
   document.getElementById('settings-screen')!.hidden = screen !== 'settings';
   updateNavigationState_();
@@ -270,6 +274,7 @@ function showScreen(screen: string) {
   if (screen !== 'dashboard' && dashboardRequestScheduler.cancel()) { dashboardStale = true; clearDashboardStatus(); }
   if (screen === 'dashboard' && dashboardStale) { dashboardStale = false; loadDashboard(); }
   if (screen === 'transactions') loadTransactions();
+  if (screen === 'savings') openSavingsScreen();
   if (screen === 'profit') loadProfitLoss();
   if (screen === 'settings') loadSettings();
 }
@@ -446,10 +451,14 @@ function isKeyboardField_(element: Element | null){return Boolean(element)&&/^(T
 // code (a re-render, the end of an analysis) opens none, so it must not hide the bars (#111).
 var typedField_: Element | null=null;
 var lastUserInputAt_=0;
-function syncFormFieldFocus_(){const active=document.activeElement;if(active!==typedField_)typedField_=null;document.getElementById('app')!.classList.toggle('form-field-focused',appState.screen==='form'&&Boolean(typedField_)&&isKeyboardField_(active)&&document.getElementById('transaction-form')!.contains(active));}
-function initializeFormFieldFocus_(){const form=document.getElementById('transaction-form');let pending: ReturnType<typeof setTimeout> | null=null;['pointerdown','pointerup','touchstart','touchend','keydown'].forEach(function(name){document.addEventListener(name,function(){lastUserInputAt_=Date.now();},true);});form!.addEventListener('focusin',function(event){clearTimeout(pending as number | undefined);const target=event.target as Element;typedField_=isKeyboardField_(target)&&(Date.now()-lastUserInputAt_<1000||Boolean(typedField_))?target:null;syncFormFieldFocus_();});/* WebKit sends no focusout when a re-render removes the focused field. */new MutationObserver(syncFormFieldFocus_).observe(document.getElementById('receipt-details')!,{childList:true,subtree:true});/* The delay lets focus land on the next field first, so moving between fields never shows the bars. */form!.addEventListener('focusout',function(){clearTimeout(pending as number | undefined);pending=setTimeout(syncFormFieldFocus_,100);});}
+/* iOS Safari can keep a field focused after its keyboard is closed (Done, a swipe), so focus alone does not mean the keyboard is out.
+   The keyboard shows as a visualViewport shorter than the tallest height seen at this width. Without visualViewport, focus decides as before. */
+let keyboardBaseline_={width:0,height:0};
+function keyboardOpen_(){const viewport=window.visualViewport;if(!viewport)return true;const width=Math.round(viewport.width);if(width!==keyboardBaseline_.width)keyboardBaseline_={width:width,height:viewport.height};if(viewport.height>keyboardBaseline_.height)keyboardBaseline_.height=viewport.height;return viewport.height<keyboardBaseline_.height-150;}
+function syncFormFieldFocus_(){const active=document.activeElement;if(active!==typedField_)typedField_=null;const open=keyboardOpen_();document.getElementById('app')!.classList.toggle('form-field-focused',appState.screen==='form'&&Boolean(typedField_)&&isKeyboardField_(active)&&document.getElementById('transaction-form')!.contains(active)&&open);}
+function initializeFormFieldFocus_(){const form=document.getElementById('transaction-form');let pending: ReturnType<typeof setTimeout> | null=null;['pointerdown','pointerup','touchstart','touchend','keydown'].forEach(function(name){document.addEventListener(name,function(){lastUserInputAt_=Date.now();},true);});form!.addEventListener('focusin',function(event){clearTimeout(pending as number | undefined);const target=event.target as Element;typedField_=isKeyboardField_(target)&&(Date.now()-lastUserInputAt_<1000||Boolean(typedField_))?target:null;syncFormFieldFocus_();});/* WebKit sends no focusout when a re-render removes the focused field. */new MutationObserver(syncFormFieldFocus_).observe(document.getElementById('receipt-details')!,{childList:true,subtree:true});/* The delay lets focus land on the next field first, so moving between fields never shows the bars. */form!.addEventListener('focusout',function(){clearTimeout(pending as number | undefined);pending=setTimeout(syncFormFieldFocus_,100);});/* The keyboard opening or closing resizes the visual viewport. */if(window.visualViewport){keyboardOpen_();window.visualViewport.addEventListener('resize',syncFormFieldFocus_);}}
 function refreshFormCategories(){const select=document.getElementById('form-category');const selected=(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;select!.textContent='';const blank=document.createElement('option');blank.value='';blank.textContent='กรุณาเลือก';select!.appendChild(blank);categoriesForForm(bootstrapData!.categories,formValue('form-business'),formValue('form-type')).forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;select!.appendChild(option);});(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=selected;}
-function showManualForm(item: ClientTransaction | null){formGeneration+=1;setSavedReceiptLoad_('');savedReceiptItem=null;if(typeof clearReceiptImage==='function')clearReceiptImage();document.getElementById('form-errors')!.hidden=true;clearSaveFailure();markPaymentMissing(false);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=false;document.getElementById('form-save')!.textContent='บันทึก';editingTransaction=item||null;if(!item)draftRequestId=draftRequestIdFor(null,function(){return crypto.randomUUID();});showScreen('form');const business=document.getElementById('form-business');business!.textContent='';const hasBusinesses=bootstrapData!.businesses.length>0;(business! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=!hasBusinesses;if(!hasBusinesses){const empty=document.createElement('option');empty.value='';empty.textContent='กรุณาลงทะเบียนบัญชีในหน้าตั้งค่า';empty.disabled=true;business!.appendChild(empty);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=true;}bootstrapData!.businesses.forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;business!.appendChild(option);});(document.getElementById('form-type')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.type:'expense';(business! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.businessId:(bootstrapData!.businesses.some(function(entry){return entry.id===appState.businessId;})?appState.businessId:(hasBusinesses?bootstrapData!.businesses[0].id:''));(document.getElementById('form-date')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.date:todayInAppTimezone();(document.getElementById('form-amount')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(item?item.amount:'') as string;(document.getElementById('form-vendor')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.vendor:'';(document.getElementById('form-payment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.paymentMethod:'';(document.getElementById('form-note')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.note:'';(document.getElementById('form-installment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='no';(document.getElementById('form-installment-months')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='';refreshInstallmentFields();renderInstallmentReceipt(item);refreshFormCategories();(document.getElementById('form-category')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.categoryId:'';document.getElementById('form-delete')!.hidden=!item;document.getElementById('form-title')!.textContent=item?'แก้ไขรายการ':'เพิ่มรายการ';renderFormChoices();}
+function showManualForm(item: ClientTransaction | null){formGeneration+=1;setSavedReceiptLoad_('');savedReceiptItem=null;if(typeof clearReceiptImage==='function')clearReceiptImage();document.getElementById('form-errors')!.hidden=true;clearSaveFailure();markPaymentMissing(false);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=false;document.getElementById('form-save')!.textContent='บันทึก';editingTransaction=item||null;if(!item)draftRequestId=draftRequestIdFor(null,function(){return crypto.randomUUID();});showScreen('form');const business=document.getElementById('form-business');business!.textContent='';const hasBusinesses=bootstrapData!.businesses.length>0;(business! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=!hasBusinesses;if(!hasBusinesses){const empty=document.createElement('option');empty.value='';empty.textContent='กรุณาลงทะเบียนบัญชีในหน้าตั้งค่า';empty.disabled=true;business!.appendChild(empty);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=true;}bootstrapData!.businesses.forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;business!.appendChild(option);});(document.getElementById('form-type')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.type:'expense';(business! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.businessId:(bootstrapData!.businesses.some(function(entry){return entry.id===appState.businessId;})?appState.businessId:(hasBusinesses?bootstrapData!.businesses[0].id:''));(document.getElementById('form-date')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.date:todayInAppTimezone();(document.getElementById('form-amount')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(item?item.amount:'') as string;(document.getElementById('form-vendor')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.vendor:'';(document.getElementById('form-payment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.paymentMethod:'';(document.getElementById('form-note')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.note:'';(document.getElementById('form-installment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='no';(document.getElementById('form-installment-months')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='';refreshInstallmentFields();renderInstallmentReceipt(item);refreshFormCategories();(document.getElementById('form-category')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.categoryId:'';document.getElementById('form-delete')!.hidden=!item;document.getElementById('form-title')!.textContent=item?'แก้ไขรายการ':'เพิ่มรายการ';renderFormChoices();if(typeof loadSavingsUse==='function')loadSavingsUse(item?item.id:'');}
 function renderSavedTransaction(target: { id: string; businessId: string; date: string; amount: number }){const business=bootstrapData!.businesses.find(function(item){return item.id===target.businessId;});document.getElementById('saved-transaction-summary')!.textContent=target.date+' · '+(business?business.nameTh:target.businessId)+' · '+formatMoney(target.amount);}
 // Drive file links (…/file/d/<id>/view or ?id=<id>) open a viewer page; the thumbnail endpoint returns the image itself.
 // Saved images come through getReceiptImage: iOS blocks the third-party Google cookies a direct drive.google.com image needs.
@@ -493,10 +502,11 @@ async function submitManualForm(event: Event | { preventDefault(): void }){
       if(receiptImageState&&receiptImageState.base64&&!receiptImageState.existingReceiptId){receiptImagePayload_(patch,receiptNewImages_(receiptImageState) as ReceiptImage[]);if(receiptImageState.analysis){patch.aiConfidence=receiptImageState.analysis.confidence;patch.aiModel=receiptImageState.analysis.model||'';}}
       /* Saved receipt: send the kept file ids in order and the new images that follow them, only when they changed. */
       if(receiptImageState&&receiptImageState.existingReceiptId&&receiptImageState.imagesChanged)patch.receiptImages={keep:receiptImages_(receiptImageState).filter(function(image){return image.fileId;}).map(function(image){return image.fileId!;}),add:receiptNewImages_(receiptImageState) as ReceiptImage[]};
+      if(typeof savingsUsePayload==='function')Object.assign(patch,savingsUsePayload(true));
       saveStage='NETWORK_ERROR';result=await apiRequest('updateTransaction',[editingTransaction.id,patch]);
     }else{
       draftRequestId=draftRequestIdFor(draftRequestId,function(){return crypto.randomUUID();});let payload=buildManualPayload(form,draftRequestId!);
-      if(typeof attachReceiptPayload==='function')payload=attachReceiptPayload(payload,receiptImageState) as TransactionPayload;saveStage='NETWORK_ERROR';result=await apiRequest('createTransaction',[payload]);
+      if(typeof attachReceiptPayload==='function')payload=attachReceiptPayload(payload,receiptImageState) as TransactionPayload;if(typeof savingsUsePayload==='function')Object.assign(payload,savingsUsePayload(false));saveStage='NETWORK_ERROR';result=await apiRequest('createTransaction',[payload]);
     }
     if(!result||!result.ok){const failure=renderSaveFailure(result&&result.error);button.textContent=failure.retryable?'บันทึกไม่สำเร็จ — ลองอีกครั้ง':'บันทึก';return;}
     saveStage='CLIENT_RESPONSE_ERROR';if(editingTransaction){button.textContent='บันทึกสำเร็จ';showScreen('dashboard');await loadDashboard();return;}
@@ -534,6 +544,7 @@ function renderDashboard(data: Dashboard) {
   document.getElementById('summary-income')!.textContent = formatMoney(data.summary.income);
   document.getElementById('summary-expense')!.textContent = formatMoney(data.summary.expense);
   const net = document.getElementById('summary-net'); net!.textContent = formatMoney(data.summary.net); net!.className = data.summary.net >= 0 ? 'income' : 'expense';
+  renderDashboardBalances(data);
   const recent = document.getElementById('recent-list'); recent!.textContent = '';
   data.recent.forEach(function (item) {
     recent!.appendChild(transactionRowElement(item));
@@ -603,6 +614,7 @@ function reloadCurrentScreen(periodChanged: boolean) {
   if (appState.screen === 'dashboard') scheduleDashboard();
   else if (appState.screen === 'transactions') { dashboardStale = true; loadTransactions(); }
   else if (appState.screen === 'profit') { dashboardStale = true; if (!periodChanged) loadProfitLoss(); }
+  else if (appState.screen === 'savings') { dashboardStale = true; if (!periodChanged) openSavingsScreen(); }
   else dashboardStale = true;
 }
 
@@ -617,7 +629,9 @@ function scheduleDashboard() {
 async function startApp() {
   document.getElementById('add-transaction')!.hidden = true;
   setStatus('loading', 'กำลังโหลดข้อมูล...');
-  const result = await apiRequest('getBootstrap');
+  // One call brings the masters and the first home data, read in one batchGet.
+  const requested = { businessId: appState.businessId, range: appState.range, anchorDate: todayInAppTimezone() };
+  const result = await apiRequest('getBootstrap', [{ dashboard: requested }]);
   if (!result.ok) { showStartupError(result.error); return; }
   document.getElementById('dashboard')!.hidden = false;
   document.getElementById('add-transaction')!.hidden = false;
@@ -625,13 +639,25 @@ async function startApp() {
   if (typeof setLanguage === 'function') setLanguage(result.data.language);
   // The page started on the default timezone's today; start again on the owner's.
   appState.anchorDate = todayInAppTimezone(); syncListDatesToPeriod(); applyCurrencyToForm();
-  renderNavigation(); renderTabs(); await loadDashboard();
+  renderNavigation(); renderTabs();
+  // The home data asked for with the default timezone's today serves only if the owner's today is the same day.
+  const startup = result.data.dashboard;
+  if (startup && startup.params.anchorDate === appState.anchorDate && startup.params.businessId === appState.businessId && startup.params.range === appState.range) applyStartupDashboard(startup);
+  else await loadDashboard();
+}
+
+// Shows the home data getBootstrap carried the way loadDashboard shows a response, and keeps it for a later visit.
+function applyStartupDashboard(startup: NonNullable<Bootstrap['dashboard']>) {
+  dashboardCache.set(dashboardCacheKey(startup.params), startup.data, dashboardCache.generation());
+  if (!canApplyDashboardResponse(appState.screen)) { dashboardStale = true; return; }
+  appState.loading = false; appState.error = null; renderDashboard(startup.data);
 }
 
 function showStartupError(error: unknown) {
   document.getElementById('dashboard')!.hidden = true;
   document.getElementById('add-transaction')!.hidden = true;
   document.getElementById('bottom-nav')!.textContent = '';
+  document.getElementById('settings-gear')!.hidden = true;
   const status = document.getElementById('status');
   status!.hidden = false; status!.dataset.kind = 'error'; status!.textContent = error && (error as Error).message ? (error as Error).message : 'ไม่สามารถเริ่มแอปได้ กรุณาลองอีกครั้ง';
   const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'ลองอีกครั้ง';
@@ -643,10 +669,10 @@ if (typeof document !== 'undefined') {
     syncListDatesToPeriod();
     document.getElementById('apply-filters')!.addEventListener('click', applyListFilters);
     document.getElementById('add-transaction')!.addEventListener('click', function(){showManualForm(null);});
-    initializeFormFieldFocus_();document.getElementById('transaction-form')!.addEventListener('change',renderFormChoices);document.getElementById('form-date-today')!.addEventListener('click',function(){setFormFieldValue('form-date',todayInAppTimezone());});document.getElementById('form-date-yesterday')!.addEventListener('click',function(){setFormFieldValue('form-date',yesterdayOf(todayInAppTimezone()));});
+    initializeFormFieldFocus_();document.getElementById('transaction-form')!.addEventListener('change',renderFormChoices);if(typeof renderSavingsUse==='function'){document.getElementById('transaction-form')!.addEventListener('change',renderSavingsUse);document.getElementById('transaction-form')!.addEventListener('input',renderSavingsUse);}document.getElementById('form-date-today')!.addEventListener('click',function(){setFormFieldValue('form-date',todayInAppTimezone());});document.getElementById('form-date-yesterday')!.addEventListener('click',function(){setFormFieldValue('form-date',yesterdayOf(todayInAppTimezone()));});
     document.getElementById('form-business')!.addEventListener('change',refreshFormCategories);if(typeof moveReceiptToSelectedBusiness_==='function')document.getElementById('form-business')!.addEventListener('change',moveReceiptToSelectedBusiness_);document.getElementById('form-type')!.addEventListener('change',refreshFormCategories);
     ['form-type','form-payment','form-installment'].forEach(function(id){document.getElementById(id)!.addEventListener('change',refreshInstallmentFields);});document.getElementById('form-installment-months')!.addEventListener('input',function(event){(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value.replace(/[^0-9]/g,'');});
-    document.getElementById('transaction-form')!.addEventListener('submit',submitManualForm);document.getElementById('form-cancel')!.addEventListener('click',function(){formGeneration+=1;clearReceiptImage();showScreen('dashboard');});document.getElementById('form-delete')!.addEventListener('click',deleteFromForm);
+    document.getElementById('transaction-form')!.addEventListener('submit',submitManualForm);document.getElementById('settings-gear')!.addEventListener('click',function(){showScreen('settings');});document.getElementById('form-cancel')!.addEventListener('click',function(){formGeneration+=1;clearReceiptImage();showScreen('dashboard');});document.getElementById('form-delete')!.addEventListener('click',deleteFromForm);
     document.getElementById('saved-view-transaction')!.addEventListener('click',viewSavedTransaction);document.getElementById('saved-add-another')!.addEventListener('click',function(){showManualForm(null);});
     if(typeof initializeReceiptUi==='function')initializeReceiptUi();initializeReceiptViewer();
     if(typeof initializeSettingsUi==='function')initializeSettingsUi();

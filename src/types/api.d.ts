@@ -42,6 +42,13 @@ interface Bootstrap {
   businessOrder: string[];
   /** The app-wide UI language (settings.language): 'en', 'th' or 'ja'. */
   language: string;
+  /** The first home data, read in the same batchGet when getBootstrap is asked for it; absent when it could not be built, and the client then calls getDashboard. */
+  dashboard?: { params: DashboardParams; data: Dashboard };
+}
+
+/** Asks getBootstrap for the first home data too, for the period the client will show. */
+interface BootstrapParams {
+  dashboard?: DashboardParams;
 }
 
 // ---- Dashboard and lists ----
@@ -60,6 +67,17 @@ interface Dashboard {
   series: { label: string; income: number; expense: number }[];
   byCategory: { categoryId: string; businessId: string; businessNameTh: string; nameTh: string; amount: number; ratio: number }[];
   recent: ClientTransaction[];
+  /** Up to today, whatever the period (docs/25 25.6.1, K8). */
+  balances: SavingsBalances;
+  /** Deposits less withdrawals dated inside the period. */
+  periodSavingsSatang: Satang;
+}
+
+interface SavingsBalances {
+  /** Opening cash + income - expense - deposits + withdrawals. */
+  cashSatang: Satang;
+  savingsSatang: Satang;
+  totalAssetsSatang: Satang;
 }
 
 /** A transaction as lists show it (transactionForClient_). */
@@ -147,6 +165,8 @@ interface ProfitLoss {
   income: ProfitLossRow[];
   expense: ProfitLossRow[];
   totals: { income: number[]; expense: number[]; net: number[] };
+  /** By column, in the month: savings in, savings out, and net - in + out. */
+  savings: { deposit: number[]; withdraw: number[]; afterSavings: number[] };
   byPayment: PaymentBreakdownRow[];
 }
 
@@ -178,6 +198,8 @@ interface TransactionPayload {
   confirmMismatch?: boolean;
   /** 2-36 to split a card expense into monthly installments. */
   installmentMonths?: number | '' | null;
+  /** ใช้เงินออม: the goal this expense of one business was paid from (docs/25 25.5). In an edit, '' clears it and leaving it out keeps the links. */
+  savingsGoalId?: string;
 }
 
 /** An edit of a saved receipt's images: keep lists ids already on the receipt in display order; add holds new images after them. */
@@ -227,6 +249,8 @@ interface ReceiptAnalysis {
   items?: ReceiptLineItem[];
   /** Only for 2-3 images: whether overlapping lines were merged without counting one twice. */
   overlapCheck?: ReceiptOverlapCheck;
+  /** The answer came split per store and only some stores could be read. */
+  partialStores?: boolean;
   /** provider:model, recorded with the saved transaction. */
   model?: string;
 }
@@ -306,7 +330,7 @@ interface AiProviderSummary {
 }
 
 interface AdminData {
-  businesses: { id: string; nameTh: string; nameEn: string; active: boolean; sortOrder: number }[];
+  businesses: { id: string; nameTh: string; nameEn: string; active: boolean; sortOrder: number; openingCashSatang: Satang }[];
   categories: CategoryRow[];
   users: UserRow[];
   aiProviders: AiProviderSummary[];
@@ -369,11 +393,115 @@ interface ReceiptModelComparison extends ReceiptModelTarget {
   seconds?: number;
 }
 
+// ---- Savings (docs/25-savings-design.md) ----
+
+interface SavingsParams {
+  /** A business id, or 'ALL' for every active business. */
+  businessId: string;
+}
+
+interface CreateSavingsGoalPayload {
+  businessId: string;
+  name: string;
+  targetAmountSatang?: Satang | null;
+  /** yyyy-MM-dd */
+  dueDate?: string | null;
+  requestId: string;
+}
+
+interface DeleteSavingsGoalPayload {
+  id: string;
+  expectedUpdatedAt: string;
+}
+
+interface CreateSavingsEntryPayload {
+  kind: 'deposit' | 'withdraw';
+  goalId: string;
+  amountSatang: Satang;
+  /** yyyy-MM-dd */
+  date: string;
+  note?: string;
+  requestId: string;
+  /** บันทึกเป็นรายจ่ายด้วย: expenses of the goal's business paid from this withdrawal, adding up to no more than it. */
+  expenses?: SavingsExpenseLine[];
+}
+
+interface SavingsExpenseLine {
+  requestId: string;
+  categoryId: string;
+  /** Baht, as on the transaction form. */
+  amount: number | string;
+  vendor?: string;
+}
+
+interface SavingsGoalSummary {
+  id: string;
+  businessId: string;
+  name: string;
+  targetAmountSatang: Satang | null;
+  dueDate: string;
+  sortOrder: number;
+  balanceSatang: Satang;
+  /** Months to the due date counting this month, or null without a due date or once it has passed. */
+  monthsLeft: number | null;
+  /** What is still needed divided by monthsLeft, rounded up; null without a target, a due date, or once it has passed. */
+  monthlyNeededSatang: Satang | null;
+  overdue: boolean;
+  updatedAt: string;
+}
+
+interface SavingsEntry {
+  id: string;
+  goalId: string;
+  kind: 'deposit' | 'withdraw';
+  date: string;
+  amountSatang: Satang;
+  note: string;
+  source: SavingsSource | '';
+  createdBy: string;
+  createdAt: string;
+  /** The goal's balance after this row. */
+  balanceAfterSatang: Satang;
+  /** Withdrawals only: the part spent on linked expenses (never more than the withdrawal) and those expenses. */
+  usedSatang?: Satang;
+  expenses?: { transactionId: string; date: string; categoryName: string; amountSatang: Satang }[];
+}
+
+interface SavingsUsageParams {
+  /** The expense being edited: its own links count as available and its goal is returned. */
+  transactionId?: string;
+}
+
+interface SavingsUsage {
+  /** Active goals of active businesses, in screen order, with what their withdrawals have not been used for yet. */
+  goals: { id: string; businessId: string; name: string; availableSatang: Satang }[];
+  /** The goal the edited expense is linked to, or ''. */
+  selectedGoalId: string;
+}
+
+interface SavingsData {
+  /** false while the data spreadsheet has no savings sheet yet (runEnsureSchema adds it). */
+  schemaReady: boolean;
+  canManageGoals: boolean;
+  goals: SavingsGoalSummary[];
+  /** Every passbook row of the listed goals, newest first. */
+  entries: SavingsEntry[];
+  totalSatang: Satang;
+  cashSatang: Satang;
+  totalAssetsSatang: Satang;
+}
+
+interface SetOpeningCashPayload {
+  businessId: string;
+  /** null or 0 clears it. */
+  amountSatang: Satang | null;
+}
+
 // ---- The function lists ----
 
 /** Functions src/ui/*.html calls with apiRequest(name, args) (google.script.run). */
 interface ClientApi {
-  getBootstrap: () => ApiResponse<Bootstrap>;
+  getBootstrap: (params?: BootstrapParams) => ApiResponse<Bootstrap>;
   getDashboard: (params: DashboardParams) => ApiResponse<Dashboard>;
   listTransactions: (params: ListTransactionsParams) => ApiResponse<TransactionList>;
   getTransactionDetail: (id: string) => ApiResponse<TransactionDetail>;
@@ -396,6 +524,12 @@ interface ClientApi {
   listAiModels: (payload: ListAiModelsPayload) => ApiResponse<{ models: AiModel[] }>;
   registerAiKey: (payload: RegisterAiKeyPayload) => ApiResponse<AiKeyRegistration>;
   updateAiSettings: (payload: ReceiptModelTarget) => ApiResponse<AiConnectionTest>;
+  getSavings: (params: SavingsParams) => ApiResponse<SavingsData>;
+  createSavingsGoal: (payload: CreateSavingsGoalPayload) => ApiResponse<{ id: string }>;
+  deleteSavingsGoal: (payload: DeleteSavingsGoalPayload) => ApiResponse<{ id: string }>;
+  createSavingsEntry: (payload: CreateSavingsEntryPayload) => ApiResponse<{ id: string }>;
+  getSavingsUsage: (params: SavingsUsageParams) => ApiResponse<SavingsUsage>;
+  setOpeningCash: (payload: SetOpeningCashPayload) => ApiResponse<{ businessId: string }>;
 }
 
 /** Public functions the client does not call: the web app entry and owner tools run from the Apps Script editor. */

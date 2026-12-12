@@ -42,10 +42,21 @@ function committedReceiptIdsFrom_(receipts: ReceiptRow[]): Record<string, boolea
     .reduce((result: Record<string, boolean>, receipt) => { result[receipt.id] = true; return result; }, {});
 }
 
+// The week start lives in settings, so the dashboard reads that range in the same batchGet.
+// A spreadsheet from before the savings sheet has no savings range to read.
+function dashboardSheetNames_(): SheetName[] {
+  return (['users', 'businesses', 'categories', 'receipts', 'transactions', 'receipt_items', 'settings'] as SheetName[])
+    .concat(savingsSheetExists_() ? ['savings'] : []);
+}
+
 function getDashboard(params: DashboardParams): ApiResponse<Dashboard> {
   return apiCall_(function () {
-    // The week start lives in settings, so the dashboard reads that range in the same batchGet.
-    const context = readDashboardBatch_(['users', 'businesses', 'categories', 'receipts', 'transactions', 'receipt_items', 'settings'], requireUser_);
+    return dashboardFromContext_(readDashboardBatch_(dashboardSheetNames_(), requireUser_), params);
+  });
+}
+
+// Shared by getDashboard and getBootstrap, which reads the same sheets for the first home screen.
+function dashboardFromContext_(context: DashboardContext, params: DashboardParams): Dashboard {
     const users = context.users;
     params = params || {} as DashboardParams;
     if (!isValidDateString_(params.anchorDate) || ['day', 'week', 'month'].indexOf(params.range) === -1) {
@@ -56,7 +67,8 @@ function getDashboard(params: DashboardParams): ApiResponse<Dashboard> {
       throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
     }
     const categories = context.categories;
-    const period = getPeriod_(params.range, params.anchorDate, generalSettingsFrom_(context.settings!.reduce((result: SettingsMap, item) => { result[item.key] = item.value; return result; }, {})).weekStart);
+    const general = generalSettingsFrom_(context.settings!.reduce((result: SettingsMap, item) => { result[item.key] = item.value; return result; }, {}));
+    const period = getPeriod_(params.range, params.anchorDate, general.weekStart);
     const committedReceipts = committedReceiptIdsFrom_(context.receipts);
     const waiting = waitingInstallmentIds_(context.transactions, (transaction) => committedTransaction_(transaction, committedReceipts));
     const transactions = context.transactions.filter((transaction) =>
@@ -64,6 +76,10 @@ function getDashboard(params: DashboardParams): ApiResponse<Dashboard> {
     const receiptItems = context.receiptItems;
     const productNamesByTransactionId = productNamesByTransactionId_(receiptItems);
     const aggregate = aggregateDashboard_(transactions, period);
+    const savingsRows = context.savings || [];
+    const inScope = (id: string) => params.businessId === 'ALL' || id === params.businessId;
+    // The timezone comes from the settings range already read, so "today" costs no extra read.
+    const today = Utilities.formatDate(new Date(), general.timezone, 'yyyy-MM-dd');
     const active = transactions.filter((transaction) => transaction.date >= period.from && transaction.date <= period.to);
     const expenseTotal = aggregate.summary.expense;
     const categoryTotals = categoryAmounts_(active, receiptItems).filter((entry) => entry.type === 'expense').reduce((result: Record<string, number>, entry) => {
@@ -85,9 +101,10 @@ function getDashboard(params: DashboardParams): ApiResponse<Dashboard> {
       summary: aggregate.summary,
       series: aggregate.series,
       byCategory: byCategory,
-      recent: recent
+      recent: recent,
+      balances: savingsBalances_(transactions, savingsRows, inScope, today),
+      periodSavingsSatang: savingsAmountSatang_(savingsRows, 'deposit', inScope, period.from, period.to) - savingsAmountSatang_(savingsRows, 'withdraw', inScope, period.from, period.to)
     };
-  });
 }
 
 // Rows for the period's transactions by payment method; a blank or unrecognised method goes to the '' row so the rows always add up to the totals.
@@ -106,24 +123,33 @@ function paymentBreakdown_(transactions: TransactionRow[]): PaymentBreakdownRow[
 
 function getProfitLoss(params: ProfitLossParams): ApiResponse<ProfitLoss> {
   return apiCall_(function () {
-    requireUser_(); params = params || {} as ProfitLossParams;
+    // One batchGet like home: reading the sheets one by one took about 5 s.
+    const context = readDashboardBatch_((['users', 'businesses', 'categories', 'receipts', 'transactions', 'receipt_items'] as SheetName[])
+      .concat(savingsSheetExists_() ? ['savings'] : []), requireUser_);
+    params = params || {} as ProfitLossParams;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(params.month || ''))) throw appError_('VALIDATION_ERROR', 'วันที่ไม่ถูกต้อง');
-    const businesses = readAll_('businesses').sort((a,b)=>Number(a.sortOrder)-Number(b.sortOrder));
+    const businesses = context.businesses.slice().sort((a,b)=>Number(a.sortOrder)-Number(b.sortOrder));
     if (params.businessId !== 'ALL' && !businesses.some((item)=>item.id===params.businessId)) throw appError_('VALIDATION_ERROR', 'ไม่พบบัญชีนี้');
-    const committedReceipts = committedReceiptIds_();
-    const allTransactions = readAll_('transactions');
+    const committedReceipts = committedReceiptIdsFrom_(context.receipts);
+    const allTransactions = context.transactions;
     const waiting = waitingInstallmentIds_(allTransactions,(item)=>committedTransaction_(item,committedReceipts));
     const monthTransactions = allTransactions.filter((item)=>committedTransaction_(item,committedReceipts)&&!waiting[item.id]&&String(item.date).slice(0,7)===params.month);
     const usedIds = monthTransactions.map((item)=>item.businessId);
     const columns = businesses.filter((item)=>params.businessId==='ALL'?(isTrue_(item.active)||usedIds.indexOf(item.id)>=0):item.id===params.businessId).map((item)=>({businessId:item.id,nameTh:item.nameTh}));
     const columnIds = columns.map((item)=>item.businessId);
     const scoped = monthTransactions.filter((item)=>columnIds.indexOf(item.businessId)>=0);
-    const categoryEntries = categoryAmounts_(scoped, readAll_('receipt_items'));
+    const categoryEntries = categoryAmounts_(scoped, context.receiptItems);
     const totals: ProfitLoss['totals'] = { income: [], expense: [], net: [] };
     columnIds.forEach((id)=>{const income=scoped.filter((x)=>x.businessId===id&&x.type==='income').reduce((s,x)=>s+Number(x.amount),0);const expense=scoped.filter((x)=>x.businessId===id&&x.type==='expense').reduce((s,x)=>s+Number(x.amount),0);totals.income.push(income);totals.expense.push(expense);totals.net.push(income-expense);});
-    const categories = readAll_('categories').filter((item)=>columnIds.indexOf(item.businessId)>=0);
+    const categories = context.categories.filter((item)=>columnIds.indexOf(item.businessId)>=0);
     function rows(type: TransactionType): ProfitLossRow[]{return categories.filter((item)=>item.type===type).map((category)=>{const amounts=columnIds.map((id)=>id===category.businessId?categoryEntries.filter((x)=>x.businessId===id&&x.type===type&&x.categoryId===category.id).reduce((s,x)=>s+Number(x.amount),0):0);return{categoryId:category.id,businessId:category.businessId,nameTh:category.nameTh,amounts:amounts,ratios:amounts.map((amount,index)=>totals[type][index]?amount/totals[type][index]:0)};});}
+    // Savings move money between cash and savings: they are not income or expense, so only these three rows show them.
+    const savingsRows = context.savings || [];
+    const monthSavings = (kind: SavingsKind) => columnIds.map((id) => savingsAmountSatang_(savingsRows, kind, (businessId) => businessId === id, params.month + '-01', params.month + '-31') / 100);
+    const deposit = monthSavings('deposit');
+    const withdraw = monthSavings('withdraw');
+    const savings = { deposit: deposit, withdraw: withdraw, afterSavings: totals.net.map((net, index) => net - deposit[index] + withdraw[index]) };
     const monthNames=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
-    return { period:{month:params.month,label:monthNames[Number(params.month.slice(5))-1]+' '+params.month.slice(0,4)},columns:columns,income:rows('income'),expense:rows('expense'),totals:totals,byPayment:paymentBreakdown_(scoped) };
+    return { period:{month:params.month,label:monthNames[Number(params.month.slice(5))-1]+' '+params.month.slice(0,4)},columns:columns,income:rows('income'),expense:rows('expense'),totals:totals,savings:savings,byPayment:paymentBreakdown_(scoped) };
   });
 }

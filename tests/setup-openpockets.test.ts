@@ -22,7 +22,7 @@ function subject(options: { properties?: Record<string, string> } = {}) {
     folders.push(made);
     return { getId: () => id, createFolder: (child: string) => folder(child + '-id', child, id) };
   };
-  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js', 'SheetProtection.js'].map(dist), {
+  const context = loadAppsScript(['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'DateService.js', 'ReceiptCalculation.js', 'TransactionService.js', 'DashboardService.js', 'SheetProtection.js'].map(dist), {
     SpreadsheetApp: { ...createSpreadsheetApp(bound),
       create: (name: string) => { data = new FakeSpreadsheet(); data.getId = () => 'data-id'; data.insertSheet('Sheet1'); (data as FakeSpreadsheet & { name?: string }).name = name; return data; },
       openById: (id: string) => { if (data && id === 'data-id') return data; throw new Error('not found ' + id); } },
@@ -42,7 +42,7 @@ test('setupOpenPockets is listed in the editor (no trailing _) and the first run
   const s = subject();
   assert.equal(typeof s.context.setupOpenPockets, 'function');
   assert.equal(s.context.setupOpenPockets().ok, true);
-  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts']);
+  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts', 'savings']);
   assert.deepEqual(s.spreadsheet.getSheetByName('users')!.values.slice(1).map((row) => row.slice(0, 4)), [['owner@example.com', 'owner@example.com', 'owner', true]]);
   assert.match(s.logs.join(' '), /"ok":true/);
 });
@@ -104,7 +104,7 @@ test('a new spreadsheet with only its default Sheet1: the first run makes the sh
   // Like Sheets, a missing sheet is null here (getSheetData_ turns it into "Sheet not found").
   assert.equal(s.spreadsheet.getSheetByName('users'), null);
   assert.equal(s.context.setupOpenPockets().ok, true);
-  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts']);
+  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts', 'savings']);
   assert.deepEqual(s.spreadsheet.getSheetByName('users')!.values.slice(1).map((row) => row.slice(0, 4)), [['owner@example.com', 'owner@example.com', 'owner', true]]);
   assert.doesNotMatch(s.logs.join(' '), /error/);
 });
@@ -211,3 +211,24 @@ test('an existing user who runs setupOpenPockets again gets no protection: prote
   assert.equal(s.context.protectMasterSheets().ok, true);
   assert.deepEqual(MASTER.map((name) => s.spreadsheet.getSheetByName(name)!.protections!.length), [1, 1, 1, 1]);
 });
+
+// P5 (savings): a split install from before the savings sheet gets it in the data spreadsheet from runEnsureSchema or a
+// second setupOpenPockets, never in the bound spreadsheet, and the other sheets keep their rows.
+for (const [label, run] of [['runEnsureSchema', 'runEnsureSchema'], ['a second setupOpenPockets', 'setupOpenPockets']] as const) {
+  test(`an existing split install without the savings sheet gets it in the data spreadsheet from ${label}`, () => {
+    const s = subject();
+    s.context.setupOpenPockets();
+    const data = s.spreadsheet;
+    data.sheets = data.sheets.filter((sheet) => sheet.name !== 'savings');
+    const before = JSON.stringify(data.sheets.map((sheet) => [sheet.name, sheet.values]));
+    assert.equal(s.context.savingsSheetExists_(), false);
+    assert.throws(() => s.context.requireSavingsSheet_(), (error: AppError) => error.code === 'SCHEMA_UPDATE_REQUIRED');
+    assert.equal(s.context[run]().ok, true);
+    assert.equal(s.spreadsheet, data);
+    const savings = data.getSheetByName('savings')!.values;
+    assert.equal(savings.length, 1);
+    assert.deepEqual([savings[0][0], savings[0].includes('goal_id'), savings[0].includes('withdraw_id')], ['id', true, true]);
+    assert.equal(s.bound.getSheetByName('savings'), null);
+    assert.equal(JSON.stringify(data.sheets.filter((sheet) => sheet.name !== 'savings').map((sheet) => [sheet.name, sheet.values])), before);
+  });
+}

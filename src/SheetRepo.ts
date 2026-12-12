@@ -58,7 +58,7 @@ function batchGetValues_(spreadsheetId: string, ranges: string[]): GoogleAppsScr
 
 const DASHBOARD_BATCH_RANGES_: Record<string, string> = {
   users: "'users'!A1:E", businesses: "'businesses'!A1:G", categories: "'categories'!A1:H",
-  receipts: "'receipts'!A1:AA", transactions: "'transactions'!A1:AF", receipt_items: "'receipt_items'!A1:X", settings: "'settings'!A1:B"
+  receipts: "'receipts'!A1:AA", transactions: "'transactions'!A1:AF", receipt_items: "'receipt_items'!A1:X", settings: "'settings'!A1:B", savings: "'savings'!A1:U"
 };
 
 function dashboardRequiredHeaders_(sheetName: string): string[] {
@@ -69,7 +69,8 @@ function dashboardRequiredHeaders_(sheetName: string): string[] {
     receipts: ['id', 'status', 'commit_state'],
     transactions: ['id', 'business_id', 'type', 'date', 'amount', 'category_id', 'vendor', 'created_at', 'status', 'commit_state', 'has_line_items', 'receipt_url', 'receipt_id'],
     receipt_items: ['id', 'transaction_id', 'category_id', 'allocated_amount_satang', 'status', 'receipt_id', 'business_id'],
-    settings: ['key', 'value']
+    settings: ['key', 'value'],
+    savings: ['id', 'business_id', 'kind', 'date', 'amount_satang', 'status']
   };
   return required[sheetName] || [];
 }
@@ -119,47 +120,98 @@ function textForDateCells_(data: SheetData): CellValue[][] {
   return data.rows.map((row, rowIndex) => row.map((value, columnIndex) => (isDate(value) ? display[rowIndex][columnIndex] : value)));
 }
 
+// Rows read in one batchGet for the save that is running; a write to a sheet drops its rows, so the next read sees the write.
+let saveReads_: Partial<Record<SheetName, Record<string, CellValue>[]>> | null = null;
+let saveReadsDepth_ = 0;
+
+// Reads the sheets in one batchGet for operation, instead of one read per readAll_ (about 1 s each). A nested call reads its
+// sheets again and drops what the outer call read, so nothing read before the lock is used inside it. If the batchGet
+// fails the sheets are read one by one as before.
+function withBatchReads_<T>(sheetNames: SheetName[], operation: () => T): T {
+  let rows: Record<string, CellValue>[][] | null = null;
+  try {
+    const valueRanges = batchGetValues_(dataSpreadsheet_().getId(), sheetNames.map((name) => DASHBOARD_BATCH_RANGES_[name]));
+    if (valueRanges.length === sheetNames.length) rows = sheetNames.map((name, index) => normalizeBatchRows_(name, valueRanges[index], []));
+  } catch (error) { rows = null; }
+  saveReads_ = {};
+  sheetNames.forEach((name, index) => { if (rows) saveReads_![name] = rows[index]; else delete saveReads_![name]; });
+  saveReadsDepth_ += 1;
+  try { return operation(); } finally {
+    saveReadsDepth_ -= 1;
+    if (!saveReadsDepth_) saveReads_ = null;
+  }
+}
+
+function forgetSaveReads_(sheetName: SheetName): void {
+  if (saveReads_) delete saveReads_[sheetName];
+}
+
 function readAll_<K extends SheetName>(sheetName: K): SheetRowMap[K][] {
+  const saved = saveReads_ && saveReads_[sheetName];
+  if (saved) return saved.map((row) => Object.assign({}, row)) as unknown as SheetRowMap[K][];
   const data = getSheetData_(sheetName);
   return textForDateCells_(data).filter((row) => row.some((value) => value !== '')).map((row) => rowToObject_<SheetRowMap[K]>(data.headers, row));
 }
 
 // Format text cells as plain text before writing: Sheets would otherwise turn "7-11" into a date and "0012" into 12.
 function setRowValuesAsText_(sheet: GoogleAppsScript.Spreadsheet.Sheet, rowNumber: number, row: unknown[]): void {
-  const range = sheet.getRange(rowNumber, 1, 1, row.length);
-  const formats = range.getNumberFormats()[0];
-  range.setNumberFormats([row.map((value, index) => {
-    if (typeof value === 'string') return value === '' ? formats[index] : '@';
-    return formats[index] === '@' ? 'General' : formats[index];
-  })]);
-  range.setValues([row]);
+  setRowsValuesAsText_(sheet, rowNumber, [row]);
+}
+
+// The same formats and values as setRowValuesAsText_ row by row, written to consecutive rows in one call each.
+function setRowsValuesAsText_(sheet: GoogleAppsScript.Spreadsheet.Sheet, rowNumber: number, rows: unknown[][]): void {
+  const range = sheet.getRange(rowNumber, 1, rows.length, rows[0].length);
+  const formats = range.getNumberFormats();
+  range.setNumberFormats(rows.map((row, rowIndex) => row.map((value, index) => {
+    if (typeof value === 'string') return value === '' ? formats[rowIndex][index] : '@';
+    return formats[rowIndex][index] === '@' ? 'General' : formats[rowIndex][index];
+  })));
+  range.setValues(rows);
 }
 
 function appendRow_<K extends SheetName, T extends RowPatch<SheetRowMap[K]>>(sheetName: K, object: T): T {
+  return appendRows_(sheetName, [object])[0];
+}
+
+// Appends the rows below the last row with one read of the sheet and one write, as appendRow_ would one by one.
+function appendRows_<K extends SheetName, T extends RowPatch<SheetRowMap[K]>>(sheetName: K, objects: T[]): T[] {
+  if (!objects.length) return objects;
+  forgetSaveReads_(sheetName);
   const data = getSheetData_(sheetName);
-  validateObjectKeys_(data.headers, object);
-  const row = data.headers.map((header) => {
+  objects.forEach((object) => validateObjectKeys_(data.headers, object));
+  const rows = objects.map((object) => data.headers.map((header) => {
     const key = snakeToCamel_(header);
     return Object.prototype.hasOwnProperty.call(object, key) ? (object as Record<string, unknown>)[key] : '';
-  });
+  }));
   const rowNumber = data.sheet.getLastRow() + 1;
-  setRowValuesAsText_(data.sheet, rowNumber, row);
+  setRowsValuesAsText_(data.sheet, rowNumber, rows);
   const dateIndex = data.headers.indexOf('date');
-  if (dateIndex >= 0) data.sheet.getRange(rowNumber, dateIndex + 1).setNumberFormat('@');
-  return object;
+  if (dateIndex >= 0) data.sheet.getRange(rowNumber, dateIndex + 1, rows.length, 1).setNumberFormat('@');
+  return objects;
 }
 
 function updateRow_<K extends SheetName>(sheetName: K, id: unknown, patch: RowPatch<SheetRowMap[K]>): SheetRowMap[K] {
+  return updateRows_(sheetName, [{ id: id, patch: patch }])[0];
+}
+
+// Updates several rows with one read of the sheet, as updateRow_ would one by one; each row is still written on its own.
+function updateRows_<K extends SheetName>(sheetName: K, updates: { id: unknown; patch: RowPatch<SheetRowMap[K]> }[]): SheetRowMap[K][] {
+  if (!updates.length) return [];
+  forgetSaveReads_(sheetName);
   const data = getSheetData_(sheetName);
-  validateObjectKeys_(data.headers, patch);
-  const rowIndex = data.rows.findIndex((row) => String(row[0]) === String(id));
-  if (rowIndex < 0) throw new Error('Row not found: ' + id);
-  const row: unknown[] = data.rows[rowIndex].slice();
-  Object.keys(patch).forEach((key) => { row[data.headers.indexOf(camelToSnake_(key))] = (patch as Record<string, unknown>)[key]; });
-  setRowValuesAsText_(data.sheet, rowIndex + 2, row);
   const dateIndex = data.headers.indexOf('date');
-  if (dateIndex >= 0) data.sheet.getRange(rowIndex + 2, dateIndex + 1).setNumberFormat('@');
-  return rowToObject_<SheetRowMap[K]>(data.headers, row);
+  return updates.map((update) => {
+    validateObjectKeys_(data.headers, update.patch);
+    const rowIndex = data.rows.findIndex((row) => String(row[0]) === String(update.id));
+    if (rowIndex < 0) throw new Error('Row not found: ' + update.id);
+    const row: unknown[] = data.rows[rowIndex].slice();
+    Object.keys(update.patch).forEach((key) => { row[data.headers.indexOf(camelToSnake_(key))] = (update.patch as Record<string, unknown>)[key]; });
+    setRowValuesAsText_(data.sheet, rowIndex + 2, row);
+    if (dateIndex >= 0) data.sheet.getRange(rowIndex + 2, dateIndex + 1).setNumberFormat('@');
+    // A later update of the same row starts from this one, as a fresh read would.
+    data.rows[rowIndex] = row as RawCell[];
+    return rowToObject_<SheetRowMap[K]>(data.headers, row);
+  });
 }
 
 function findById_<K extends SheetName>(sheetName: K, id: unknown): SheetRowMap[K] | null {

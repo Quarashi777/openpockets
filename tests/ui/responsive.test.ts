@@ -86,6 +86,11 @@ function dashboardRuntimeHtml() {
     .replace("<?!= include_('ui/styles'); ?>", fs.readFileSync(path.join(ui, 'styles.html'), 'utf8'))
     .replace("<?!= include_('ui/app'); ?>", fs.readFileSync(path.join(ui, 'app.html'), 'utf8'))
     .replace("<?!= include_('ui/charts'); ?>", fs.readFileSync(path.join(ui, 'charts.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n-en'); ?>", fs.readFileSync(path.join(ui, 'i18n-en.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n-th'); ?>", fs.readFileSync(path.join(ui, 'i18n-th.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n-ja'); ?>", fs.readFileSync(path.join(ui, 'i18n-ja.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n'); ?>", fs.readFileSync(path.join(ui, 'i18n.html'), 'utf8'))
+    .replace("<?!= include_('ui/savings'); ?>", fs.readFileSync(path.join(ui, 'savings.html'), 'utf8'))
     .replace(/<\?!= include_\('[^']+'\); \?>/g, '');
 }
 

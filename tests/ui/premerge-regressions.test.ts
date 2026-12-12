@@ -6,13 +6,13 @@ import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
 import { loadAppsScript } from '../helpers/apps-script-env.ts';
 import { addWorkshop } from '../helpers/workshop.ts';
-import { FakeSpreadsheet, createSpreadsheetApp } from '../helpers/fake-spreadsheet.ts';
+import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from '../helpers/fake-spreadsheet.ts';
 import type { Page } from 'playwright';
 const ui = path.resolve(import.meta.dirname, '../../dist/ui');
 function bootstrapResponseFromServer(options: { withoutShippingMetadata?: boolean } = {}) {
   const spreadsheet = new FakeSpreadsheet();
   const globals = {
-    SpreadsheetApp: createSpreadsheetApp(spreadsheet),
+    SpreadsheetApp: createSpreadsheetApp(spreadsheet), Sheets: createSheetsService(spreadsheet),
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-17T12:00:00+07:00' }
   };

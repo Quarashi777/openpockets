@@ -11,6 +11,10 @@ function appHtml() {
   return fs.readFileSync(path.join(ui, 'index.html'), 'utf8')
     .replace("<?!= include_('ui/chartjs'); ?>", '')
     .replace("<?!= include_('ui/styles'); ?>", fs.readFileSync(path.join(ui, 'styles.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n-en'); ?>", fs.readFileSync(path.join(ui, 'i18n-en.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n-th'); ?>", fs.readFileSync(path.join(ui, 'i18n-th.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n-ja'); ?>", fs.readFileSync(path.join(ui, 'i18n-ja.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n'); ?>", fs.readFileSync(path.join(ui, 'i18n.html'), 'utf8'))
     .replace("<?!= include_('ui/app'); ?>", fs.readFileSync(path.join(ui, 'app.html'), 'utf8'))
     .replace("<?!= include_('ui/profit-loss'); ?>", fs.readFileSync(path.join(ui, 'profit-loss.html'), 'utf8'))
     .replace(/<\?!= include_\('[^']+'\); \?>/g, '');
@@ -186,8 +190,8 @@ for (const width of [390, 768, 1280]) {
       assert.ok(state.categoryNames.includes('อุปกรณ์และวัสดุสิ้นเปลือง'));
       assert.ok(state.categoryNames.includes('ซื้อสินค้าสำหรับขาย'));
       assert.ok(!state.categoryNames.includes('ว่าง'));
-      assert.ok(state.summaries.every((summary) => summary.includes('รายรับ') && summary.includes('รายจ่าย') && summary.includes('กำไรสุทธิ')));
-      assert.match(state.total!, /กำไรสุทธิรวม/);
+      assert.ok(state.summaries.every((summary) => summary.includes('รายรับ') && summary.includes('รายจ่าย') && summary.includes('คงเหลือ')));
+      assert.match(state.total!, /คงเหลือรวม/);
       assert.equal(state.overflow, false);
       await page.locator('#profit-view-summary').click();
       assert.equal(await page.locator('.profit-business-card').count(), 0);
@@ -196,7 +200,7 @@ for (const width of [390, 768, 1280]) {
   });
 }
 
-test('mobile navigation centers a dedicated add action without overlapping settings', async () => {
+test('mobile navigation centers a dedicated add action among five tabs', async () => {
   await withPage(390, async (page) => {
     const layout = await page.evaluate(() => {
       // Cast: a partial fixture with only the fields this test reads.
@@ -206,7 +210,7 @@ test('mobile navigation centers a dedicated add action without overlapping setti
       const nav = document.getElementById('bottom-nav');
       const buttons = Array.from(nav!.querySelectorAll('button'));
       const add = document.getElementById('bottom-add-transaction');
-      const settings = nav!.querySelector('[data-screen="settings"]');
+      const settings = nav!.querySelector('[data-screen="profit"]');
       const addBox = add!.getBoundingClientRect();
       const settingsBox = settings!.getBoundingClientRect();
       const navBox = nav!.getBoundingClientRect();
@@ -223,7 +227,7 @@ test('mobile navigation centers a dedicated add action without overlapping setti
       };
     });
     assert.equal(layout.count, 5);
-    assert.deepEqual(layout.labels, ['หน้าหลัก', 'รายการ', '＋ เพิ่ม', 'สรุป', 'ตั้งค่า']);
+    assert.deepEqual(layout.labels, ['หน้าหลัก', 'รายการ', '＋ เพิ่ม', 'เงินออม', 'สรุป']);
     assert.notEqual(layout.addDisplay, 'none');
     assert.equal(layout.fabDisplay, 'none');
     assert.equal(layout.navRadius, '0px');
@@ -242,4 +246,29 @@ test('mobile browsers use the physical device viewport', async () => {
   } finally {
     await browser.close();
   }
+});
+
+// P5: คงเหลือ (income minus expense) is "Remaining" in English, so it is not mixed up with a savings balance ("Balance").
+test('the คงเหลือ labels follow the language: Remaining in English, คงเหลือ in Thai', async () => {
+  await withPage(390, async (page) => {
+    const labels = await page.evaluate(() => {
+      bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
+      appState.businessId = 'ALL';
+      const data = { period: { label: 'September 2026' }, columns: [{ businessId: 'household', nameTh: 'ครัวเรือน' }],
+        totals: { income: [100], expense: [40], net: [60] }, income: [], expense: [] };
+      const read = () => {
+        renderProfitLoss((data as unknown as Parameters<typeof renderProfitLoss>[0]));
+        const strip = Array.from(document.querySelectorAll('#profit-table .profit-totals-strip .profit-business-metric.net span')).map((span) => span.textContent);
+        return { home: document.querySelector('#summary-net')!.previousElementSibling!.textContent, strip: strip[strip.length - 1], total: document.querySelector('#profit-table .profit-total')!.textContent };
+      };
+      const thai = read();
+      setLanguage('en');
+      return { thai, english: read() };
+    });
+    assert.equal(labels.thai.home, 'คงเหลือ');
+    assert.equal(labels.english.home, 'Remaining');
+    assert.match(String(labels.thai.total), /^คงเหลือ(รวม)? /);
+    assert.match(String(labels.english.total), /^(Remaining|Total remaining) /);
+    assert.deepEqual([labels.thai.strip, labels.english.strip], ['คงเหลือ', 'Remaining']);
+  });
 });

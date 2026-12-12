@@ -33,7 +33,9 @@ Adjacent images may overlap: the same printed lines can appear at the bottom of 
 Multi-image rules:
 - Return one merged receipt. Count each printed line only once: a line seen in the overlapping part of two adjacent images is the same line. Decide by the order and position of the lines around it.
 - Never merge separate printed lines that are identical (for example the same product bought twice and printed on two lines). Keep each printed line as its own item.
-- Store name, date, totals, discounts, coupons, shipping, tax and payment information appear once on the receipt; return them once.
+- Date, totals, discounts, coupons, shipping, tax and payment information appear once on the receipt; return them once.
+- If the images are orders of several stores, still return ONE JSON object: every summary amount (order_discount, shipping_fee, shipping_discount, payment_total and the others) is the sum over all stores, and items include every store's lines. Do not return one object per store.
+- "vendor": every store name printed in the images, in image order, joined with " / " (one name when all images are of the same store). Also return "store_names": [the same names as strings, in image order].
 - Also return "overlap_check": {"status":"matched, mismatch, or unknown","suspected_duplicate_items":[1-based positions in items of lines that may be counted twice or wrongly dropped],"note":"short English reason or null"}. Use matched only when the items with the printed discounts, shipping and adjustments add up to the printed order total.`;
 }
 
@@ -72,7 +74,7 @@ Rules:
 }
 
 function normalizeReceiptResult_(parsed: AiReceiptJson, categories: CategoryRow[], today: string, defaultBusinessId: string): ReceiptAnalysis {
-  if (!parsed || parsed.amount === null || !Number.isFinite(Number(parsed.amount))) throw receiptAnalysisFailed_();
+  if (!parsed || parsed.amount === null || parsed.amount === undefined || !Number.isFinite(receiptJsonNumber_(parsed.amount))) throw receiptAnalysisFailed_();
   if (['income', 'expense'].indexOf(parsed.type!) < 0) throw receiptAnalysisFailed_();
   let category = categories.find((item) => item.id === parsed.category_id && item.type === parsed.type && item.businessId === defaultBusinessId);
   let confidence = Math.max(0, Math.min(1, Number(parsed.confidence) || 0));
@@ -85,9 +87,30 @@ function normalizeReceiptResult_(parsed: AiReceiptJson, categories: CategoryRow[
   if (typeof date === 'string' && /^25(?:6\d|[7-9]\d)-\d{2}-\d{2}$/.test(date)) date = String(Number(date.slice(0, 4)) - 543) + date.slice(4);
   if (date !== null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) date = null;
   if (date && date > today) date = null;
-  const result: ReceiptAnalysis = Object.assign({ type: parsed.type as TransactionType, date: date, amount: Number(parsed.amount), vendor: parsed.vendor || '', categoryId: category.id, confidence: confidence }, normalizeReceiptDetails_(parsed, categories, parsed.type!, defaultBusinessId));
+  const result: ReceiptAnalysis = Object.assign({ type: parsed.type as TransactionType, date: date, amount: receiptJsonNumber_(parsed.amount), vendor: receiptVendor_(parsed), categoryId: category.id, confidence: confidence }, normalizeReceiptDetails_(parsed, categories, parsed.type!, defaultBusinessId));
   if (parsed.overlap_check && typeof parsed.overlap_check === 'object') result.overlapCheck = normalizeReceiptOverlapCheck_(parsed.overlap_check, (result.items || []).length);
   return result;
+}
+
+// Several stores in one analysis are kept as one vendor, "A / B / C", in image order.
+function receiptVendor_(parsed: AiReceiptJson): string {
+  const names = receiptStoreNames_(parsed);
+  return names.length ? names.join(' / ') : typeof parsed.vendor === 'string' ? parsed.vendor.trim() : '';
+}
+
+// The store list may come as strings, one " / " string, objects with a name field, or an object keyed by image;
+// anything unreadable is left out (the vendor is used then).
+function receiptStoreNames_(parsed: AiReceiptJson): string[] {
+  const raw = parsed.store_names !== undefined && parsed.store_names !== null ? parsed.store_names : (parsed as Record<string, unknown>).stores;
+  const list = typeof raw === 'string' ? raw.split(' / ') : Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? Object.keys(raw).map((key) => (raw as Record<string, unknown>)[key]) : [];
+  const keys = ['name', 'store_name', 'store', 'shop_name', 'shop', 'seller', 'vendor'];
+  return list.map((item) => {
+    if (item && typeof item === 'object') {
+      const key = keys.find((name) => typeof (item as Record<string, unknown>)[name] === 'string');
+      item = key ? (item as Record<string, unknown>)[key] : '';
+    }
+    return typeof item === 'string' ? item.trim() : '';
+  }).filter((name, index, all) => name && all.indexOf(name) === index);
 }
 
 function normalizeReceiptOverlapCheck_(check: NonNullable<AiReceiptJson['overlap_check']>, itemCount: number): ReceiptOverlapCheck {
@@ -126,7 +149,7 @@ function normalizeReceiptDetails_(parsed: AiReceiptJson, categories: CategoryRow
   const couponScopes: unknown[] = ['all_products', 'selected_products', 'unknown', 'none'];
   const taxScopes: unknown[] = ['products_only', 'all_charges', 'unknown', 'none'];
   const paymentStatuses: unknown[] = ['confirmed', 'not_confirmed', 'unknown'];
-  const orderDiscount = receiptSatangOrNull_(summary.order_discount !== undefined ? summary.order_discount : summary.receipt_discount, true);
+  const orderDiscount = receiptSatangOrNull_(summary.order_discount !== undefined && summary.order_discount !== null && summary.order_discount !== '' ? summary.order_discount : summary.receipt_discount, true);
   const receiptTax = receiptSatangOrNull_(summary.receipt_tax, true);
   let receiptTaxMode = mode(summary.receipt_tax_mode);
   if (receiptTaxMode === 'exclusive' && receiptTax! > 0 && receiptTaxAlreadyInItems_(parsed.items, receiptTax)) receiptTaxMode = 'inclusive';
@@ -214,6 +237,8 @@ function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], busine
     const parsed = receiptJsonFromText_(text);
     stage = 'normalize';
     const normalized = normalizeReceiptResult_(parsed, categories, today, businessId);
+    if (parsed.partial_stores) normalized.partialStores = true;
+    if (images.length > 1 && !normalized.vendor && console.log) console.log('Receipt analysis returned no store name (images ' + images.length + '): keys ' + Object.keys(parsed).join(',') + ' | store_names ' + JSON.stringify(parsed.store_names === undefined ? null : parsed.store_names).slice(0, 200));
     normalized.model = aiAuditModel_(config);
     return normalized;
   } catch (error) {
@@ -225,15 +250,147 @@ function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], busine
   }
 }
 
-// The model may wrap the JSON in a code fence or add a sentence before or after it; take the outermost object.
+// The model may wrap the JSON in a code fence or add a sentence before or after it, or answer with one object per store
+// (one after another, or in an array): every receipt object is read and added up into one.
 function receiptJsonFromText_(text: string): AiReceiptJson {
   const trimmed = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  try { return JSON.parse(trimmed); } catch (error) {
-    const start = trimmed.indexOf('{');
-    const end = trimmed.lastIndexOf('}');
-    if (start < 0 || end <= start) throw error;
-    return JSON.parse(trimmed.slice(start, end + 1));
+  let whole: unknown;
+  try { whole = JSON.parse(trimmed); } catch (error) {
+    const found = receiptJsonObjects_(trimmed);
+    if (!found.objects.length) throw error;
+    return receiptMergeJson_(found.objects, found.truncated);
   }
+  return Array.isArray(whole) ? receiptMergeJson_(whole.filter((item) => item && typeof item === 'object'), false) : receiptNestedStores_(whole as AiReceiptJson);
+}
+
+// One object that lists each store's totals inside (for example "stores": [{store_name, amount, receipt_summary}, ...]) while
+// its own summary is one store's: the totals are added up from the list. The items stay as given (they cover every store).
+function receiptNestedStores_(parsed: AiReceiptJson): AiReceiptJson {
+  if (!parsed || typeof parsed !== 'object') return parsed;
+  const record = parsed as Record<string, unknown>;
+  const key = Object.keys(record).find((name) => name !== 'items' && Array.isArray(record[name]) && (record[name] as unknown[]).length > 1 &&
+    (record[name] as unknown[]).every((item) => item && typeof item === 'object' && ('receipt_summary' in (item as object) || 'payment_total' in (item as object))));
+  if (!key) return parsed;
+  const all = record[key] as AiReceiptJson[];
+  // A store whose payment cannot be worked out is left out of the totals and flagged.
+  const stores = all.filter((store) => Number.isFinite(receiptStorePayment_(store)));
+  const names = parsed.store_names ? receiptStoreNames_(parsed) : receiptStoreNames_({ store_names: all } as AiReceiptJson);
+  const total = stores.reduce((sum, store) => sum + receiptStorePayment_(store), 0);
+  const topItems = Array.isArray(parsed.items) && parsed.items.length ? parsed.items : null;
+  const merged: AiReceiptJson = Object.assign({}, parsed, { receipt_summary: Object.assign({}, parsed.receipt_summary || {}, receiptSumSummaries_(stores)),
+    amount: String(Math.round(total * 100) / 100), store_names: names.length ? names : parsed.store_names,
+    items: topItems || ([] as AiReceiptItemJson[]).concat(...all.map((store) => Array.isArray(store.items) ? store.items : [])) });
+  if (stores.length < all.length) merged.partial_stores = true;
+  return merged;
+}
+
+// What one store was paid: its printed total, else its amount, else worked out from its own summary
+// (items − order discount + shipping − shipping discount, items from its lines when no subtotal) when that summary shows
+// any amount. NaN when unknown.
+function receiptStorePayment_(store: AiReceiptJson): number {
+  const summary = receiptStoreSummary_(store);
+  const given = (value: unknown) => value !== null && value !== undefined && value !== '';
+  if (given(summary.payment_total) && Number.isFinite(receiptJsonNumber_(summary.payment_total))) return receiptJsonNumber_(summary.payment_total);
+  // Lines alone say nothing about the store's discounts: work it out only when its summary shows some amount.
+  if (![summary.item_subtotal, summary.order_discount, summary.shipping_fee, summary.shipping_discount].some(given)) return NaN;
+  const lines = Array.isArray(store.items) ? store.items : [];
+  const subtotal = given(summary.item_subtotal) ? receiptJsonNumber_(summary.item_subtotal)
+    : lines.length ? lines.reduce((sum, item) => sum + receiptJsonNumber_(item.final_amount), 0) : NaN;
+  const part = (value: unknown) => (given(value) ? receiptJsonNumber_(value) : 0);
+  const total = subtotal - part(summary.order_discount) + part(summary.shipping_fee) - part(summary.shipping_discount);
+  return Number.isFinite(total) ? Math.round(total * 100) / 100 : NaN;
+}
+
+// One store's summary: receipt_summary, or the same fields put flat on the store's object; a store that prints no order
+// total (payment_total null) pays its amount.
+function receiptStoreSummary_(store: AiReceiptJson): AiReceiptSummaryJson {
+  const summary: AiReceiptSummaryJson = {};
+  RECEIPT_SUMMARY_AMOUNTS_.concat(RECEIPT_SUMMARY_TEXTS_).forEach((key) => {
+    const value = (store as Record<string, unknown>)[key];
+    if (value !== undefined) (summary as Record<string, unknown>)[key] = value;
+  });
+  Object.assign(summary, store.receipt_summary && typeof store.receipt_summary === 'object' ? store.receipt_summary : {});
+  if ((summary.order_discount === undefined || summary.order_discount === null || summary.order_discount === '') && summary.receipt_discount !== undefined) summary.order_discount = summary.receipt_discount;
+  delete summary.receipt_discount;
+  const missing = (value: unknown) => value === null || value === undefined || value === '' || !Number.isFinite(receiptJsonNumber_(value));
+  if (missing(summary.payment_total) && !missing(store.amount)) summary.payment_total = store.amount;
+  return summary;
+}
+
+// The stores' summaries added up: amounts summed, a text field kept when every store says the same, otherwise unknown.
+function receiptSumSummaries_(stores: AiReceiptJson[]): AiReceiptSummaryJson {
+  const summaries = stores.map((store) => Object.assign(receiptStoreSummary_(store), { payment_total: String(receiptStorePayment_(store)) }));
+  const summary: AiReceiptSummaryJson = {};
+  RECEIPT_SUMMARY_AMOUNTS_.forEach((key) => {
+    const values = summaries.map((item) => item[key]).filter((value) => value !== null && value !== undefined && value !== '');
+    if (!values.length) return;
+    const total = values.reduce((sum: number, value) => sum + receiptJsonNumber_(value), 0);
+    (summary as Record<string, unknown>)[key] = Number.isFinite(total) ? String(Math.round(total * 100) / 100) : null;
+  });
+  RECEIPT_SUMMARY_TEXTS_.forEach((key) => {
+    const values = summaries.map((item) => item[key]).filter((value) => value !== undefined);
+    if (values.length) (summary as Record<string, unknown>)[key] = values.every((value) => value === values[0]) ? values[0] : (key === 'payment_status' ? values[0] : 'unknown');
+  });
+  return summary;
+}
+
+// Every top-level {...} in the text that parses and looks like a receipt; truncated when an object never closes.
+function receiptJsonObjects_(text: string): { objects: AiReceiptJson[]; truncated: boolean } {
+  const objects: AiReceiptJson[] = [];
+  let at = text.indexOf('{');
+  while (at >= 0) {
+    const part = receiptFirstJsonObject_(text, at);
+    if (!part) return { objects: objects, truncated: true };
+    try {
+      const value = JSON.parse(part);
+      if (value && typeof value === 'object' && ('amount' in value || 'items' in value || 'receipt_summary' in value)) objects.push(value);
+    } catch (_ignored) { /* a sentence with braces, not JSON */ }
+    at = text.indexOf('{', at + part.length);
+  }
+  return { objects: objects, truncated: false };
+}
+
+const RECEIPT_SUMMARY_AMOUNTS_: (keyof AiReceiptSummaryJson)[] = ['item_subtotal', 'order_discount', 'receipt_discount', 'shipping_fee', 'shipping_discount', 'receipt_tax', 'rounding', 'payment_total'];
+const RECEIPT_SUMMARY_TEXTS_: (keyof AiReceiptSummaryJson)[] = ['coupon_scope', 'receipt_tax_mode', 'receipt_tax_scope', 'payment_status'];
+
+// One receipt from one object per store: amounts, summary amounts and items added up, store names joined in order.
+// An object without a readable amount or of another type cannot be added; it is left out and partial_stores is set.
+function receiptMergeJson_(objects: AiReceiptJson[], truncated: boolean): AiReceiptJson {
+  const usable = objects.filter((item) => Number.isFinite(receiptStorePayment_(item)));
+  const kept = usable.filter((item) => item.type === usable.concat(objects)[0].type);
+  const partial = truncated || kept.length < objects.length;
+  if (kept.length <= 1) return Object.assign({}, kept[0] || objects[0], partial ? { partial_stores: true } : {});
+  const names: string[] = [];
+  kept.forEach((item) => receiptStoreNames_(item).concat(typeof item.vendor === 'string' && !receiptStoreNames_(item).length ? [item.vendor.trim()] : [])
+    .forEach((name) => { if (name && names.indexOf(name) < 0) names.push(name); }));
+  const summary = receiptSumSummaries_(kept);
+  const first = kept[0];
+  const merged: AiReceiptJson = { type: first.type, date: (kept.find((item) => item.date) || first).date, category_id: first.category_id,
+    amount: String(Math.round(kept.reduce((sum, item) => sum + receiptStorePayment_(item), 0) * 100) / 100),
+    vendor: names.join(' / '), store_names: names, confidence: Math.min.apply(null, kept.map((item) => Number(item.confidence) || 0)),
+    receipt_summary: summary, items: ([] as AiReceiptItemJson[]).concat(...kept.map((item) => Array.isArray(item.items) ? item.items : [])) };
+  if (partial) merged.partial_stores = true;
+  return merged;
+}
+
+function receiptJsonNumber_(value: unknown): number {
+  return typeof value === 'number' ? value : Number(String(value).replace(/,/g, '').trim());
+}
+
+// The first balanced {...} from start, skipping braces inside JSON strings; '' when it never closes.
+function receiptFirstJsonObject_(text: string, start: number): string {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (inString) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return text.slice(start, i + 1);
+  }
+  return '';
 }
 
 // Owner-only manual tool: analyzes one stored receipt image with several provider/model pairs and returns the results side by side.

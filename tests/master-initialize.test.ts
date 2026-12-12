@@ -10,7 +10,7 @@ const projectRoot = path.resolve(import.meta.dirname, '..');
 
 function loadSubject(email = 'owner@example.com') {
   const spreadsheet = new FakeSpreadsheet();
-  const files = ['Config.js', 'SheetRepo.js', 'MasterService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js']
+  const files = ['Config.js', 'SheetRepo.js', 'MasterService.js', 'SavingsService.js', 'GeneralSettings.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js']
     .map((name) => path.join(projectRoot, 'dist', name))
     .filter((file) => fs.existsSync(file));
   const context = loadAppsScript(files, {
@@ -29,7 +29,7 @@ test('initializeSheets creates all schema and seed data once', () => {
   const firstSnapshot = JSON.stringify(spreadsheet.sheets.map((sheet) => [sheet.name, sheet.values]));
   context.initializeSheets_();
 
-  assert.deepEqual(spreadsheet.sheets.map((sheet) => sheet.name), ['transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts']);
+  assert.deepEqual(spreadsheet.sheets.map((sheet) => sheet.name), ['transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts', 'savings']);
   assert.equal(JSON.stringify(spreadsheet.sheets.map((sheet) => [sheet.name, sheet.values])), firstSnapshot);
   assert.equal(spreadsheet.getSheetByName('businesses')!.values.length, 2);
   assert.equal(spreadsheet.getSheetByName('categories')!.values.length, 12);

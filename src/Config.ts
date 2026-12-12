@@ -6,7 +6,8 @@ const SHEET_SCHEMAS: Record<SheetName, string[]> = {
   users: ['email', 'display_name', 'role', 'active', 'created_at'],
   settings: ['key', 'value'],
   receipt_items: ['id', 'transaction_id', 'line_no', 'name', 'quantity', 'unit_price_satang', 'base_amount_satang', 'discount_satang', 'tax_satang', 'tax_mode', 'category_id', 'final_amount_satang', 'allocated_adjustment_satang', 'allocated_amount_satang', 'source', 'status', 'created_at', 'updated_at', 'receipt_id', 'business_id', 'line_kind', 'order_discount_eligible', 'order_discount_allocated_satang', 'shipping_eligible'],
-  receipts: ['id', 'request_id', 'date', 'vendor', 'payment_method', 'receipt_file_id', 'receipt_url', 'item_subtotal_satang', 'receipt_discount_satang', 'receipt_tax_satang', 'receipt_tax_mode', 'rounding_satang', 'calculated_total_satang', 'payment_total_satang', 'difference_satang', 'reconciliation_status', 'created_by', 'created_at', 'updated_at', 'status', 'commit_state', 'shipping_fee_satang', 'shipping_discount_satang', 'coupon_scope', 'payment_status', 'receipt_tax_scope', 'shipping_allocation_json']
+  receipts: ['id', 'request_id', 'date', 'vendor', 'payment_method', 'receipt_file_id', 'receipt_url', 'item_subtotal_satang', 'receipt_discount_satang', 'receipt_tax_satang', 'receipt_tax_mode', 'rounding_satang', 'calculated_total_satang', 'payment_total_satang', 'difference_satang', 'reconciliation_status', 'created_by', 'created_at', 'updated_at', 'status', 'commit_state', 'shipping_fee_satang', 'shipping_discount_satang', 'coupon_scope', 'payment_status', 'receipt_tax_scope', 'shipping_allocation_json'],
+  savings: ['id', 'business_id', 'kind', 'goal_id', 'date', 'amount_satang', 'name', 'target_amount_satang', 'due_date', 'auto_share_pct', 'sort_order', 'source', 'withdraw_id', 'transaction_id', 'note', 'settings_json', 'request_id', 'created_by', 'created_at', 'updated_at', 'status']
 };
 
 const INITIAL_BUSINESSES = [

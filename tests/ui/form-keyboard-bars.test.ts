@@ -19,6 +19,13 @@ async function openForm(pageOptions?: Parameters<Browser['newPage']>[0]) {
 const bars = (page: Page) => page.evaluate(() => ['.form-footer', '.bottom-nav'].map((selector) => getComputedStyle(document.querySelector(selector)!).visibility));
 const blur = (page: Page) => page.evaluate(() => (document.activeElement! as HTMLElement).blur());
 const SHOWN = ['visible', 'visible'];
+// A touched field opens the keyboard, which shortens the visual viewport; the test page has no keyboard, so it is shortened by hand.
+async function tapWithKeyboard(page: Page, selector: string) {
+  await page.tap(selector);
+  const size = page.viewportSize()!;
+  if (!(page as Page & { keyboardOut?: boolean }).keyboardOut) { await page.setViewportSize({ width: size.width, height: size.height - 300 }); (page as Page & { keyboardOut?: boolean }).keyboardOut = true; }
+  await page.waitForFunction(() => document.getElementById('app')!.classList.contains('form-field-focused') || !document.activeElement || document.activeElement === document.body);
+}
 const HIDDEN = ['hidden', 'hidden'];
 
 test('on a touch device the bars hide while a field has focus and return in the same place', async () => {
@@ -27,12 +34,13 @@ test('on a touch device the bars hide while a field has focus and return in the 
     const before = await page.locator('#form-save').boundingBox();
     assert.deepEqual(await bars(page), SHOWN);
     for (const id of ['form-amount', 'form-vendor', 'form-note', 'form-date']) {
-      await page.tap('#' + id);
+      await tapWithKeyboard(page, '#' + id);
       assert.deepEqual(await bars(page), HIDDEN, id);
       await blur(page);
       await page.waitForFunction(() => !document.getElementById('app')!.classList.contains('form-field-focused'));
       assert.deepEqual(await bars(page), SHOWN, id);
     }
+    await page.setViewportSize({ width: 390, height: 664 });
     await page.evaluate(() => window.scrollTo(0, 0));
     assert.deepEqual(await page.locator('#form-save').boundingBox(), before);
   } finally { await browser.close(); }
@@ -46,7 +54,7 @@ test('moving between fields never shows the bars', async () => {
       const footer = document.querySelector('.form-footer');
       const watch = () => { window.seen.push(getComputedStyle(footer!).visibility); window.watching = requestAnimationFrame(watch); };
     });
-    await page.tap('#form-amount');
+    await tapWithKeyboard(page, '#form-amount');
     await page.evaluate(() => {
       const footer = document.querySelector('.form-footer');
       const watch = () => { window.seen.push(getComputedStyle(footer!).visibility); window.watching = requestAnimationFrame(watch); };
@@ -85,7 +93,7 @@ test('a re-render that removes the focused field brings the bars back', async ()
       field.id = 'rendered-field';
       document.getElementById('receipt-items')!.appendChild(field);
     });
-    await page.tap('#rendered-field');
+    await tapWithKeyboard(page, '#rendered-field');
     assert.deepEqual(await bars(page), HIDDEN);
     await page.evaluate(() => { document.getElementById('receipt-items')!.textContent = ''; });
     await page.waitForTimeout(150);
@@ -154,9 +162,38 @@ test('with a mouse, focus changes nothing, and no width overflows while focused'
   for (const width of [320, 390, 899, 1200]) {
     const { page: wide, browser: other } = await openForm(phone(width, 700));
     try {
-      await wide.tap('#form-amount');
+      await tapWithKeyboard(wide, '#form-amount');
       assert.deepEqual(await bars(wide), HIDDEN);
       assert.ok(await wide.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'width ' + width);
     } finally { await other.close(); }
   }
+});
+
+// iOS Safari: closing the keyboard (Done, a swipe) can leave the field focused. The bars hide only while the keyboard
+// is out, which shows as a shorter visualViewport; when it is back to its full height they return although focus stays.
+test('closing the keyboard brings the bars back even when the field keeps focus', async () => {
+  const { page, browser } = await openForm(phone(390, 664));
+  try {
+    await page.tap('#form-vendor');
+    await page.setViewportSize({ width: 390, height: 364 }); // keyboard out
+    await page.waitForFunction(() => document.getElementById('app')!.classList.contains('form-field-focused'));
+    assert.deepEqual(await bars(page), HIDDEN);
+    await page.setViewportSize({ width: 390, height: 664 }); // keyboard closed, focus kept
+    await page.waitForFunction(() => !document.getElementById('app')!.classList.contains('form-field-focused'));
+    assert.equal(await page.evaluate(() => document.activeElement!.id), 'form-vendor');
+    assert.deepEqual(await bars(page), SHOWN);
+    assert.ok(await page.locator('#form-save').isVisible());
+  } finally { await browser.close(); }
+});
+
+test('without visualViewport the bars follow focus as before', async () => {
+  const { page, browser } = await openForm(phone(390, 664));
+  try {
+    await page.evaluate(() => Object.defineProperty(window, 'visualViewport', { value: undefined, configurable: true }));
+    await page.tap('#form-vendor');
+    assert.deepEqual(await bars(page), HIDDEN);
+    await blur(page);
+    await page.waitForFunction(() => !document.getElementById('app')!.classList.contains('form-field-focused'));
+    assert.deepEqual(await bars(page), SHOWN);
+  } finally { await browser.close(); }
 });
