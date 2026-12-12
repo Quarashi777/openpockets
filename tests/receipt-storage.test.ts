@@ -1059,19 +1059,16 @@ test('a business row that cannot be found while saving the image is reported as 
   assert.equal(root.folders.length, 0);
 });
 
-test('a new receipt row that cannot be read back is a reload conflict; the image and pending row stay for a retry (#87)', () => {
+test('a new receipt row is used as written, not read back from the sheet (#87)', () => {
   const { context, root } = subject({ log() {}, warn() {}, error() {} });
   const findById = context.findById_;
   context.findById_ = ((sheet: SheetName, id: string) => sheet === 'receipts' ? null : findById(sheet, id)) as typeof context.findById_;
-  const result = context.createTransaction(detailedPhoto) as ApiFailure;
-  assert.deepEqual([result.error.code, result.error.message], ['CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่']);
+  const result = context.createTransaction(detailedPhoto);
+  assert.equal(result.ok, true, JSON.stringify(result));
   assert.deepEqual(allFiles(root).map((file) => file.trashed), [false]);
-  assert.deepEqual(context.readAll_('receipts').map((row) => row.commitState), ['pending']);
-  assert.equal(context.readAll_('transactions').length, 0);
-  // The same request completes once the row can be read.
-  context.findById_ = findById;
-  assert.equal(context.createTransaction(detailedPhoto).ok, true);
-  assert.deepEqual(context.readAll_('receipts').map((row) => row.commitState), ['committed']);
+  const receipts = context.readAll_('receipts');
+  assert.deepEqual(receipts.map((row) => row.commitState), ['committed']);
+  assert.deepEqual(context.readAll_('transactions').map((row) => [row.receiptId, row.receiptFileId, row.commitState]), [[receipts[0].id, receipts[0].receiptFileId, 'committed']]);
 });
 
 // Stops the script after the nth installment copy is committed, like the execution time limit: no later write and no

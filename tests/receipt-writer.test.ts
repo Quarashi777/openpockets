@@ -43,6 +43,8 @@ interface DriveItem {
 }
 interface FakeDrive {
   sequence: number; byId: Record<string, DriveItem>; now: number; user: string; root: DriveItem;
+  /** When set, createFile throws for the calls it returns true for. */
+  failCreate?: () => boolean;
   app: { getFolderById(id: string): DriveItem; getFileById(id: string): DriveItem; getStorageLimit(): number; getStorageUsed(): number };
 }
 /** The writer deployment as the tests drive it: doPost gets only postData.contents and returns the ContentService mock's output. */
@@ -60,7 +62,7 @@ function makeDrive() {
       setTrashed: (value) => { item.trashed = value; },
       getFoldersByName: (n) => new Iterator(item.folders.filter((f) => f.name === n)),
       createFolder: (n) => { const f = node('folder', n, drive.user, item); item.folders.push(f); return f; },
-      createFile: (blob) => { const f = node('file', blob.name, drive.user, item); f.bytes = blob.bytes; item.files.push(f); return f; }
+      createFile: (blob) => { if (drive.failCreate && drive.failCreate()) throw new Error('drive failure'); const f = node('file', blob.name, drive.user, item); f.bytes = blob.bytes; item.files.push(f); return f; }
     } satisfies Partial<DriveItem>);
     drive.byId[item.id] = item; return item;
   };
@@ -332,7 +334,8 @@ test('a member saves two images through the writer: owner-owned, in attach order
   const { context, drive, fetches } = setup(writerOn);
   const saved = context.createTransaction(detailedMulti);
   assert.equal(saved.ok, true, JSON.stringify((saved as ApiFailure).error));
-  assert.deepEqual(fetches.map((f) => f.body.base64), [JPEG, JPEG2]);
+  // Both images go in one request, in attach order.
+  assert.deepEqual(fetches.map((f) => [f.body.action, f.body.images]), [['create_many', [JPEG, JPEG2]]]);
   const files = allFiles(drive.root);
   assert.deepEqual(files.map(fileBytes), [JPEG, JPEG2]);
   assert.ok(files.every((file) => file.owner === OWNER && !file.trashed));
@@ -345,9 +348,9 @@ test('a member saves two images through the writer: owner-owned, in attach order
 });
 
 test('when the second image fails, the first is trashed through the writer and no row is written; a retry saves both', () => {
-  const { context, drive, writer } = setup(writerOn);
-  const original = writer.doPost; let creates = 0; let fail = true;
-  writer.doPost = (e) => { const body = JSON.parse(e.postData.contents); if (body.action === 'create' && ++creates === 2 && fail) return { text: JSON.stringify({ ok: false, error: 'INTERNAL' }) }; return original(e); };
+  const { context, drive } = setup(writerOn);
+  let creates = 0; let fail = true;
+  drive.failCreate = () => ++creates === 2 && fail;
   const failed = context.createTransaction(detailedMulti);
   assert.equal(failed.ok, false);
   assert.equal((failed as ApiFailure).error.code, 'RECEIPT_STORAGE_ACCESS');
@@ -463,7 +466,7 @@ test('an image edit refuses unknown or repeated ids, or more than three', () => 
   for (const edit of [{ keep: ['file-999-abcdefgh'], add: [] }, { keep: [first, first], add: [] }, { keep: [first, second], add: [extra, extra] }] as ReceiptImagesEdit[]) {
     assert.equal((context.updateTransaction(saved.id, editPatch(current, edit)) as ApiFailure).error?.code, 'VALIDATION_ERROR');
   }
-  assert.equal(fetches.filter((f) => f.body.action === 'create').length, 2);
+  assert.equal(fetches.filter((f) => f.body.action === 'create_many').flatMap((f) => f.body.images as unknown as string[]).length, 2);
   assert.equal(context.findById_('receipts', saved.receiptId)!.receiptFileId, current!.receiptFileId);
 });
 
@@ -476,7 +479,7 @@ test('removing every image keeps the receipt and its lines without a picture', (
   const after = context.findById_('receipts', saved.receiptId)!;
   assert.deepEqual([after.status, after.receiptFileId, after.receiptUrl], ['active', '', '']);
   assert.equal(context.readAll_('receipt_items').filter((item) => item.receiptId === saved.receiptId && item.status === 'active').length, lines);
-  assert.equal(fetches.filter((f) => f.body.action === 'create').length, 2);
+  assert.equal(fetches.filter((f) => f.body.action === 'create_many').flatMap((f) => f.body.images as unknown as string[]).length, 2);
 });
 
 test('an older one-image record keeps its single id and url and can gain a second image', () => {
@@ -489,4 +492,106 @@ test('an older one-image record keeps its single id and url and can gain a secon
   const files = allFiles(drive.root);
   assert.ok(files.every((file) => file.owner === OWNER));
   assert.equal(context.findById_('receipts', saved.receiptId)!.receiptFileId, files.map((f) => f.id).join(','));
+});
+
+// create_many: the images of one save in one request (ported from the owner's own app, PR #133).
+function signedCreateMany(images: string[], overrides: WriterRequest = {}, secret = SECRET, now = Date.now(), signedImages = images) {
+  const body: WriterRequest = { action: 'create_many', ts: String(now), nonce: crypto.randomUUID(), businessId: 'household', date: '2026-09-10', transactionId: crypto.randomUUID(), images, ...overrides };
+  const digests = signedImages.map((image) => crypto.createHash('sha256').update(image).digest('hex'));
+  body.sig = crypto.createHmac('sha256', secret).update(['create_many', body.ts, body.nonce, body.businessId, body.date, body.transactionId, String(signedImages.length), ...digests].join('\n')).digest('base64url');
+  return body;
+}
+
+test('writer create_many saves the images in order as the owner under the settings root and replies with their ids in the same order', () => {
+  const { writer, drive } = setup(writerOn);
+  const reply = post(writer, signedCreateMany([JPEG, JPEG2, JPEG3], {}, SECRET, drive.now));
+  assert.equal(reply.ok, true);
+  const files = allFiles(drive.root);
+  assert.deepEqual(files.map(fileBytes), [JPEG, JPEG2, JPEG3]);
+  assert.deepEqual(reply.files, files.map((f) => ({ fileId: f.id, url: f.getUrl() })));
+  assert.ok(files.every((f) => f.owner === OWNER));
+  assert.deepEqual(allFolders(drive.root).map((f) => f.name), ['household', '2026-09']);
+});
+
+test('writer create_many refuses changed, reordered, too many or bad images before creating any file', () => {
+  const { writer, drive } = setup(writerOn);
+  const now = drive.now;
+  const swapped = signedCreateMany([JPEG2, JPEG], {}, SECRET, now, [JPEG, JPEG2]);
+  const dropped = signedCreateMany([JPEG], {}, SECRET, now, [JPEG, JPEG2]);
+  const cases = [
+    [swapped, 'BAD_SIGNATURE'], [dropped, 'BAD_SIGNATURE'],
+    [signedCreateMany([JPEG, JPEG2], {}, 'other-secret', now), 'BAD_SIGNATURE'],
+    [signedCreateMany([JPEG, JPEG2, JPEG3, JPEG], {}, SECRET, now), 'BAD_REQUEST'],
+    [signedCreateMany([], {}, SECRET, now), 'BAD_REQUEST'],
+    [{ ...signedCreateMany([JPEG], {}, SECRET, now), images: [7] }, 'BAD_REQUEST'],
+    [signedCreateMany([JPEG, Buffer.from([1, 2, 3, 4]).toString('base64')], {}, SECRET, now), 'NOT_JPEG'],
+    [signedCreateMany([JPEG, Buffer.alloc(10 * 1024 * 1024 + 3, 0xff).toString('base64')], {}, SECRET, now), 'TOO_LARGE'],
+    [signedCreateMany([JPEG], { businessId: '../root' }, SECRET, now), 'BAD_REQUEST'],
+    [signedCreateMany([JPEG], { date: '2026-02-30' }, SECRET, now), 'BAD_REQUEST'],
+    [signedCreateMany([JPEG], {}, SECRET, now - 6 * 60 * 1000), 'STALE']
+  ] as [WriterRequest, string][];
+  for (const [body, expected] of cases) assert.equal(post(writer, body).error, expected, expected);
+  assert.equal(allFiles(drive.root).length, 0);
+  const once = signedCreateMany([JPEG, JPEG2], {}, SECRET, now);
+  assert.equal(post(writer, once).ok, true);
+  assert.equal(post(writer, once).error, 'REPLAY');
+  assert.equal(allFiles(drive.root).length, 2);
+});
+
+test('writer create_many trashes the files it made when a later one fails, and reports a full Drive', () => {
+  const { writer, drive } = setup(writerOn);
+  let creates = 0;
+  drive.failCreate = () => ++creates === 3;
+  assert.equal(post(writer, signedCreateMany([JPEG, JPEG2, JPEG3], {}, SECRET, drive.now)).error, 'INTERNAL');
+  assert.deepEqual(allFiles(drive.root).map((f) => f.trashed), [true, true]);
+  creates = 0; drive.failCreate = () => ++creates === 2;
+  drive.app.getStorageUsed = () => 100;
+  assert.equal(post(writer, signedCreateMany([JPEG, JPEG2], {}, SECRET, drive.now)).error, 'STORAGE_QUOTA');
+  assert.deepEqual(allFiles(drive.root).map((f) => f.trashed), [true, true, true]);
+});
+
+test('the app splits images over 20 MB of base64 into more requests, in order, and trashes earlier ones when a later request fails', () => {
+  const big = (n: number) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, n]), Buffer.alloc(6 * 1024 * 1024, n)]).toString('base64');
+  const images = [big(1), big(2), big(3)].map((base64) => ({ base64, mimeType: 'image/jpeg' }));
+  const { context, drive, fetches } = setup(writerOn);
+  const saved = context.createTransaction({ ...photo, image: undefined, images } as TransactionPayload);
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.deepEqual(fetches.map((f) => (f.body.images as unknown as string[]).length), [2, 1]);
+  assert.deepEqual(allFiles(drive.root).map(fileBytes), images.map((image) => image.base64));
+  assert.equal(context.findById_('transactions', saved.data.id)!.receiptFileId, allFiles(drive.root).map((f) => f.id).join(','));
+  const second = setup(writerOn);
+  let creates = 0; second.drive.failCreate = () => ++creates === 3;
+  const failed = second.context.createTransaction({ ...photo, requestId: '123e4567-e89b-42d3-a456-426614174009', image: undefined, images } as TransactionPayload);
+  assert.equal((failed as ApiFailure).error.code, 'RECEIPT_STORAGE_ACCESS');
+  assert.deepEqual(allFiles(second.drive.root).map((f) => f.trashed), [true, true]);
+  assert.equal(second.context.readAll_('transactions').length, 0);
+});
+
+test('an ok reply with fewer files than images is a failure: the files it names are trashed and nothing is written', () => {
+  const { context, drive, writer } = setup(writerOn);
+  const original = writer.doPost;
+  writer.doPost = (e) => { const out = original(e); const body = JSON.parse(e.postData.contents); if (body.action !== 'create_many') return out; const reply = JSON.parse(out.text); return { text: JSON.stringify({ ok: true, files: reply.files.slice(0, 1) }) }; };
+  const failed = context.createTransaction(detailedMulti) as ApiFailure;
+  assert.equal(failed.error.code, 'RECEIPT_STORAGE_ACCESS');
+  assert.deepEqual(allFiles(drive.root).map((f) => f.trashed), [true, false]);
+  assert.equal(context.readAll_('receipts').length + context.readAll_('transactions').length, 0);
+});
+
+// OpenPockets only: the writer is a second deployment of the same project. create_many runs while the app holds the
+// project's script lock (the writer uses the user lock for its nonces), and the old one-image create is still accepted.
+test('create_many saves several images while the app holds the shared script lock, and the one-image create still works', () => {
+  const { context, drive, writer, locks } = setup(writerOn);
+  const original = writer.doPost; const heldDuringPost: boolean[] = [];
+  writer.doPost = (e) => { heldDuringPost.push(locks.held.script); return original(e); };
+  const saved = context.createTransaction(detailedMulti);
+  assert.deepEqual(heldDuringPost, [true]);
+  assert.equal(saved.ok, true, JSON.stringify((saved as ApiFailure).error));
+  assert.equal(allFiles(drive.root).length, 2);
+  assert.equal(locks.held.script, false);
+  writer.doPost = original;
+  const single = post(writer, signedCreate({}, SECRET, drive.now));
+  assert.equal(single.ok, true);
+  assert.equal(typeof single.fileId, 'string');
+  assert.equal(single.files, undefined);
+  assert.equal(allFiles(drive.root).length, 3);
 });

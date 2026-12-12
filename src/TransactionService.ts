@@ -287,7 +287,7 @@ function requireOrderReceiptSchema_(detail: ReceiptDetail): void {
     receipt_items: ['line_kind', 'order_discount_eligible', 'order_discount_allocated_satang', 'shipping_eligible']
   };
   Object.keys(required).forEach((sheetName) => {
-    const headers = getSheetData_(sheetName).headers;
+    const headers = getSheetHeaders_(sheetName).headers;
     if (required[sheetName].some((header) => headers.indexOf(header) < 0)) {
       throw appError_('SCHEMA_UPDATE_REQUIRED', 'ต้องอัปเดตโครงสร้างข้อมูลก่อนบันทึก กรุณาติดต่อเจ้าของ');
     }
@@ -376,16 +376,11 @@ function createDetailedReceipt_(payload: TransactionPayload, detail: ReceiptDeta
       markSaveStage_('before_images');
       savedImage = saveReceiptImages_(payload, receiptId);
       markSaveStage_('images');
-      appendRow_('receipts', receiptParentFields_(payload, detail, { id: receiptId, fileId: savedImage.fileId, url: savedImage.url }, user, now));
-      parent = findById_('receipts', receiptId) || undefined;
+      // The row as written is used as it is: reading the sheet again only to get it back took about 1 s.
+      parent = appendRow_('receipts', receiptParentFields_(payload, detail, { id: receiptId, fileId: savedImage.fileId, url: savedImage.url }, user, now));
     } catch (error) {
       if (savedImage && savedImage.file) savedImage.file.setTrashed(true);
       throw error;
-    }
-    // Outside the try on purpose: the image and the pending row stay, so the same requestId resumes the save.
-    if (!parent) {
-      console.error('Receipt row not readable after append: ' + receiptId);
-      throw appError_('CONFLICT', 'ข้อมูลมีการเปลี่ยนแปลง กรุณาโหลดใหม่');
     }
   } else {
     // An edit that adds or removes images passes the new ordered lists in receiptFiles (never taken from the request).

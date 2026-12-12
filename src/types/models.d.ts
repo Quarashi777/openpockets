@@ -474,11 +474,13 @@ interface ReceiptWriterReply {
   error?: string;
   fileId?: string;
   url?: string;
+  /** create_many: the files in the order of the request. */
+  files?: { fileId: string; url: string }[];
 }
 
 /** A request to the receipt writer, parsed from the POST body. Nothing is trusted: doPost checks the time, nonce and signature first. */
 interface WriterRequest {
-  /** 'create' or 'trash'. */
+  /** 'create', 'create_many' or 'trash'. */
   action?: string;
   /** Milliseconds since the epoch, as text. */
   ts?: unknown;
@@ -490,6 +492,8 @@ interface WriterRequest {
   transactionId?: string;
   /** JPEG bytes for create. */
   base64?: unknown;
+  /** JPEG bytes for create_many, in attach order. */
+  images?: unknown;
   /** For trash. */
   fileId?: string;
 }
@@ -500,6 +504,8 @@ interface WriterReply {
   error?: string;
   fileId?: string;
   url?: string;
+  /** create_many: the files in the order of the request. */
+  files?: { fileId: string; url: string }[];
 }
 
 /** The JSON object the receipt prompt asks the AI for (snake_case as in the prompt). Nothing guarantees it: every field is checked. */

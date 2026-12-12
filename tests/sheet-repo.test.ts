@@ -166,3 +166,15 @@ test('the dashboard batch ranges cover every schema column', () => {
     if (schemas[name]) assert.ok(width >= schemas[name].length, `${name}: ${ranges[name]} misses ${schemas[name].slice(width).join(', ')}`);
   }
 });
+
+// updateRows_ reads only the id column and the rows it updates (P9-T2-20); the rows and values must be what a whole-sheet read gave.
+test('updateRows reads part of the sheet but picks the first duplicate id, chains two updates of one row and stops at a missing id', () => {
+  const { context, sheet } = subject();
+  sheet.values.push(['tx-2', 'farm', '2026-09-10', 200, 'active'], ['tx-1', 'dup', '2026-09-11', 300, 'active'], ['tx-3', 'farm', '2026-09-12', 400, 'active']);
+  const rows = context.updateRows_('transactions', [{ id: 'tx-3', patch: { amount: 401 } }, { id: 'tx-1', patch: { amount: 101 } }, { id: 'tx-3', patch: { status: 'deleted' } }]);
+  assert.deepEqual((rows as unknown as { id: string; amount: number; status: string }[]).map((row) => [row.id, row.amount, row.status]), [['tx-3', 401, 'active'], ['tx-1', 101, 'active'], ['tx-3', 401, 'deleted']]);
+  assert.deepEqual(sheet.values.slice(1).map((row) => [row[0], row[3], row[4]]), [['tx-1', 101, 'active'], ['tx-2', 200, 'active'], ['tx-1', 300, 'active'], ['tx-3', 401, 'deleted']]);
+  assert.throws(() => context.updateRows_('transactions', [{ id: 'tx-2', patch: { amount: 201 } }, { id: 'missing', patch: { amount: 1 } }]), /Row not found/);
+  // As before, the update before the missing id is already written.
+  assert.equal(sheet.values[2][3], 201);
+});
