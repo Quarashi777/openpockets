@@ -28,6 +28,16 @@ function getSheetData_(sheetName: string): SheetData {
   return { sheet: sheet, headers: headers, rows: values.slice(1) };
 }
 
+// Only the header row, for writes and schema checks that do not need the rows (reading a whole sheet took about 1 s).
+function getSheetHeaders_(sheetName: string): { sheet: GoogleAppsScript.Spreadsheet.Sheet; headers: string[] } {
+  const sheet = dataSpreadsheet_().getSheetByName(sheetName);
+  if (!sheet) throw new Error('Sheet not found: ' + sheetName);
+  const lastColumn = sheet.getLastColumn();
+  const headers = (sheet.getLastRow() && lastColumn ? sheet.getRange(1, 1, 1, lastColumn).getValues()[0] : []).map(String);
+  if (!headers[0]) throw new Error('Sheet has no headers: ' + sheetName);
+  return { sheet: sheet, headers: headers };
+}
+
 function rowToObject_<T = Record<string, CellValue>>(headers: string[], row: readonly unknown[]): T {
   return headers.reduce((result: Record<string, unknown>, header, index) => {
     result[snakeToCamel_(header)] = row[index] === undefined ? '' : row[index];
@@ -177,7 +187,7 @@ function appendRow_<K extends SheetName, T extends RowPatch<SheetRowMap[K]>>(she
 function appendRows_<K extends SheetName, T extends RowPatch<SheetRowMap[K]>>(sheetName: K, objects: T[]): T[] {
   if (!objects.length) return objects;
   forgetSaveReads_(sheetName);
-  const data = getSheetData_(sheetName);
+  const data = getSheetHeaders_(sheetName);
   objects.forEach((object) => validateObjectKeys_(data.headers, object));
   const rows = objects.map((object) => data.headers.map((header) => {
     const key = snakeToCamel_(header);
@@ -194,22 +204,29 @@ function updateRow_<K extends SheetName>(sheetName: K, id: unknown, patch: RowPa
   return updateRows_(sheetName, [{ id: id, patch: patch }])[0];
 }
 
-// Updates several rows with one read of the sheet, as updateRow_ would one by one; each row is still written on its own.
+// Updates several rows as updateRow_ would one by one; each row is still written on its own. Only the header row, the id
+// column and the rows from the first to the last one updated are read, not the whole sheet.
 function updateRows_<K extends SheetName>(sheetName: K, updates: { id: unknown; patch: RowPatch<SheetRowMap[K]> }[]): SheetRowMap[K][] {
   if (!updates.length) return [];
   forgetSaveReads_(sheetName);
-  const data = getSheetData_(sheetName);
+  const data = getSheetHeaders_(sheetName);
+  const lastRow = data.sheet.getLastRow();
+  const ids = lastRow > 1 ? data.sheet.getRange(2, 1, lastRow - 1, 1).getValues().map((row) => String(row[0])) : [];
+  const indexes = updates.map((update) => ids.indexOf(String(update.id)));
+  const found = indexes.filter((index) => index >= 0);
+  const first = found.length ? Math.min.apply(null, found) : 0;
+  const block = found.length ? data.sheet.getRange(first + 2, 1, Math.max.apply(null, found) - first + 1, data.headers.length).getValues() as RawCell[][] : [];
   const dateIndex = data.headers.indexOf('date');
-  return updates.map((update) => {
+  return updates.map((update, updateIndex) => {
     validateObjectKeys_(data.headers, update.patch);
-    const rowIndex = data.rows.findIndex((row) => String(row[0]) === String(update.id));
+    const rowIndex = indexes[updateIndex];
     if (rowIndex < 0) throw new Error('Row not found: ' + update.id);
-    const row: unknown[] = data.rows[rowIndex].slice();
+    const row: unknown[] = block[rowIndex - first].slice();
     Object.keys(update.patch).forEach((key) => { row[data.headers.indexOf(camelToSnake_(key))] = (update.patch as Record<string, unknown>)[key]; });
     setRowValuesAsText_(data.sheet, rowIndex + 2, row);
     if (dateIndex >= 0) data.sheet.getRange(rowIndex + 2, dateIndex + 1).setNumberFormat('@');
     // A later update of the same row starts from this one, as a fresh read would.
-    data.rows[rowIndex] = row as RawCell[];
+    block[rowIndex - first] = row as RawCell[];
     return rowToObject_<SheetRowMap[K]>(data.headers, row);
   });
 }

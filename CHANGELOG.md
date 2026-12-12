@@ -8,6 +8,11 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+**If you use the receipt writer: update the writer deployment to the new version first, then the app deployment** (see docs/08). The new app sends the images of one save in one request, which an older writer refuses.
+
+### Changed
+- Saving with photos is faster: the images of one save go to the receipt writer in one request (`create_many`, up to 3 images, split above 20 MB), and the writes after the images read only the header row and the rows they change. The writer still accepts the one-image request
+
 ## [0.3.0] - 2026-12-12
 
 **Existing installs: after updating, run `runEnsureSchema` once from the Apps Script editor** (add the new files `SavingsService.js` and `ui/savings.html`). It adds the `savings` sheet to the data spreadsheet and changes no other sheet. See [docs/08](docs/08-setup-guide.md) (Japanese).
