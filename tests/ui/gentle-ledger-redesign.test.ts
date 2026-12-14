@@ -248,8 +248,9 @@ test('mobile browsers use the physical device viewport', async () => {
   }
 });
 
-// P5: คงเหลือ (income minus expense) is "Remaining" in English, so it is not mixed up with a savings balance ("Balance").
-test('the คงเหลือ labels follow the language: Remaining in English, คงเหลือ in Thai', async () => {
+// P5: คงเหลือ (income minus expense) is "Remaining" in English and 残り in Japanese, so it is not mixed up with a savings
+// balance ("Balance", 残高 in the passbook).
+test('the คงเหลือ labels follow the language: Remaining in English, 残り in Japanese, คงเหลือ in Thai; the passbook balance stays apart', async () => {
   await withPage(390, async (page) => {
     const labels = await page.evaluate(() => {
       bootstrapData = ({ user: { role: 'owner' }, businesses: [], categories: [] } as unknown as typeof bootstrapData);
@@ -263,12 +264,18 @@ test('the คงเหลือ labels follow the language: Remaining in English
       };
       const thai = read();
       setLanguage('en');
-      return { thai, english: read() };
+      const english = read();
+      const englishBalance = t('savings.balance');
+      setLanguage('ja');
+      return { thai, english, japanese: read(), englishBalance, japaneseBalance: t('savings.balance'), japaneseDelete: t('savings.deleteConfirm', { amount: '¥1' }) };
     });
     assert.equal(labels.thai.home, 'คงเหลือ');
     assert.equal(labels.english.home, 'Remaining');
     assert.match(String(labels.thai.total), /^คงเหลือ(รวม)? /);
     assert.match(String(labels.english.total), /^(Remaining|Total remaining) /);
-    assert.deepEqual([labels.thai.strip, labels.english.strip], ['คงเหลือ', 'Remaining']);
+    assert.deepEqual([labels.thai.strip, labels.english.strip, labels.japanese.strip], ['คงเหลือ', 'Remaining', '残り']);
+    assert.equal(labels.japanese.home, '残り');
+    assert.deepEqual([labels.englishBalance, labels.japaneseBalance], ['Balance', '残高']);
+    assert.match(labels.japaneseDelete, /^残高 ¥1 /);
   });
 });
