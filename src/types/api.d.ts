@@ -305,6 +305,8 @@ interface GeneralSettingsPayload {
   weekStart: WeekStart;
   timezone: string;
   currency: string;
+  /** 'en', 'th' or 'ja'; left out, the language is not changed. */
+  language?: string;
 }
 
 interface ListAiModelsPayload {

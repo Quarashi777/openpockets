@@ -5,12 +5,14 @@ import test from 'node:test';
 import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
+import { clientI18nHtml } from '../helpers/client-i18n.ts';
 
 function appHtml() {
   const ui = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui');
   return fs.readFileSync(path.join(ui, 'index.html'), 'utf8')
     .replace("<?!= include_('ui/chartjs'); ?>", '')
     .replace("<?!= include_('ui/styles'); ?>", fs.readFileSync(path.join(ui, 'styles.html'), 'utf8'))
+    .replace("<?!= include_('ui/i18n'); ?>", clientI18nHtml)
     .replace("<?!= include_('ui/app'); ?>", fs.readFileSync(path.join(ui, 'app.html'), 'utf8'))
     .replace(/<\?!= include_('[^']+'); \?>/g, '');
 }

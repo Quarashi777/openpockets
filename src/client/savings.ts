@@ -248,7 +248,8 @@ function renderSavingsPassbook(data: SavingsData, goal: SavingsGoalSummary) {
     const title = savingsElement('span', 'savings-entry-kind', t(item.kind === 'deposit' ? 'savings.deposit' : 'savings.withdraw'));
     if (item.source === 'auto') title.appendChild(savingsElement('small', 'savings-badge', t('savings.auto')));
     if (item.source === 'goal_close') title.appendChild(savingsElement('small', 'savings-badge', t('savings.returnedToCash')));
-    if (item.source === 'spend') title.appendChild(savingsElement('small', 'savings-badge', t('savings.spend')));
+    // Its own word, not the ใช้จ่าย button's: next to Withdraw, "Spend" read as one label (Withdraw (Spend)).
+    if (item.source === 'spend') title.appendChild(savingsElement('small', 'savings-badge', t('savings.spendBadge')));
     detail.append(title, savingsElement('small', 'muted', [displayDate(item.date), item.vendor || '', item.note].filter(Boolean).join(' · ')));
     const amounts = savingsElement('div', 'savings-entry-amounts');
     amounts.append(savingsElement('span', 'amount ' + (item.kind === 'deposit' ? 'income' : 'expense'), (item.kind === 'deposit' ? '+' : '−') + savingsMoney(item.amountSatang)),
@@ -334,7 +335,7 @@ function renderSavingsEntryForm(data: SavingsData, typed: { amount: string; date
   const amount = savingsInput('savings-amount', 'number', kept.amount);
   const currency = appCurrency();
   amount.inputMode = currency.decimals ? 'decimal' : 'numeric'; amount.step = currency.decimals ? '0.01' : '1'; amount.min = '0'; amount.required = true;
-  form.appendChild(savingsField(t('savings.amount') + ' (' + currency.unit + ')', amount));
+  form.appendChild(savingsField(t('savings.amount') + ' (' + appCurrencyUnit() + ')', amount));
   const date = savingsInput('savings-date', 'date', kept.date);
   date.max = todayInAppTimezone();
   // The same chips as the transaction form: the one matching the date is pressed, typing another date clears both.
@@ -455,7 +456,7 @@ function renderSavingsGoalForm() {
   form.appendChild(savingsField(t('savings.goalName'), savingsInput('savings-goal-name', 'text', kept.name)));
   const target = savingsInput('savings-goal-target', 'number', kept.target);
   target.inputMode = appCurrency().decimals ? 'decimal' : 'numeric'; target.min = '0';
-  form.appendChild(savingsField(t('savings.targetAmount') + ' (' + appCurrency().unit + ')', target));
+  form.appendChild(savingsField(t('savings.targetAmount') + ' (' + appCurrencyUnit() + ')', target));
   form.appendChild(savingsField(t('savings.dueDate'), savingsInput('savings-goal-due', 'date', kept.due)));
   if (savingsState.error) form.appendChild(savingsElement('p', 'form-error savings-error', savingsState.error));
   const actions = savingsElement('div', 'form-actions');

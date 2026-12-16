@@ -6,10 +6,11 @@ import vm from 'node:vm';
 import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
+import { loadClientI18n, clientI18nHtml } from '../helpers/client-i18n.ts';
 
 const ui = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui');
 function subject() {
-  const context = vm.createContext({});
+  const context = vm.createContext({});loadClientI18n(context);
   vm.runInContext(fs.readFileSync(path.join(ui, 'charts.html'), 'utf8').replace(/<\/?script>/g, ''), context);
   return context;
 }
@@ -67,7 +68,7 @@ test('doughnut slices get distinct colours and the merged slice is grey', async 
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
     await page.route('**/*', (route) => route.abort());
-    await page.setContent(`<div style="width:600px;height:300px"><canvas id="cashflow-chart"></canvas></div><div style="width:600px;height:300px"><canvas id="category-chart"></canvas></div>${vendor}${charts}`);
+    await page.setContent(`<div style="width:600px;height:300px"><canvas id="cashflow-chart"></canvas></div><div style="width:600px;height:300px"><canvas id="category-chart"></canvas></div>${vendor}${clientI18nHtml}${charts}`);
     const colours = await page.evaluate(() => {
       // Cast: a partial fixture with only the fields this test reads.
       renderCharts(({ series: [{ label: '1', income: 1, expense: 1 }], byCategory: Array.from({ length: 12 }, (_, index) => ({ nameTh: 'C' + index, businessNameTh: 'B', amount: 100 - index })) } as unknown as Parameters<typeof renderCharts>[0]), false);
@@ -90,7 +91,7 @@ async function withChart(width: number, callback: (page: Page) => Promise<void>)
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     page.setDefaultTimeout(5000);
     await page.route('**/*', (route) => route.abort());
-    await page.setContent(`<div style="width:${width - 20}px;height:300px"><canvas id="cashflow-chart"></canvas></div><div style="width:${width - 20}px;height:300px"><canvas id="category-chart"></canvas></div>${vendor}${charts}`);
+    await page.setContent(`<div style="width:${width - 20}px;height:300px"><canvas id="cashflow-chart"></canvas></div><div style="width:${width - 20}px;height:300px"><canvas id="category-chart"></canvas></div>${vendor}${clientI18nHtml}${charts}`);
     await callback(page);
   } finally {
     await browser.close();

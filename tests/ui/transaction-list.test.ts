@@ -3,12 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { loadClientI18n } from '../helpers/client-i18n.ts';
 
 /** A fake DOM node: only what the list rendering touches. */
 interface FakeNode { tagName?: string; className?: string; textContent?: string; href?: string; type?: string; children: FakeNode[] }
 const file = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui', 'app.html');
 
-function subject() { const c=vm.createContext({console,Intl,Date,setTimeout,clearTimeout}); vm.runInContext(fs.readFileSync(file,'utf8').replace(/<\/?script>/g,''),c); return c; }
+function subject() { const c=vm.createContext({console,Intl,Date,setTimeout,clearTimeout});loadClientI18n(c); vm.runInContext(fs.readFileSync(file,'utf8').replace(/<\/?script>/g,''),c); return c; }
 
 test('transactionQuery builds exact server filters', () => {
   const context=subject(); assert.equal(typeof context.transactionQuery,'function');

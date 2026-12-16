@@ -4,7 +4,7 @@ function createInitialState(today: string): ClientAppState {
 
 // Settings is the gear in the top bar (owner only, as before), not a bottom tab.
 function navigationForRole(role: string) {
-  return ['หน้าหลัก', 'รายการ', 'เงินออม', 'สรุป'];
+  return [t('nav.home'), t('nav.transactions'), t('savings.tab'), t('nav.summary')];
 }
 
 function settingsSections() { return ['general', 'ai', 'businesses', 'categories', 'users']; }
@@ -38,12 +38,12 @@ function categoriesForForm(categories: Bootstrap["categories"], businessId: stri
 function categoriesForForm(categories: unknown, businessId: unknown, type?: unknown) { if(arguments.length===2){type=businessId;businessId=categories;categories=bootstrapData!.categories;}return (categories as { businessId: string; type: string }[]).filter(function (item) { return item.businessId === businessId && item.type === type; }); }
 function validateTransactionForm(form: TransactionFormValues) {
   const errors: FormErrors = {};
-  if (form.requirePayment && !form.paymentMethod) errors.paymentMethod = 'กรุณาเลือกวิธีชำระเงิน';
-  if (!form.businessId || form.businessId === 'ALL') errors.businessId = 'กรุณาเลือกบัญชี';
-  if (!form.date) errors.date = 'กรุณาเลือกวันที่';
-  if (!form.amount || Number(form.amount) <= 0) errors.amount = 'กรุณากรอกจำนวนเงิน';
-  if (!form.categoryId) errors.categoryId = 'กรุณาเลือกหมวดหมู่';
-  if (installmentRequested(form) && !(/^\d+$/.test(form.installmentMonths!) && Number(form.installmentMonths) >= 2 && Number(form.installmentMonths) <= 36)) errors.installmentMonths = 'กรุณากรอกจำนวนเดือนผ่อนชำระ 2–36';
+  if (form.requirePayment && !form.paymentMethod) errors.paymentMethod = t('form.errorPayment');
+  if (!form.businessId || form.businessId === 'ALL') errors.businessId = t('form.chooseBusiness');
+  if (!form.date) errors.date = t('form.errorDate');
+  if (!form.amount || Number(form.amount) <= 0) errors.amount = t('form.errorAmount');
+  if (!form.categoryId) errors.categoryId = t('form.errorCategory');
+  if (installmentRequested(form) && !(/^\d+$/.test(form.installmentMonths!) && Number(form.installmentMonths) >= 2 && Number(form.installmentMonths) <= 36)) errors.installmentMonths = t('form.errorInstallmentMonths');
   return errors;
 }
 // Installments are offered only for card expenses.
@@ -54,8 +54,8 @@ function createSubmitGuard(){let active=false;return{begin:function(){if(active)
 function draftRequestIdFor(current: string | null, generate: () => string){return current || generate();}
 function isCreateSuccess(result: ApiResponse<SavedTransaction> | null | undefined){return Boolean(result && result.ok === true && result.data && result.data.id);}
 function savedTransactionTarget(result: ApiSuccess<SavedTransaction>, form: TransactionFormValues){return{id:result.data.id,businessId:form.businessId,date:form.date,amount:Number(form.amount)};}
-function validationErrorSummary(errors: FormErrors){return 'กรุณาตรวจสอบ: '+Array.from(new Set(Object.keys(errors).map(function(key){return errors[key];}))).join(' · ');}
-function saveFailurePresentation(error: Partial<ApiError> | null | undefined,stageOverride: string){const value=error||{};const stages: Record<string, string>={RECEIPT_STORAGE_ACCESS:'บันทึกรูปใบเสร็จ',RECEIPT_STORAGE_QUOTA:'บันทึกรูปใบเสร็จ',NETWORK_ERROR:'เชื่อมต่อเซิร์ฟเวอร์',VALIDATION_ERROR:'ตรวจสอบข้อมูล',SCHEMA_UPDATE_REQUIRED:'ตรวจสอบโครงสร้างข้อมูล',DATA_ACCESS_DENIED:'ตรวจสอบสิทธิ์',AUTHORIZATION_REQUIRED:'ตรวจสอบสิทธิ์',INTERNAL_ERROR:'บันทึกข้อมูล',CLIENT_PAYLOAD_ERROR:'เตรียมข้อมูลบันทึก',CLIENT_RESPONSE_ERROR:'ประมวลผลผลบันทึก'};const code=value.code||'INTERNAL_ERROR';const stage=stageOverride||stages[code]||'บันทึกข้อมูล';const detail=value.message||'ไม่สามารถบันทึกรายการได้ กรุณาลองอีกครั้ง';return{message:'ขั้นตอน: '+stage+' · '+detail+' ('+code+')',stage:stage,code:code,retryable:['NETWORK_ERROR','INTERNAL_ERROR'].indexOf(code)>=0};}
+function validationErrorSummary(errors: FormErrors){return t('form.checkPrefix',{list:Array.from(new Set(Object.keys(errors).map(function(key){return errors[key];}))).join(' · ')});}
+function saveFailurePresentation(error: Partial<ApiError> | null | undefined,stageOverride: string){const value=error||{};const stages: Record<string, string>={RECEIPT_STORAGE_ACCESS:t('save.stageReceipt'),RECEIPT_STORAGE_QUOTA:t('save.stageReceipt'),NETWORK_ERROR:t('save.stageNetwork'),VALIDATION_ERROR:t('save.stageValidation'),SCHEMA_UPDATE_REQUIRED:t('save.stageSchema'),DATA_ACCESS_DENIED:t('save.stageAccess'),AUTHORIZATION_REQUIRED:t('save.stageAccess'),INTERNAL_ERROR:t('save.stageSave'),CLIENT_PAYLOAD_ERROR:t('save.stagePayload'),CLIENT_RESPONSE_ERROR:t('save.stageResponse')};const code=value.code||'INTERNAL_ERROR';const stage=stageOverride||stages[code]||t('save.stageSave');const detail=value.message||t('save.failed');return{message:t('save.failure',{stage:stage,detail:detail,code:code}),stage:stage,code:code,retryable:['NETWORK_ERROR','INTERNAL_ERROR'].indexOf(code)>=0};}
 function clearSaveFailure(){const box=document.getElementById('form-save-error');if(box){box.hidden=true;box.textContent='';}}
 function renderSaveFailure(error: Partial<ApiError> | null | undefined,stageOverride?: string){const failure=saveFailurePresentation(error,stageOverride!);const summary=document.getElementById('form-errors');const action=document.getElementById('form-save-error');summary!.hidden=false;summary!.textContent=failure.message;if(action){action.hidden=false;action.textContent=failure.message;action.dataset.code=failure.code;}return failure;}
 function focusFirstFormError(errors: FormErrors){const ids: Record<string, string>={paymentMethod:'form-payment',businessId:'form-business',date:'form-date',amount:'form-amount',categoryId:'form-category',installmentMonths:'form-installment-months'};const key=Object.keys(errors)[0];let target=ids[key]?document.getElementById(ids[key]):document.querySelector('.receipt-item [aria-invalid=true]');if(target&&(target as HTMLElement).hidden)target=document.querySelector('#'+target.id+'-chips button')||target.parentElement;if(target){/* Focusing a text field here would open the keyboard and hide the save bar holding this error. */if(!(touchInputDevice_()&&isKeyboardField_(target)))(target as HTMLElement).focus();target.scrollIntoView({block:'center'});}}
@@ -75,18 +75,31 @@ function applyCurrencyToForm() {
   const step = currency.decimals ? '0.' + '0'.repeat(currency.decimals - 1) + '1' : '1';
   const input = document.getElementById('form-amount');
   (input! as HTMLInputElement).step = step; (input! as HTMLInputElement).min = step; input!.inputMode = currency.decimals ? 'decimal' : 'numeric';
-  document.getElementById('form-amount-unit')!.textContent = currency.unit;
+  document.getElementById('form-amount-unit')!.textContent = appCurrencyUnit();
+}
+
+// The word after amounts: Thai has a word per currency (บาท); the other languages show the currency code (THB).
+function appCurrencyUnit() {
+  const code = typeof bootstrapData !== 'undefined' && bootstrapData && bootstrapData.general && bootstrapData.general.currency || 'THB';
+  return i18nLanguage === 'th' ? appCurrency().unit : code;
 }
 
 function apiFailureResponse(error: unknown) {
   const detail = String(error && (error as Error).message || '');
-  if (/authori[sz]ation.*required|oauth/i.test(detail)) return { ok:false,error:{code:'AUTHORIZATION_REQUIRED',message:'กรุณาอนุญาตการเข้าถึงด้วยบัญชี Google แล้วลองอีกครั้ง'} };
-  if (/permission|access denied|insufficient/i.test(detail)) return { ok:false,error:{code:'DATA_ACCESS_DENIED',message:'บัญชีนี้ไม่มีสิทธิ์เข้าถึงข้อมูล กรุณาติดต่อเจ้าของ'} };
-  return { ok:false,error:{code:'NETWORK_ERROR',message:'ไม่สามารถเชื่อมต่อได้ กรุณาลองอีกครั้ง'} };
+  if (/authori[sz]ation.*required|oauth/i.test(detail)) return { ok:false,error:{code:'AUTHORIZATION_REQUIRED',message:t('error.authorize')} };
+  if (/permission|access denied|insufficient/i.test(detail)) return { ok:false,error:{code:'DATA_ACCESS_DENIED',message:t('server.accessDenied')} };
+  return { ok:false,error:{code:'NETWORK_ERROR',message:t('error.network')} };
+}
+
+// A failed response's message is shown in the app language (translateServerMessage in i18n.ts).
+function localizeResponseError_<T>(result: T): T {
+  const response = result as unknown as { ok?: boolean; error?: { message?: string } };
+  if (response && response.ok === false && response.error && typeof response.error.message === 'string') response.error.message = translateServerMessage(response.error.message);
+  return result;
 }
 
 function emptyResponseFailure() {
-  return { ok: false, error: { code: 'EMPTY_RESPONSE', message: 'ไม่ได้รับข้อมูลตอบกลับจากเซิร์ฟเวอร์' } };
+  return { ok: false, error: { code: 'EMPTY_RESPONSE', message: t('error.emptyResponse') } };
 }
 
 var apiRequestTimeoutMs = 30000;
@@ -98,7 +111,7 @@ var balanceWriteApis = ['createTransaction', 'updateTransaction', 'deleteTransac
 // The result is the function's ApiResponse; transport failures and timeouts come back as an ok:false response too.
 function apiRequest<K extends keyof ClientApi>(name: K, args?: Parameters<ClientApi[K]>, timeoutMs?: number): Promise<ReturnType<ClientApi[K]>> {
   const call = new Promise<ReturnType<ClientApi[K]>>(function (resolve) {
-    (google.script.run.withSuccessHandler(function (result) { resolve((result == null ? emptyResponseFailure() : result) as ReturnType<ClientApi[K]>); }).withFailureHandler(function (error) { resolve(apiFailureResponse(error) as ReturnType<ClientApi[K]>); })[name] as (...args: unknown[]) => void).apply(null, (args || []) as unknown[]);
+    (google.script.run.withSuccessHandler(function (result) { resolve((result == null ? emptyResponseFailure() : localizeResponseError_(result)) as ReturnType<ClientApi[K]>); }).withFailureHandler(function (error) { resolve(apiFailureResponse(error) as ReturnType<ClientApi[K]>); })[name] as (...args: unknown[]) => void).apply(null, (args || []) as unknown[]);
   }).catch(function (error) { return apiFailureResponse(error) as ReturnType<ClientApi[K]>; });
   // Any settled write drops the stored lists, even a failed one: a lost response may still have changed the sheet.
   if (transactionWriteApis.indexOf(name) >= 0) call.then(function () { transactionCache.clear(); dashboardCache.clear(); receiptImageCache = {}; });
@@ -106,7 +119,7 @@ function apiRequest<K extends keyof ClientApi>(name: K, args?: Parameters<Client
   if (balanceWriteApis.indexOf(name) >= 0) call.then(function () { if (appState.screen !== 'dashboard') dashboardStale = true; });
   if (!timeoutMs) return call;
   return new Promise<ReturnType<ClientApi[K]>>(function (resolve) {
-    const timer = setTimeout(function () { resolve(({ ok: false, error: { code: 'TIMEOUT', message: 'ใช้เวลานานเกินไป' } }) as ReturnType<ClientApi[K]>); }, timeoutMs);
+    const timer = setTimeout(function () { resolve(({ ok: false, error: { code: 'TIMEOUT', message: t('error.timeout') } }) as ReturnType<ClientApi[K]>); }, timeoutMs);
     call.then(function (result) { clearTimeout(timer); resolve(result); });
   });
 }
@@ -182,13 +195,12 @@ function periodBounds(range: string, anchorDate: string, weekStart?: string) {
   };
 }
 
-var PERIOD_MONTHS_TH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 // Same text as dashboardPeriodLabel(getDashboard().period), built from the client state so it never waits for the server.
 function periodLabelText(range: string, anchorDate: string) {
   const parts = anchorDate.split('-').map(Number);
   if (range === 'month') return String(parts[0]);
   const bounds = periodBounds(range, anchorDate);
-  return dashboardPeriodLabel({ range: range, label: PERIOD_MONTHS_TH[parts[1] - 1] + ' ' + parts[0], from: bounds.from, to: bounds.to });
+  return dashboardPeriodLabel({ range: range, label: monthYearLabel(parts[1] - 1, parts[0]), from: bounds.from, to: bounds.to });
 }
 function displayDate(dateString: string) { const parts = dateString.split('-'); return parts[2] + '/' + parts[1] + '/' + parts[0]; }
 
@@ -218,7 +230,7 @@ function setDashboardVisualState(state: string) {
 function beginDashboardLoading(isRefresh: boolean) {
   const state = dashboardLoadingMode(dashboardDataLoaded, isRefresh);
   setDashboardVisualState(state);
-  setStatus('loading', state === 'refreshing' ? 'กำลังอัปเดตข้อมูล…' : 'กำลังโหลดข้อมูล…');
+  setStatus('loading', state === 'refreshing' ? t('status.refreshing') : t('status.loadingEllipsis'));
   document.getElementById('status')!.dataset.owner = 'dashboard';
 }
 
@@ -227,7 +239,7 @@ function showDashboardError(message: string) {
   const status = document.getElementById('status');
   status!.textContent = message;
   const retry = document.createElement('button');
-  retry.type = 'button'; retry.textContent = 'ลองอีกครั้ง';
+  retry.type = 'button'; retry.textContent = t('common.retry');
   retry.addEventListener('click', function () { loadDashboard(true); });
   status!.appendChild(retry);
   status!.hidden = false;
@@ -242,7 +254,7 @@ function renderNavigation() {
     nav!.appendChild(button);
     button.addEventListener('click', function () { showScreen(screens[index]); });
     if (index === 1) {
-      const add = document.createElement('button'); add.id = 'bottom-add-transaction'; add.className = 'nav-add'; add.type = 'button'; add.textContent = '＋ เพิ่ม'; add.setAttribute('aria-label', 'เพิ่มรายการ');
+      const add = document.createElement('button'); add.id = 'bottom-add-transaction'; add.className = 'nav-add'; add.type = 'button'; add.textContent = t('nav.add'); add.setAttribute('aria-label', t('form.addTitle'));
       add.addEventListener('click', function () { showManualForm(null); }); nav!.appendChild(add);
     }
   });
@@ -316,7 +328,7 @@ function refreshTransactionCategories() {
   const select = document.getElementById('filter-category');
   const selected = (select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
   select!.textContent = '';
-  const all = document.createElement('option'); all.value = ''; all.textContent = 'ทั้งหมด'; select!.appendChild(all);
+  const all = document.createElement('option'); all.value = ''; all.textContent = t('common.all'); select!.appendChild(all);
   const type = (document.getElementById('filter-type')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
   const categories = bootstrapData!.categories.filter(function (item) { return (appState.businessId === 'ALL' || item.businessId === appState.businessId) && (!type || item.type === type); });
   const nameCounts = categories.reduce(function (counts, item) { counts[item.nameTh] = (counts[item.nameTh] || 0) + 1; return counts; }, {} as Record<string, number>);
@@ -328,9 +340,9 @@ function refreshTransactionCategories() {
   (select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value = Array.from((select! as HTMLSelectElement).options).some(function (option) { return option.value === selected; }) ? selected : '';
 }
 function showTransactionsError(detail: string, retryOffset: number) {
-  setStatus('error', 'ไม่สามารถโหลดรายการได้ กรุณาลองอีกครั้ง (' + detail + ')');
+  setStatus('error', t('list.loadFailed', { detail: detail }));
   const retry = document.createElement('button');
-  retry.type = 'button'; retry.textContent = 'ลองอีกครั้ง';
+  retry.type = 'button'; retry.textContent = t('common.retry');
   retry.addEventListener('click', function () { loadTransactions(retryOffset); });
   document.getElementById('status')!.appendChild(retry);
 }
@@ -348,7 +360,7 @@ async function loadTransactions(offset?: number, refresh?: boolean) {
     const cacheKey = transactionCache.key(bootstrapData!.user.email, query);
     const cached = refresh === true ? null : transactionCache.get(cacheKey);
     if (cached) { renderTransactionList(cached); settled = true; return; }
-    setStatus('loading', 'กำลังโหลดข้อมูล...');
+    setStatus('loading', t('status.loading'));
     const generation = transactionCache.generation();
     const result = await apiRequest('listTransactions', [query], apiRequestTimeoutMs);
     if (version !== transactionRequestVersion) { settled = true; return; }
@@ -381,7 +393,7 @@ function renderTransactionList(data: TransactionList) {
     row.tabIndex = 0; row.addEventListener('click', function(){ showTransactionForm(item); });
     container!.appendChild(row);
   });
-  setStatus('', data.items.length ? '' : 'ยังไม่มีข้อมูลในช่วงนี้');
+  setStatus('', data.items.length ? '' : t('common.noData'));
   // The same pager is rendered above and below the list; only the bottom one keeps the button ids.
   ([['transaction-pager-top', false], ['transaction-pager', true]] as [string, boolean][]).forEach(function (target) {
     const pager = document.getElementById(target[0]);
@@ -389,7 +401,7 @@ function renderTransactionList(data: TransactionList) {
     pager.textContent = '';
     // One page only: both buttons would be disabled, so the pager is not shown.
     pager.hidden = transactionOffset === 0 && data.total <= 50;
-    ([['transactions-prev', 'ก่อนหน้า', -50, transactionOffset === 0], ['transactions-next', 'ถัดไป', 50, transactionOffset + 50 >= data.total]] as [string, string, number, boolean][]).forEach(function (item) {
+    ([['transactions-prev', t('list.prev'), -50, transactionOffset === 0], ['transactions-next', t('list.next'), 50, transactionOffset + 50 >= data.total]] as [string, string, number, boolean][]).forEach(function (item) {
       const button = document.createElement('button'); if (target[1]) button.id = item[0]; button.textContent = item[1]; button.disabled = item[3];
       button.addEventListener('click', function () { loadTransactions(Math.max(0, transactionOffset + item[2])).then(scrollToTransactionsTop); }); pager.appendChild(button);
     });
@@ -413,7 +425,7 @@ function transactionRowElement(item: ClientTransaction, extraClass?: string) {
   const receiptUrls = receiptUrlList(item.receiptUrl || item.installmentReceiptUrl);
   if (receiptUrls.length) {
     // Every receipt opens the in-app viewer; the images load only then, so the list stays as fast as before.
-    const receipt = document.createElement('button'); receipt.type = 'button'; receipt.className = 'receipt-action'; receipt.textContent = receiptUrls.length > 1 ? 'ดูใบเสร็จ 📷' + receiptUrls.length : 'ดูใบเสร็จ';
+    const receipt = document.createElement('button'); receipt.type = 'button'; receipt.className = 'receipt-action'; receipt.textContent = receiptUrls.length > 1 ? t('list.viewReceipt') + ' 📷' + receiptUrls.length : t('list.viewReceipt');
     receipt.addEventListener('click', function (event) { event.stopPropagation(); openReceiptViewerUrls(receiptUrls, 0, item.id); });
     row.append(receipt);
   }
@@ -421,7 +433,7 @@ function transactionRowElement(item: ClientTransaction, extraClass?: string) {
 }
 
 function transactionDisplayDetail(item: ClientTransaction) {
-  const tax = item.receiptTaxSatang > 0 ? 'ภาษีในใบเสร็จ ' + formatMoney(item.receiptTaxSatang / 100) : '';
+  const tax = item.receiptTaxSatang > 0 ? t('list.receiptTax', { amount: formatMoney(item.receiptTaxSatang / 100) }) : '';
   return [item.productName, item.categoryNameTh, item.businessNameTh, tax].filter(Boolean).join(' · ');
 }
 
@@ -434,15 +446,15 @@ function formValue(id: string){return (document.getElementById(id)! as HTMLInput
 function currentForm(){return{type:formValue('form-type'),businessId:formValue('form-business'),date:formValue('form-date'),amount:formValue('form-amount'),categoryId:formValue('form-category'),vendor:formValue('form-vendor'),paymentMethod:formValue('form-payment'),note:formValue('form-note'),installment:formValue('form-installment'),installmentMonths:formValue('form-installment-months'),installmentLocked:Boolean(editingTransaction&&editingTransaction.installmentMonths>0),requirePayment:!editingTransaction};}
 function markPaymentMissing(missing: boolean){const group=document.getElementById('form-payment-chips');if(missing)group!.setAttribute('aria-invalid','true');else group!.removeAttribute('aria-invalid');}
 // Receipts of installment rows are shown read-only: the first row its own, later rows the first row's.
-function renderInstallmentReceipt(item: ClientTransaction | null){const locked=Boolean(item&&item.installmentMonths>0);const references=locked?receiptUrlList(item!.receiptUrl||item!.installmentReceiptUrl):[];const reference=references[0]||'';const link=document.getElementById('receipt-reference');link!.hidden=!reference;link!.onclick=references.length?function(event){event.preventDefault();openReceiptViewerUrls(references,0,item!.id);}:null;if(reference){(link! as HTMLAnchorElement).href=reference;setReceiptImageSrc_(document.getElementById('receipt-reference-image') as HTMLImageElement,{source:{transactionId:item!.id,index:0}});document.getElementById('receipt-reference-label')!.textContent=(item!.receiptUrl?'ใบเสร็จ (ดูอย่างเดียว)':'ใบเสร็จของงวดที่ 1 (ดูอย่างเดียว)')+(references.length>1?' 📷'+references.length:'');}/* A saved photo hides picking a new one until its receipt loads: a receipt with lines shows the buttons again, a photo alone cannot take one yet. */const savedPhoto=Boolean(item&&item.receiptUrl);['receipt-select','receipt-capture'].forEach(function(id){document.getElementById(id)!.hidden=locked||savedPhoto;});}
+function renderInstallmentReceipt(item: ClientTransaction | null){const locked=Boolean(item&&item.installmentMonths>0);const references=locked?receiptUrlList(item!.receiptUrl||item!.installmentReceiptUrl):[];const reference=references[0]||'';const link=document.getElementById('receipt-reference');link!.hidden=!reference;link!.onclick=references.length?function(event){event.preventDefault();openReceiptViewerUrls(references,0,item!.id);}:null;if(reference){(link! as HTMLAnchorElement).href=reference;setReceiptImageSrc_(document.getElementById('receipt-reference-image') as HTMLImageElement,{source:{transactionId:item!.id,index:0}});document.getElementById('receipt-reference-label')!.textContent=(item!.receiptUrl?t('form.receiptReadOnly'):t('form.receiptFirstInstallment'))+(references.length>1?' 📷'+references.length:'');}/* A saved photo hides picking a new one until its receipt loads: a receipt with lines shows the buttons again, a photo alone cannot take one yet. */const savedPhoto=Boolean(item&&item.receiptUrl);['receipt-select','receipt-capture'].forEach(function(id){document.getElementById(id)!.hidden=locked||savedPhoto;});}
 // A photo saved without analysis has no receipts row, so no editable preview: show the saved images read-only, as installments do.
-function showSavedPhotoReference_(item: ClientTransaction){const references=receiptUrlList(item.receiptUrl);if(!references.length)return;const link=document.getElementById('receipt-reference') as HTMLAnchorElement;link.hidden=false;link.href=references[0];link.onclick=function(event){event.preventDefault();openReceiptViewerUrls(references,0,item.id);};setReceiptImageSrc_(document.getElementById('receipt-reference-image') as HTMLImageElement,{source:{transactionId:item.id,index:0}});document.getElementById('receipt-reference-label')!.textContent='ใบเสร็จ (ดูอย่างเดียว)'+(references.length>1?' 📷'+references.length:'');}
+function showSavedPhotoReference_(item: ClientTransaction){const references=receiptUrlList(item.receiptUrl);if(!references.length)return;const link=document.getElementById('receipt-reference') as HTMLAnchorElement;link.hidden=false;link.href=references[0];link.onclick=function(event){event.preventDefault();openReceiptViewerUrls(references,0,item.id);};setReceiptImageSrc_(document.getElementById('receipt-reference-image') as HTMLImageElement,{source:{transactionId:item.id,index:0}});document.getElementById('receipt-reference-label')!.textContent=t('form.receiptReadOnly')+(references.length>1?' 📷'+references.length:'');}
 function refreshInstallmentFields(){const form=currentForm();document.getElementById('form-installment-field')!.hidden=!installmentAvailable(form);document.getElementById('form-installment-months-field')!.hidden=!installmentRequested(form);}
 // The chips only draw the hidden selects, which stay the form's single source of values.
 function renderChoiceChips(selectId: string,aiValue?: string | null){const select=document.getElementById(selectId);const group=document.getElementById(selectId+'-chips');const options=Array.from((select! as HTMLSelectElement).options);const key=JSON.stringify(options.map(function(option){return[option.value,option.textContent];}));if(group!.dataset.options!==key){group!.dataset.options=key;group!.textContent='';options.forEach(function(option){if(!option.value){if(option.disabled){const note=document.createElement('small');note.className='muted';note.textContent=option.textContent;group!.appendChild(note);}return;}const chip=document.createElement('button');chip.type='button';chip.className='choice-chip';chip.dataset.value=option.value;chip.textContent=option.textContent;chip.addEventListener('click',function(){const same=(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value===option.value;if(same&&selectId!=='form-payment')return;setFormFieldValue(selectId,same?'':option.value);});group!.appendChild(chip);});}Array.from(group!.querySelectorAll('button')).forEach(function(chip){chip.setAttribute('aria-pressed',String(chip.dataset.value===(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value));chip.classList.toggle('ai-picked',Boolean(aiValue)&&chip.dataset.value===aiValue);});}
 function setFormFieldValue(id: string,value: string | number){const field=document.getElementById(id);(field! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=value as string;field!.dispatchEvent(new Event('change',{bubbles:true}));}
 function yesterdayOf(date: string){return new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);}
-function renderDateChoice(){const date=formValue('form-date');const today=todayInAppTimezone();const receiptDate=typeof receiptImageState!=='undefined'&&receiptImageState?receiptImageState.dateFromReceipt:'';document.getElementById('form-date-today')!.setAttribute('aria-pressed',String(date===today));document.getElementById('form-date-yesterday')!.setAttribute('aria-pressed',String(date===yesterdayOf(today)));const source=document.getElementById('form-date-source');source!.textContent=receiptDate&&date===receiptDate?'จากใบเสร็จ':(date===today?'วันนี้':'');source!.hidden=!source!.textContent;}
+function renderDateChoice(){const date=formValue('form-date');const today=todayInAppTimezone();const receiptDate=typeof receiptImageState!=='undefined'&&receiptImageState?receiptImageState.dateFromReceipt:'';document.getElementById('form-date-today')!.setAttribute('aria-pressed',String(date===today));document.getElementById('form-date-yesterday')!.setAttribute('aria-pressed',String(date===yesterdayOf(today)));const source=document.getElementById('form-date-source');source!.textContent=receiptDate&&date===receiptDate?t('form.dateFromReceipt'):(date===today?t('common.today'):'');source!.hidden=!source!.textContent;}
 function renderFormChoices(){const analysis=typeof receiptImageState!=='undefined'&&receiptImageState?receiptImageState.analysis:null;if(formValue('form-payment'))markPaymentMissing(false);renderChoiceChips('form-payment');renderChoiceChips('form-type');renderChoiceChips('form-business');renderChoiceChips('form-category',analysis&&analysis.categoryId);renderDateChoice();/* A change to these during analysis would discard its result. */const analyzing=typeof receiptImageState!=='undefined'&&Boolean(receiptImageState)&&receiptImageState!.analysisStatus==='analyzing';document.querySelectorAll('#form-type-chips button,#form-category-chips button,#form-date-today,#form-date-yesterday,#form-date').forEach(function(control){(control as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=analyzing;});}
 // iOS keeps the layout viewport at full height under the keyboard, so sticky and fixed bars cannot sit above it: they are hidden while a field has focus.
 function touchInputDevice_(){return window.matchMedia('(hover:none) and (pointer:coarse)').matches;}
@@ -457,8 +469,8 @@ let keyboardBaseline_={width:0,height:0};
 function keyboardOpen_(){const viewport=window.visualViewport;if(!viewport)return true;const width=Math.round(viewport.width);if(width!==keyboardBaseline_.width)keyboardBaseline_={width:width,height:viewport.height};if(viewport.height>keyboardBaseline_.height)keyboardBaseline_.height=viewport.height;return viewport.height<keyboardBaseline_.height-150;}
 function syncFormFieldFocus_(){const active=document.activeElement;if(active!==typedField_)typedField_=null;const open=keyboardOpen_();document.getElementById('app')!.classList.toggle('form-field-focused',appState.screen==='form'&&Boolean(typedField_)&&isKeyboardField_(active)&&document.getElementById('transaction-form')!.contains(active)&&open);}
 function initializeFormFieldFocus_(){const form=document.getElementById('transaction-form');let pending: ReturnType<typeof setTimeout> | null=null;['pointerdown','pointerup','touchstart','touchend','keydown'].forEach(function(name){document.addEventListener(name,function(){lastUserInputAt_=Date.now();},true);});form!.addEventListener('focusin',function(event){clearTimeout(pending as number | undefined);const target=event.target as Element;typedField_=isKeyboardField_(target)&&(Date.now()-lastUserInputAt_<1000||Boolean(typedField_))?target:null;syncFormFieldFocus_();});/* WebKit sends no focusout when a re-render removes the focused field. */new MutationObserver(syncFormFieldFocus_).observe(document.getElementById('receipt-details')!,{childList:true,subtree:true});/* The delay lets focus land on the next field first, so moving between fields never shows the bars. */form!.addEventListener('focusout',function(){clearTimeout(pending as number | undefined);pending=setTimeout(syncFormFieldFocus_,100);});/* The keyboard opening or closing resizes the visual viewport. */if(window.visualViewport){keyboardOpen_();window.visualViewport.addEventListener('resize',syncFormFieldFocus_);}}
-function refreshFormCategories(){const select=document.getElementById('form-category');const selected=(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;select!.textContent='';const blank=document.createElement('option');blank.value='';blank.textContent='กรุณาเลือก';select!.appendChild(blank);categoriesForForm(bootstrapData!.categories,formValue('form-business'),formValue('form-type')).forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;select!.appendChild(option);});(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=selected;}
-function showManualForm(item: ClientTransaction | null){formGeneration+=1;setSavedReceiptLoad_('');savedReceiptItem=null;if(typeof clearReceiptImage==='function')clearReceiptImage();document.getElementById('form-errors')!.hidden=true;clearSaveFailure();markPaymentMissing(false);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=false;document.getElementById('form-save')!.textContent='บันทึก';editingTransaction=item||null;if(!item)draftRequestId=draftRequestIdFor(null,function(){return crypto.randomUUID();});showScreen('form');const business=document.getElementById('form-business');business!.textContent='';const hasBusinesses=bootstrapData!.businesses.length>0;(business! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=!hasBusinesses;if(!hasBusinesses){const empty=document.createElement('option');empty.value='';empty.textContent='กรุณาลงทะเบียนบัญชีในหน้าตั้งค่า';empty.disabled=true;business!.appendChild(empty);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=true;}bootstrapData!.businesses.forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;business!.appendChild(option);});(document.getElementById('form-type')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.type:'expense';(business! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.businessId:(bootstrapData!.businesses.some(function(entry){return entry.id===appState.businessId;})?appState.businessId:(hasBusinesses?bootstrapData!.businesses[0].id:''));(document.getElementById('form-date')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.date:todayInAppTimezone();(document.getElementById('form-amount')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(item?item.amount:'') as string;(document.getElementById('form-vendor')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.vendor:'';(document.getElementById('form-payment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.paymentMethod:'';(document.getElementById('form-note')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.note:'';(document.getElementById('form-installment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='no';(document.getElementById('form-installment-months')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='';refreshInstallmentFields();renderInstallmentReceipt(item);refreshFormCategories();(document.getElementById('form-category')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.categoryId:'';document.getElementById('form-delete')!.hidden=!item;askDeleteFromForm(false);document.getElementById('form-title')!.textContent=item?'แก้ไขรายการ':'เพิ่มรายการ';renderFormChoices();if(typeof loadSavingsUse==='function')loadSavingsUse(item?item.id:'');}
+function refreshFormCategories(){const select=document.getElementById('form-category');const selected=(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;select!.textContent='';const blank=document.createElement('option');blank.value='';blank.textContent=t('common.choose');select!.appendChild(blank);categoriesForForm(bootstrapData!.categories,formValue('form-business'),formValue('form-type')).forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;select!.appendChild(option);});(select! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=selected;}
+function showManualForm(item: ClientTransaction | null){formGeneration+=1;setSavedReceiptLoad_('');savedReceiptItem=null;if(typeof clearReceiptImage==='function')clearReceiptImage();document.getElementById('form-errors')!.hidden=true;clearSaveFailure();markPaymentMissing(false);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=false;document.getElementById('form-save')!.textContent=t('common.save');editingTransaction=item||null;if(!item)draftRequestId=draftRequestIdFor(null,function(){return crypto.randomUUID();});showScreen('form');const business=document.getElementById('form-business');business!.textContent='';const hasBusinesses=bootstrapData!.businesses.length>0;(business! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=!hasBusinesses;if(!hasBusinesses){const empty=document.createElement('option');empty.value='';empty.textContent=t('form.noBusinesses');empty.disabled=true;business!.appendChild(empty);(document.getElementById('form-save')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=true;}bootstrapData!.businesses.forEach(function(item){const option=document.createElement('option');option.value=item.id;option.textContent=item.nameTh;business!.appendChild(option);});(document.getElementById('form-type')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.type:'expense';(business! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.businessId:(bootstrapData!.businesses.some(function(entry){return entry.id===appState.businessId;})?appState.businessId:(hasBusinesses?bootstrapData!.businesses[0].id:''));(document.getElementById('form-date')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.date:todayInAppTimezone();(document.getElementById('form-amount')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(item?item.amount:'') as string;(document.getElementById('form-vendor')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.vendor:'';(document.getElementById('form-payment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.paymentMethod:'';(document.getElementById('form-note')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.note:'';(document.getElementById('form-installment')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='no';(document.getElementById('form-installment-months')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value='';refreshInstallmentFields();renderInstallmentReceipt(item);refreshFormCategories();(document.getElementById('form-category')! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=item?item.categoryId:'';document.getElementById('form-delete')!.hidden=!item;askDeleteFromForm(false);document.getElementById('form-title')!.textContent=item?t('form.editTitle'):t('form.addTitle');renderFormChoices();if(typeof loadSavingsUse==='function')loadSavingsUse(item?item.id:'');}
 function renderSavedTransaction(target: { id: string; businessId: string; date: string; amount: number }){const business=bootstrapData!.businesses.find(function(item){return item.id===target.businessId;});document.getElementById('saved-transaction-summary')!.textContent=target.date+' · '+(business?business.nameTh:target.businessId)+' · '+formatMoney(target.amount);}
 // Drive file links (…/file/d/<id>/view or ?id=<id>) open a viewer page; the thumbnail endpoint returns the image itself.
 // Saved images come through getReceiptImage: iOS blocks the third-party Google cookies a direct drive.google.com image needs.
@@ -477,7 +489,7 @@ function openReceiptViewer(images: ReceiptViewerImage[],index: number){if(!image
 var receiptViewerCloseTimer: ReturnType<typeof setTimeout> | null=null;
 function closeReceiptViewer(){const viewer=document.getElementById('receipt-viewer');const finish=function(){receiptViewerCloseTimer=null;viewer!.classList.remove('closing');viewer!.hidden=true;document.getElementById('receipt-viewer-image')!.removeAttribute('src');};if(viewer!.hidden)return;const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;if(reduce){finish();return;}clearTimeout(receiptViewerCloseTimer as number | undefined);viewer!.classList.add('closing');receiptViewerCloseTimer=setTimeout(finish,180);}
 function stepReceiptViewer(delta: number){if(document.getElementById('receipt-viewer')!.classList.contains('closing'))return;const next=receiptViewer.index+delta;if(next<0||next>=receiptViewer.images.length)return;receiptViewer.index=next;renderReceiptViewer();}
-function renderReceiptViewer(){const image=receiptViewer.images[receiptViewer.index];const count=receiptViewer.images.length;const status=document.getElementById('receipt-viewer-status');const img=document.getElementById('receipt-viewer-image');const showState=function(state: string){img!.hidden=state!=='done';status!.hidden=state==='done';status!.textContent=state==='failed'?'โหลดรูปไม่ได้ กรุณาเปิดใน Google Drive':'กำลังโหลดรูป...';};img!.hidden=true;img!.onload=null;img!.onerror=null;setReceiptImageSrc_(img as HTMLImageElement,image,function(state){if(state!=='done'){showState(state);return;}if((img! as HTMLImageElement).complete){showState((img! as HTMLImageElement).naturalWidth?'done':'failed');return;}showState('loading');img!.onload=function(){showState('done');};img!.onerror=function(){showState('failed');};});[receiptViewer.index-1,receiptViewer.index+1].forEach(function(position){const near=receiptViewer.images[position];if(near&&!near.previewUrl&&near.source)loadReceiptImage(near.source).then(function(url){near.previewUrl=url;},function(){});});document.getElementById('receipt-viewer-count')!.textContent=(receiptViewer.index+1)+'/'+count;const open=document.getElementById('receipt-viewer-open');open!.hidden=!image.url;if(image.url)(open! as HTMLAnchorElement).href=image.url;else open!.removeAttribute('href');(document.getElementById('receipt-viewer-prev')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=receiptViewer.index===0;(document.getElementById('receipt-viewer-next')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=receiptViewer.index===count-1;document.getElementById('receipt-viewer-prev')!.hidden=count<2;document.getElementById('receipt-viewer-next')!.hidden=count<2;}
+function renderReceiptViewer(){const image=receiptViewer.images[receiptViewer.index];const count=receiptViewer.images.length;const status=document.getElementById('receipt-viewer-status');const img=document.getElementById('receipt-viewer-image');const showState=function(state: string){img!.hidden=state!=='done';status!.hidden=state==='done';status!.textContent=state==='failed'?t('server.imageLoadFailed'):t('receipt.loadingPhoto');};img!.hidden=true;img!.onload=null;img!.onerror=null;setReceiptImageSrc_(img as HTMLImageElement,image,function(state){if(state!=='done'){showState(state);return;}if((img! as HTMLImageElement).complete){showState((img! as HTMLImageElement).naturalWidth?'done':'failed');return;}showState('loading');img!.onload=function(){showState('done');};img!.onerror=function(){showState('failed');};});[receiptViewer.index-1,receiptViewer.index+1].forEach(function(position){const near=receiptViewer.images[position];if(near&&!near.previewUrl&&near.source)loadReceiptImage(near.source).then(function(url){near.previewUrl=url;},function(){});});document.getElementById('receipt-viewer-count')!.textContent=(receiptViewer.index+1)+'/'+count;const open=document.getElementById('receipt-viewer-open');open!.hidden=!image.url;if(image.url)(open! as HTMLAnchorElement).href=image.url;else open!.removeAttribute('href');(document.getElementById('receipt-viewer-prev')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=receiptViewer.index===0;(document.getElementById('receipt-viewer-next')! as HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled=receiptViewer.index===count-1;document.getElementById('receipt-viewer-prev')!.hidden=count<2;document.getElementById('receipt-viewer-next')!.hidden=count<2;}
 function initializeReceiptViewer(){const viewer=document.getElementById('receipt-viewer');let startX: number | null=null;document.getElementById('receipt-viewer-close')!.addEventListener('click',closeReceiptViewer);document.getElementById('receipt-viewer-prev')!.addEventListener('click',function(){stepReceiptViewer(-1);});document.getElementById('receipt-viewer-next')!.addEventListener('click',function(){stepReceiptViewer(1);});viewer!.addEventListener('click',function(event){if(event.target===viewer)closeReceiptViewer();});viewer!.addEventListener('touchstart',function(event){startX=event.touches.length===1?event.touches[0].clientX:null;},{passive:true});viewer!.addEventListener('touchend',function(event){if(startX===null)return;const dx=event.changedTouches[0].clientX-startX;startX=null;if(Math.abs(dx)>40)stepReceiptViewer(dx<0?1:-1);});document.addEventListener('keydown',function(event){if(viewer!.hidden)return;if(event.key==='Escape')closeReceiptViewer();else if(event.key==='ArrowLeft')stepReceiptViewer(-1);else if(event.key==='ArrowRight')stepReceiptViewer(1);});}
 async function showTransactionForm(item: ClientTransaction | null){showManualForm(item);const generation=formGeneration;/* A receipt whose images were all removed keeps its lines: it has no receiptUrl but was entered as a photo. */if(!item||(!item.receiptUrl&&item.inputMethod!=='photo')||item.installmentMonths>0)return;await loadSavedReceipt_(item,generation);}
 // While the saved receipt loads, and after it fails to load, its photos and the save wait: a photo picked then would otherwise be sent as a new receipt, which the server refuses.
@@ -489,11 +501,11 @@ async function viewSavedTransaction(){if(!savedTransaction)return;appState.busin
 async function submitManualForm(event: Event | { preventDefault(): void }){
   event.preventDefault();if(savedReceiptLoad)return;if(!formSubmitGuard.begin())return;/* Enter from a field: close the keyboard so the save bar and its result are visible. */if(touchInputDevice_()&&document.activeElement)(document.activeElement as HTMLElement).blur();
   const button=document.getElementById('form-save') as HTMLButtonElement;const errorBox=document.getElementById('form-errors')!;
-  button.disabled=true;button.textContent='กำลังบันทึก...';clearSaveFailure();let saveStage='CLIENT_PAYLOAD_ERROR';
+  button.disabled=true;button.textContent=t('common.saving');clearSaveFailure();let saveStage='CLIENT_PAYLOAD_ERROR';
   try{
     const form=currentForm();const errors=validateTransactionForm(form);markPaymentMissing(Boolean(errors.paymentMethod));
     if(receiptImageState&&receiptImageState.detailState){const detailValidation=validateReceiptDetailState(receiptImageState.detailState,{categories:bootstrapData!.categories,type:form.type});Object.assign(errors,detailValidation.errors);renderReceiptFieldErrors(detailValidation.errors);}
-    if(Object.keys(errors).length){renderSaveFailure({code:'VALIDATION_ERROR',message:validationErrorSummary(errors)});button.textContent='บันทึก';focusFirstFormError(errors);return;}
+    if(Object.keys(errors).length){renderSaveFailure({code:'VALIDATION_ERROR',message:validationErrorSummary(errors)});button.textContent=t('common.save');focusFirstFormError(errors);return;}
     errorBox.hidden=true;let result;
     if(editingTransaction){
       // The edit sends the payload without requestId and inputMethod, plus the version it edits.
@@ -508,11 +520,11 @@ async function submitManualForm(event: Event | { preventDefault(): void }){
       draftRequestId=draftRequestIdFor(draftRequestId,function(){return crypto.randomUUID();});let payload=buildManualPayload(form,draftRequestId!);
       if(typeof attachReceiptPayload==='function')payload=attachReceiptPayload(payload,receiptImageState) as TransactionPayload;if(typeof savingsUsePayload==='function')Object.assign(payload,savingsUsePayload(false));saveStage='NETWORK_ERROR';result=await apiRequest('createTransaction',[payload]);
     }
-    if(!result||!result.ok){const failure=renderSaveFailure(result&&result.error);button.textContent=failure.retryable?'บันทึกไม่สำเร็จ — ลองอีกครั้ง':'บันทึก';return;}
-    saveStage='CLIENT_RESPONSE_ERROR';if(editingTransaction){button.textContent='บันทึกสำเร็จ';showScreen('dashboard');await loadDashboard();return;}
-    if(!isCreateSuccess(result)){const failure=renderSaveFailure({code:'CLIENT_RESPONSE_ERROR',message:'การตอบกลับหลังบันทึกไม่สมบูรณ์'});button.textContent='บันทึก';return;}
-    button.textContent='บันทึกสำเร็จ';savedTransaction=savedTransactionTarget(result,form);renderSavedTransaction(savedTransaction);draftRequestId=null;if(typeof clearReceiptImage==='function')clearReceiptImage();showScreen('saved');
-  }catch(error){const code=saveStage==='NETWORK_ERROR'?'NETWORK_ERROR':saveStage;const failure=renderSaveFailure({code:code,message:code==='NETWORK_ERROR'?'ไม่สามารถเชื่อมต่อได้ กรุณาลองอีกครั้ง':'ไม่สามารถดำเนินการบันทึกในขั้นตอนนี้ได้'});button.textContent=failure.retryable?'บันทึกไม่สำเร็จ — ลองอีกครั้ง':'บันทึก';}
+    if(!result||!result.ok){const failure=renderSaveFailure(result&&result.error);button.textContent=failure.retryable?t('save.retry'):t('common.save');return;}
+    saveStage='CLIENT_RESPONSE_ERROR';if(editingTransaction){button.textContent=t('save.done');showScreen('dashboard');await loadDashboard();return;}
+    if(!isCreateSuccess(result)){const failure=renderSaveFailure({code:'CLIENT_RESPONSE_ERROR',message:t('save.badResponse')});button.textContent=t('common.save');return;}
+    button.textContent=t('save.done');savedTransaction=savedTransactionTarget(result,form);renderSavedTransaction(savedTransaction);draftRequestId=null;if(typeof clearReceiptImage==='function')clearReceiptImage();showScreen('saved');
+  }catch(error){const code=saveStage==='NETWORK_ERROR'?'NETWORK_ERROR':saveStage;const failure=renderSaveFailure({code:code,message:code==='NETWORK_ERROR'?t('error.network'):t('save.stageFailed')});button.textContent=failure.retryable?t('save.retry'):t('common.save');}
   finally{button.disabled=false;formSubmitGuard.end();}
 }
 function askDeleteFromForm(show: boolean){const ask=document.getElementById('form-delete-ask');ask!.hidden=!show;if(editingTransaction)document.getElementById('form-delete')!.hidden=show;(document.getElementById('form-delete-confirm') as HTMLButtonElement).disabled=false;if(show)setTimeout(function(){if(!ask!.hidden)ask!.scrollIntoView({block:'end',behavior:'auto'});},0);}
@@ -520,7 +532,7 @@ async function deleteFromForm(){if(!editingTransaction)return;(document.getEleme
 
 function renderTabs() {
   const container = document.getElementById('business-tabs'); container!.textContent = '';
-  [{ id: 'ALL', nameTh: 'ทั้งหมด' }].concat(bootstrapData!.businesses).forEach(function (business) {
+  [{ id: 'ALL', nameTh: t('common.all') }].concat(bootstrapData!.businesses).forEach(function (business) {
     const button = document.createElement('button'); button.textContent = business.nameTh;
     if (business.id !== 'ALL' && typeof businessColor === 'function') {
       const dot = document.createElement('span'); dot.className = 'business-dot'; dot.style.background = businessColor(business.id); button.prepend(dot);
@@ -535,8 +547,8 @@ function renderTabs() {
 }
 
 function dashboardPeriodLabel(period: Dashboard["period"]) {
-  if (period.range === 'week') return 'เดือนอ้างอิง: ' + period.label + ' · ช่วงรวม: ' + period.from + ' – ' + period.to;
-  return period.label;
+  if (period.range === 'week') return t('period.weekLabel', { month: localizeMonthLabel(period.label), from: period.from, to: period.to });
+  return localizeMonthLabel(period.label);
 }
 
 function renderDashboard(data: Dashboard) {
@@ -570,7 +582,7 @@ var dashboardRequestController = createDashboardRequestController(function (para
 }, function () {
   if (!canApplyDashboardResponse(appState.screen)) { dashboardStale = true; clearDashboardStatus(); return; }
   appState.loading = false;
-  appState.error = 'ไม่สามารถโหลดข้อมูลได้ กรุณาลองอีกครั้ง';
+  appState.error = t('status.loadFailed');
   showDashboardError(appState.error);
 });
 
@@ -597,7 +609,7 @@ function syncListDatesToPeriod() {
 }
 function renderPeriodLabel() {
   document.getElementById('period-label')!.textContent = appState.screen === 'transactions' && customListRange
-    ? 'ช่วงที่กำหนดเอง: ' + displayDate(customListRange.from) + ' – ' + displayDate(customListRange.to)
+    ? t('list.customRange', { from: displayDate(customListRange.from), to: displayDate(customListRange.to) })
     : periodLabelText(appState.range, appState.anchorDate);
 }
 function applyListFilters() {
@@ -629,7 +641,7 @@ function scheduleDashboard() {
 
 async function startApp() {
   document.getElementById('add-transaction')!.hidden = true;
-  setStatus('loading', 'กำลังโหลดข้อมูล...');
+  setStatus('loading', t('status.loading'));
   // One call brings the masters and the first home data, read in one batchGet.
   const requested = { businessId: appState.businessId, range: appState.range, anchorDate: todayInAppTimezone() };
   const result = await apiRequest('getBootstrap', [{ dashboard: requested }]);
@@ -647,6 +659,15 @@ async function startApp() {
   else await loadDashboard();
 }
 
+// After the owner saves another language: the fixed text changes at once (setLanguage) and the text built in code is
+// built again: the menus and the period here, the other screens when they are next shown.
+function applyAppLanguage(language: string) {
+  setLanguage(language);
+  if (bootstrapData) bootstrapData.language = i18nLanguage;
+  applyCurrencyToForm(); renderNavigation(); renderTabs(); renderPeriodLabel();
+  transactionCache.clear(); dashboardCache.clear(); dashboardStale = true;
+}
+
 // Shows the home data getBootstrap carried the way loadDashboard shows a response, and keeps it for a later visit.
 function applyStartupDashboard(startup: NonNullable<Bootstrap['dashboard']>) {
   dashboardCache.set(dashboardCacheKey(startup.params), startup.data, dashboardCache.generation());
@@ -660,8 +681,8 @@ function showStartupError(error: unknown) {
   document.getElementById('bottom-nav')!.textContent = '';
   document.getElementById('settings-gear')!.hidden = true;
   const status = document.getElementById('status');
-  status!.hidden = false; status!.dataset.kind = 'error'; status!.textContent = error && (error as Error).message ? (error as Error).message : 'ไม่สามารถเริ่มแอปได้ กรุณาลองอีกครั้ง';
-  const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'ลองอีกครั้ง';
+  status!.hidden = false; status!.dataset.kind = 'error'; status!.textContent = error && (error as Error).message ? (error as Error).message : t('status.startFailed');
+  const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = t('common.retry');
   retry.addEventListener('click', startApp); status!.appendChild(retry);
 }
 
@@ -673,7 +694,7 @@ if (typeof document !== 'undefined') {
     initializeFormFieldFocus_();document.getElementById('transaction-form')!.addEventListener('change',renderFormChoices);if(typeof renderSavingsUse==='function'){document.getElementById('transaction-form')!.addEventListener('change',renderSavingsUse);document.getElementById('transaction-form')!.addEventListener('input',renderSavingsUse);}document.getElementById('form-date-today')!.addEventListener('click',function(){setFormFieldValue('form-date',todayInAppTimezone());});document.getElementById('form-date-yesterday')!.addEventListener('click',function(){setFormFieldValue('form-date',yesterdayOf(todayInAppTimezone()));});
     document.getElementById('form-business')!.addEventListener('change',refreshFormCategories);if(typeof moveReceiptToSelectedBusiness_==='function')document.getElementById('form-business')!.addEventListener('change',moveReceiptToSelectedBusiness_);document.getElementById('form-type')!.addEventListener('change',refreshFormCategories);
     ['form-type','form-payment','form-installment'].forEach(function(id){document.getElementById(id)!.addEventListener('change',refreshInstallmentFields);});document.getElementById('form-installment-months')!.addEventListener('input',function(event){(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value.replace(/[^0-9]/g,'');});
-    document.getElementById('transaction-form')!.addEventListener('submit',submitManualForm);document.getElementById('settings-gear')!.addEventListener('click',function(){showScreen('settings');});document.getElementById('form-cancel')!.addEventListener('click',function(){formGeneration+=1;clearReceiptImage();showScreen('dashboard');});document.getElementById('form-delete')!.addEventListener('click',function(){askDeleteFromForm(true);});document.getElementById('form-delete-cancel')!.addEventListener('click',function(){askDeleteFromForm(false);});document.getElementById('form-delete-confirm')!.addEventListener('click',deleteFromForm);
+    document.getElementById('transaction-form')!.addEventListener('submit',submitManualForm);document.getElementById('settings-gear')!.addEventListener('click',function(){delete (document.getElementById('general-language') as HTMLSelectElement).dataset.touched;showScreen('settings');});document.getElementById('form-cancel')!.addEventListener('click',function(){formGeneration+=1;clearReceiptImage();showScreen('dashboard');});document.getElementById('form-delete')!.addEventListener('click',function(){askDeleteFromForm(true);});document.getElementById('form-delete-cancel')!.addEventListener('click',function(){askDeleteFromForm(false);});document.getElementById('form-delete-confirm')!.addEventListener('click',deleteFromForm);
     document.getElementById('saved-view-transaction')!.addEventListener('click',viewSavedTransaction);document.getElementById('saved-add-another')!.addEventListener('click',function(){showManualForm(null);});
     if(typeof initializeReceiptUi==='function')initializeReceiptUi();initializeReceiptViewer();
     if(typeof initializeSettingsUi==='function')initializeSettingsUi();

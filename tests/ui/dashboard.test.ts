@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { loadClientI18n } from '../helpers/client-i18n.ts';
 
 /** A request the dashboard controller is waiting on, with the functions that settle it. */
 interface PendingRequest { params: Partial<DashboardParams>; resolve: (value: unknown) => void; reject: (error: Error) => void }
@@ -15,7 +16,7 @@ function subject() {
   // renderDashboard draws the home balances with the savings screen's helpers (P9-M2), whose words come from t().
   const source = ['i18n-en.html', 'i18n-th.html', 'i18n-ja.html', 'i18n.html', 'app.html', 'savings.html'].map((name) => fs.readFileSync(path.join(path.dirname(file), name), 'utf8'))
     .join('\n').replace(/<\/?script>/g, '');
-  const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });loadClientI18n(context);
   vm.runInContext(source, context, { filename: file });
   return context;
 }

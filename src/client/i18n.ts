@@ -61,6 +61,56 @@ function setLanguage(language: string): void {
   }
 }
 
-if (typeof document !== 'undefined') {
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('DOMContentLoaded', function () { setLanguage(i18nLanguage); });
+}
+
+// Month names come from the dictionaries (date.month.1 to 12), so Thai stays as before. monthIndex is 0 to 11.
+function monthYearLabel(monthIndex: number, year: number | string): string {
+  return t('date.monthYear', { month: t('date.month.' + (monthIndex + 1)), year: year });
+}
+
+// The server builds period labels in Thai ("มกราคม 2026", "ม.ค."); these give the same text in the app language.
+function localizeMonthLabel(label: string): string {
+  const match = /^(\S+) (\d{4})$/.exec(String(label || ''));
+  const thai = i18nDictionary('th');
+  for (let month = 1; match && month <= 12; month += 1) {
+    if (thai['date.month.' + month] === match[1]) return monthYearLabel(month - 1, match[2]);
+  }
+  return label;
+}
+
+function localizeMonthShort(label: string): string {
+  const thai = i18nDictionary('th');
+  for (let month = 1; month <= 12; month += 1) {
+    if (thai['date.monthShort.' + month] === label) return t('date.monthShort.' + month);
+  }
+  return label;
+}
+
+// Server messages are Thai text (the server does not know the app language). Each server.* entry of the Thai dictionary
+// is matched against the message, {name} standing for any text, and the message is shown from the same key.
+var serverMessagePatterns_: { key: string; pattern: RegExp; names: string[] }[] | null = null;
+function translateServerMessage(message: string): string {
+  if (i18nLanguage === 'th' || typeof message !== 'string' || !message) return message;
+  if (!serverMessagePatterns_) {
+    const thai = i18nDictionary('th');
+    serverMessagePatterns_ = Object.keys(thai).filter(function (key) { return key.indexOf('server.') === 0; }).map(function (key) {
+      const names: string[] = [];
+      const source = thai[key].split(/(\{[A-Za-z0-9_]+\})/).map(function (part) {
+        const name = /^\{([A-Za-z0-9_]+)\}$/.exec(part);
+        if (name) { names.push(name[1]); return '(.+?)'; }
+        return part.replace(/[.*+?^${}()|[\]\\]/g, function (character) { return '\\' + character; });
+      }).join('');
+      return { key: key, pattern: new RegExp("^" + source + "$"), names: names };
+    });
+  }
+  for (const entry of serverMessagePatterns_) {
+    const match = entry.pattern.exec(message);
+    if (!match) continue;
+    const params: Record<string, string> = {};
+    entry.names.forEach(function (name, index) { params[name] = match[index + 1]; });
+    return t(entry.key, params);
+  }
+  return message;
 }

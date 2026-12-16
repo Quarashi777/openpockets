@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-function subject(){const c=vm.createContext({});vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname,'..','..','dist', 'ui','profit-loss.html'),'utf8').replace(/<\/?script>/g,''),c);return c;}
+import { loadClientI18n } from '../helpers/client-i18n.ts';
+function subject(){const c=vm.createContext({});loadClientI18n(c);vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname,'..','..','dist', 'ui','profit-loss.html'),'utf8').replace(/<\/?script>/g,''),c);return c;}
 test('profitLossRows totals all businesses and guards zero ratios',()=>{const c=subject();const data={totals:{income:[100,0]},income:[{nameTh:'ขาย',amounts:[100,0],ratios:[1,0]},{nameTh:'ว่าง',amounts:[0,0],ratios:[0,0]}]};assert.deepEqual(JSON.parse(JSON.stringify(c.profitLossRows(data,'income',false))),[{name:'ขาย',values:[100],ratios:[1]}]);assert.deepEqual(JSON.parse(JSON.stringify(c.profitLossRows(data,'income',true))),[{name:'ขาย',values:[100,0],ratios:[1,0]}]);});
 
 test('profitBusinessCards names each business and keeps only its non-zero categories',()=>{

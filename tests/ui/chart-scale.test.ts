@@ -6,10 +6,11 @@ import vm from 'node:vm';
 import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
+import { loadClientI18n, clientI18nHtml } from '../helpers/client-i18n.ts';
 
 const ui = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui');
 function subject() {
-  const context = vm.createContext({});
+  const context = vm.createContext({});loadClientI18n(context);
   vm.runInContext(fs.readFileSync(path.join(ui, 'charts.html'), 'utf8').replace(/<\/?script>/g, ''), context);
   return context;
 }
@@ -92,7 +93,7 @@ async function withChart(width: number, callback: (page: Page) => Promise<void>)
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     page.setDefaultTimeout(5000);
     await page.route('**/*', (route) => route.abort());
-    await page.setContent(`<div style="width:${width - 20}px;height:300px"><canvas id="cashflow-chart"></canvas></div><div style="width:${width - 20}px;height:300px"><canvas id="category-chart"></canvas></div>${vendor}${charts}`);
+    await page.setContent(`<div style="width:${width - 20}px;height:300px"><canvas id="cashflow-chart"></canvas></div><div style="width:${width - 20}px;height:300px"><canvas id="category-chart"></canvas></div>${vendor}${clientI18nHtml}${charts}`);
     await page.evaluate(() => { window.appState = { range: 'month' } as ClientAppState; });
     await callback(page);
   } finally {

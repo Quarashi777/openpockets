@@ -109,6 +109,8 @@ function setupOpenPockets(): ApiResponse<Record<string, never>> {
       // A new install (no users before this run): only the first owner may edit the master sheets (Issue #17).
       // Existing users run protectMasterSheets by hand once, so a second run here changes no protection.
       if (!users.length) applyMasterSheetProtection_('setupOpenPockets protectMasterSheets');
+      // A new install starts in English (docs/23 23.13). An install without the language row reads as Thai, as before.
+      if (!users.length && !readAll_('settings').some((row) => row.key === 'language')) saveAppLanguage_('en');
     });
     return {};
   });
@@ -233,7 +235,8 @@ function updateGeneralSettings(payload: GeneralSettingsPayload): ApiResponse<Gen
     const weekStart = String(payload && payload.weekStart || '');
     const timezone = String(payload && payload.timezone || '');
     const currency = String(payload && payload.currency || '');
-    if (GENERAL_WEEK_STARTS.indexOf(weekStart) < 0 || !isUsableTimezone_(timezone) || !Object.prototype.hasOwnProperty.call(GENERAL_CURRENCIES, currency)) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
+    const language = payload && payload.language !== undefined ? String(payload.language) : '';
+    if (GENERAL_WEEK_STARTS.indexOf(weekStart) < 0 || !isUsableTimezone_(timezone) || !Object.prototype.hasOwnProperty.call(GENERAL_CURRENCIES, currency) || (payload && payload.language !== undefined && APP_LANGUAGES.indexOf(language) < 0)) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
     return withMasterLock_(function () {
       requireOwner_();
       // Stored amounts carry no currency, so changing it would relabel them; it is fixed once any transaction exists.
@@ -241,6 +244,7 @@ function updateGeneralSettings(payload: GeneralSettingsPayload): ApiResponse<Gen
       upsertSetting_('week_start', weekStart);
       upsertSetting_('timezone', timezone);
       upsertSetting_('currency', currency);
+      if (language) saveAppLanguage_(language);
       return generalSettingsFrom_({ week_start: weekStart, timezone: timezone, currency: currency });
     });
   });

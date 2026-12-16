@@ -8,6 +8,7 @@ import { loadAppsScript } from '../helpers/apps-script-env.ts';
 import { addWorkshop } from '../helpers/workshop.ts';
 import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from '../helpers/fake-spreadsheet.ts';
 import type { Page } from 'playwright';
+import { clientI18nHtml } from '../helpers/client-i18n.ts';
 const ui = path.resolve(import.meta.dirname, '../../dist/ui');
 function bootstrapResponseFromServer(options: { withoutShippingMetadata?: boolean } = {}) {
   const spreadsheet = new FakeSpreadsheet();
@@ -36,6 +37,7 @@ async function withApp(run: (page: Page) => Promise<unknown>) {
   try {
     const page = await browser.newPage();
     await page.setContent(fs.readFileSync(path.join(ui, 'index.html'), 'utf8').replace(/<\?!=.*?\?>/g, ''));
+    await page.addScriptTag({ content: clientI18nHtml.replace(/<\/?script>/g, '') });
     for (const name of ['app', 'receipt', 'settings', 'profit-loss']) {
       await page.addScriptTag({ content: fs.readFileSync(path.join(ui, name + '.html'), 'utf8').replace(/<\/?script>/g, '') });
     }

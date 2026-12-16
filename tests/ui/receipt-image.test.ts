@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { loadClientI18n } from '../helpers/client-i18n.ts';
 
-function subject(globals={}){const f=path.resolve(import.meta.dirname,'..','..','dist', 'ui','receipt.html');if(!fs.existsSync(f))return{};const c=vm.createContext(globals);vm.runInContext(fs.readFileSync(f,'utf8').replace(/<\/?script>/g,''),c);return c;}
+function subject(globals={}){const f=path.resolve(import.meta.dirname,'..','..','dist', 'ui','receipt.html');if(!fs.existsSync(f))return{};const c=vm.createContext(globals);loadClientI18n(c);vm.runInContext(fs.readFileSync(f,'utf8').replace(/<\/?script>/g,''),c);return c;}
 
 function receiptUiHarness(){
   const listeners: Record<string, () => unknown>={};
