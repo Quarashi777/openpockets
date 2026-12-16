@@ -232,3 +232,26 @@ for (const [label, run] of [['runEnsureSchema', 'runEnsureSchema'], ['a second s
     assert.equal(JSON.stringify(data.sheets.filter((sheet) => sheet.name !== 'savings').map((sheet) => [sheet.name, sheet.values])), before);
   });
 }
+
+// docs/23 stage 2: a new install starts in English; an install made before this has no language row and stays Thai.
+test('a new install writes language=en once; a second run keeps a language the owner chose', () => {
+  const s = subject();
+  s.bound.insertSheet('Sheet1');
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  const language = () => s.spreadsheet.getSheetByName('settings')!.values.filter((row) => row[0] === 'language').map((row) => row[1]);
+  assert.deepEqual(language(), ['en']);
+  assert.equal(s.context.appLanguageFrom_({ language: 'en' }), 'en');
+  s.context.withMasterLock_(() => s.context.saveAppLanguage_('ja'));
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.deepEqual(language(), ['ja']);
+});
+
+test('an install with users and no language row gets no language row from setupOpenPockets, so its screens stay Thai', () => {
+  const s = subject();
+  s.context.setupOpenPockets();
+  const sheet = s.spreadsheet.getSheetByName('settings')!;
+  sheet.values = sheet.values.filter((row) => row[0] !== 'language');
+  assert.equal(s.context.setupOpenPockets().ok, true);
+  assert.deepEqual(sheet.values.filter((row) => row[0] === 'language'), []);
+  assert.equal(s.context.appLanguageFrom_(Object.fromEntries(sheet.values.slice(1).map((row) => [row[0], row[1]]))), 'th');
+});

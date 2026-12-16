@@ -6,9 +6,10 @@ import vm from 'node:vm';
 import { openApp } from '../helpers/live-page.ts';
 import type { ApiCall, OpenAppOptions } from '../helpers/live-page.ts';
 import type { Page } from 'playwright';
+import { loadClientI18n } from '../helpers/client-i18n.ts';
 
 const file = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui', 'app.html');
-function subject() { const c = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout }); vm.runInContext(fs.readFileSync(file, 'utf8').replace(/<\/?script>/g, ''), c); return c; }
+function subject() { const c = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });loadClientI18n(c); vm.runInContext(fs.readFileSync(file, 'utf8').replace(/<\/?script>/g, ''), c); return c; }
 
 const QUERY = { businessId: 'ALL', from: '2026-10-01', to: '2026-10-31', type: '', categoryId: '', limit: 50, offset: 0 };
 

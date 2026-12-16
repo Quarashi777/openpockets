@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
 import type { AppServer } from './helpers/apps-script-env.ts';
 import { FakeSpreadsheet, createSheetsService, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { loadClientI18n } from './helpers/client-i18n.ts';
 
 const SRC = path.resolve(import.meta.dirname, '../dist');
 const FILES = ['Config.js', 'SheetRepo.js', 'ApiResponse.js', 'AuthService.js', 'GeneralSettings.js', 'DateService.js', 'MasterService.js', 'SavingsService.js', 'AiProviders.js', 'AiProviderAnthropic.js', 'AiProviderGemini.js', 'AiProviderOpenAiCompat.js', 'ReceiptCalculation.js', 'ReceiptService.js', 'TransactionService.js'];
@@ -83,7 +84,7 @@ test('invalid values and members are refused without writing', () => {
 });
 
 test('client periodBounds matches server getPeriod_ for both week starts', () => {
-  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });loadClientI18n(client);
   vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname, '../dist/ui/app.html'), 'utf8').replace(/<\/?script>/g, ''), client);
   const server = loadAppsScript([path.join(SRC, 'DateService.js')]);
   for (const weekStart of ['monday', 'sunday']) {
@@ -133,7 +134,7 @@ test('the server uses the saved timezone for today, timestamps and the receipt p
 });
 
 test('client today follows the loaded timezone, matching the server zone', () => {
-  const client = vm.createContext({ console, Intl, Date: class extends Date { constructor(...args: (string | number | Date)[]) { super(...(args.length ? args : ['2026-10-19T20:30:00Z']) as [string | number | Date]); } static now() { return Date.parse('2026-10-19T20:30:00Z'); } }, setTimeout, clearTimeout });
+  const client = vm.createContext({ console, Intl, Date: class extends Date { constructor(...args: (string | number | Date)[]) { super(...(args.length ? args : ['2026-10-19T20:30:00Z']) as [string | number | Date]); } static now() { return Date.parse('2026-10-19T20:30:00Z'); } }, setTimeout, clearTimeout });loadClientI18n(client);
   vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname, '../dist/ui/app.html'), 'utf8').replace(/<\/?script>/g, ''), client);
   // 20:30 UTC is already the 20th in Bangkok and Tokyo but still the 19th in New York and London.
   for (const [zone, today] of [[null, '2026-10-20'], ['Asia/Bangkok', '2026-10-20'], ['Asia/Tokyo', '2026-10-20'], ['America/New_York', '2026-10-19'], ['Europe/London', '2026-10-19']] as [string | null, string][]) {
@@ -183,7 +184,7 @@ test('manual amounts follow the currency decimals', () => {
 });
 
 test('client money formatting follows the loaded currency and is unchanged for Thai Baht', () => {
-  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });loadClientI18n(client);
   vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname, '../dist/ui/app.html'), 'utf8').replace(/<\/?script>/g, ''), client);
   const server = subject().context;
   const formats = (code: string | null) => { client.bootstrapData = code ? { general: server.generalSettingsFrom_({ currency: code }) } : null; return [0, 1234, 1234.5, 1234.567].map((value) => client.formatMoney(value)); };
@@ -210,4 +211,23 @@ test('any IANA zone can be saved, but names the runtime or Utilities.formatDate 
   assert.equal(s.setting('timezone'), 'Asia/Bangkok');
   assert.equal(s.context.generalSettingsFrom_({ timezone: 'Pacific/Auckland' }).timezone, 'Pacific/Auckland');
   assert.equal(s.context.generalSettingsFrom_({ timezone: 'Mars/Base' }).timezone, 'Asia/Bangkok');
+});
+
+test('the owner saves the app language with the general settings; a payload without it leaves the language alone', () => {
+  const s = subject();
+  assert.equal(s.setting('language'), undefined);
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB' }).ok, true);
+  assert.equal(s.setting('language'), undefined);
+  assert.equal(s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB', language: 'ja' }).ok, true);
+  assert.equal(s.setting('language'), 'ja');
+  assert.equal((s.context.getBootstrap() as ApiSuccess<Bootstrap>).data.language, 'ja');
+  for (const language of ['de', '', 'TH']) {
+    assert.equal((s.context.updateGeneralSettings({ weekStart: 'sunday', timezone: 'Asia/Bangkok', currency: 'THB', language }) as ApiFailure).error.code, 'VALIDATION_ERROR', language);
+  }
+  assert.equal(s.setting('language'), 'ja');
+  assert.equal(s.setting('week_start'), 'monday');
+  s.context.withMasterLock_(() => s.context.appendRow_('users', { email: 'member@example.com', displayName: 'Member', role: 'member', active: true, createdAt: '2026-10-19' }));
+  s.context.currentEmail = 'member@example.com';
+  assert.equal((s.context.updateGeneralSettings({ weekStart: 'monday', timezone: 'Asia/Bangkok', currency: 'THB', language: 'en' }) as ApiFailure).error.code, 'UNAUTHORIZED');
+  assert.equal(s.setting('language'), 'ja');
 });

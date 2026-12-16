@@ -5,12 +5,13 @@ import test from 'node:test';
 import vm from 'node:vm';
 import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
+import { loadClientI18n } from '../helpers/client-i18n.ts';
 
 const ui = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui');
 
 test('settings exposes five Thai sections and dashboard responses are screen-scoped', () => {
   const source = fs.readFileSync(path.join(ui, 'app.html'), 'utf8').replace(/<\/?script>/g, '');
-  const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  const context = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });loadClientI18n(context);
   vm.runInContext(source, context);
   assert.deepEqual(JSON.parse(JSON.stringify(context.settingsSections())), ['general', 'ai', 'businesses', 'categories', 'users']);
   assert.equal(context.canApplyDashboardResponse('dashboard'), true);

@@ -1,6 +1,6 @@
 function buildCashflowChartData(series: Dashboard["series"]) {
   return {
-    labels: series.map(function (item) { return item.label; }),
+    labels: series.map(function (item) { return localizeMonthShort(item.label); }),
     income: series.map(function (item) { return Number(item.income); }),
     expense: series.map(function (item) { return Number(item.expense); })
   };
@@ -16,8 +16,6 @@ var DAILY_AXIS_MAX = 10000;
 var DAILY_AXIS_STEP = 2000;
 // Business colours, shared by the by-business doughnut and the business tabs. Each business takes the next colour in creation order (bootstrapData.businessOrder, archived businesses included), so archiving never recolours the others.
 var BUSINESS_PALETTE: string[] = ['#123c3a', '#e3a11a', '#c9709a', '#6f6ca8', '#3f9ac9', '#a26945', '#5e8091', '#16866b'];
-var CATEGORY_CHART_TITLE = 'สัดส่วนรายจ่ายตามหมวดหมู่';
-var BUSINESS_CHART_TITLE = 'สัดส่วนรายจ่ายตามบัญชี';
 var CLIPPED_LABEL_MAX_ROWS = 2;
 // Outlier cutting needs more than this many bars with a value; with fewer, every bar sets the axis.
 var OUTLIER_MIN_BARS = 3;
@@ -80,7 +78,7 @@ function buildCategoryChartData(rows: Dashboard["byCategory"], showBusiness: boo
   other += groups.slice(DOUGHNUT_VISIBLE_CATEGORIES).reduce(function (sum, item) { return sum + item.amount; }, 0);
   const labels = visible.map(function (item) { return item.label; });
   const values = visible.map(function (item) { return item.amount; });
-  if (other > 0) { labels.push(OTHER_CATEGORY_LABEL); values.push(other); }
+  if (other > 0) { labels.push(t('payment.other')); values.push(other); }
   return { labels: labels, values: values };
 }
 
@@ -324,16 +322,16 @@ function renderCharts(data: Pick<Dashboard, "series" | "byCategory">, showBusine
   const fixedAxis = range === 'day' && usesFixedDailyAxis_(businessId);
   const cashflowOptions = buildCashflowChartOptions(typeof window === 'undefined' ? 1280 : window.innerWidth, range, axisMax, fixedAxis);
   cashflowChartInstance = updateChart_(cashflowChartInstance, 'cashflow-chart', 'bar', { labels: cashflow.labels, datasets: [
-      { label: 'รายรับ', data: cashflow.income, backgroundColor: '#16866b' },
-      { label: 'รายจ่าย', data: cashflow.expense, backgroundColor: '#c2413b' }
+      { label: t('common.income'), data: cashflow.income, backgroundColor: '#16866b' },
+      { label: t('common.expense'), data: cashflow.expense, backgroundColor: '#c2413b' }
     ] }, cashflowOptions, [clippedBarMarkersPlugin]);
   setChartExtraHeight_('cashflow-chart', cashflowOptions.layout.padding.top);
   if (cashflowChartInstance!.resize as unknown) cashflowChartInstance!.resize();
   const byBusiness = doughnutByBusiness_(range, businessId);
   const category = byBusiness ? buildBusinessChartData(data.byCategory) : buildCategoryChartData(data.byCategory, showBusiness);
-  const colors = byBusiness ? (category as ReturnType<typeof buildBusinessChartData>).colors : category.labels.map(function (label, index) { return label === OTHER_CATEGORY_LABEL ? DOUGHNUT_OTHER_COLOR : DOUGHNUT_COLORS[index]; });
+  const colors = byBusiness ? (category as ReturnType<typeof buildBusinessChartData>).colors : category.labels.map(function (label, index) { return label === t('payment.other') ? DOUGHNUT_OTHER_COLOR : DOUGHNUT_COLORS[index]; });
   const title = document.getElementById('category-chart-title');
-  if (title) title.textContent = byBusiness ? BUSINESS_CHART_TITLE : CATEGORY_CHART_TITLE;
+  if (title) title.textContent = byBusiness ? t('dashboard.byBusiness') : t('dashboard.byCategory');
   setChartExtraHeight_('category-chart', doughnutExtraHeight_(category.labels));
   categoryChartInstance = updateChart_(categoryChartInstance, 'category-chart', 'doughnut', { labels: category.labels, datasets: [{ data: category.values, backgroundColor: colors }] },
     { responsive: true, maintainAspectRatio: false, cutout: '64%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, boxHeight: 12, padding: 14, usePointStyle: true, pointStyle: 'circle' } } } });

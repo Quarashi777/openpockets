@@ -5,11 +5,12 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { loadAppsScript } from '../helpers/apps-script-env.ts';
 import type { AppServer } from '../helpers/apps-script-env.ts';
+import { loadClientI18n } from '../helpers/client-i18n.ts';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 
 test('periodBounds matches the server getPeriod_ range for every range and month boundary', () => {
-  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  const client = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });loadClientI18n(client);
   vm.runInContext(fs.readFileSync(path.join(root, 'dist', 'ui', 'app.html'), 'utf8').replace(/<\/?script>/g, ''), client);
   // Called without a week start.
   const server = loadAppsScript([path.join(root, 'dist', 'DateService.js')]) as Omit<AppServer, 'getPeriod_'> & { getPeriod_(range: string, anchorDate: string, weekStart?: string): Period };

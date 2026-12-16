@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
+import { clientI18nHtml } from '../helpers/client-i18n.ts';
 
 function pageHtml() {
   const ui = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui');
@@ -197,7 +198,7 @@ test('receipt preprocessing converts a selected PNG to a JPEG preview', async ()
   try {
     const page = await browser.newPage();
     const receipt = fs.readFileSync(path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui', 'receipt.html'), 'utf8');
-    await page.setContent('<input id="receipt-file" type="file"><input id="receipt-camera-file" type="file" capture="environment"><button id="receipt-select"></button><button id="receipt-capture"></button><img id="receipt-preview" hidden><button id="receipt-analyze"></button><small id="receipt-business-hint" hidden></small><select id="form-business"></select><button id="receipt-remove"></button><div id="form-errors"></div>' + receipt);
+    await page.setContent('<input id="receipt-file" type="file"><input id="receipt-camera-file" type="file" capture="environment"><button id="receipt-select"></button><button id="receipt-capture"></button><img id="receipt-preview" hidden><button id="receipt-analyze"></button><small id="receipt-business-hint" hidden></small><select id="form-business"></select><button id="receipt-remove"></button><div id="form-errors"></div>' + clientI18nHtml + receipt);
     await page.evaluate(() => initializeReceiptUi());
     await page.locator('#receipt-file').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64') });
     await page.waitForFunction(() => (document.getElementById('receipt-preview')! as HTMLImageElement).src.startsWith('data:image/jpeg'));
@@ -211,6 +212,7 @@ test('shipping confirmation fits 375, 768, and 1280px without hiding controls', 
     const ui = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui');
     const html = fs.readFileSync(path.join(ui, 'index.html'), 'utf8')
       .replace("<?!= include_('ui/styles'); ?>", fs.readFileSync(path.join(ui, 'styles.html'), 'utf8'))
+      .replace("<?!= include_('ui/i18n'); ?>", () => clientI18nHtml)
       .replace("<?!= include_('ui/receipt'); ?>", fs.readFileSync(path.join(ui, 'receipt.html'), 'utf8'))
       .replace(/<\?!= include_\('[^']+'\); \?>/g, '');
     for (const width of [375, 768, 1280]) {

@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
+import { loadClientI18n } from '../helpers/client-i18n.ts';
 
 function subject() {
   const source = fs.readFileSync(path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui', 'settings.html'), 'utf8').replace(/<\/?script>/g, '');
-  const context = vm.createContext({ console });
+  const context = vm.createContext({ console });loadClientI18n(context);
   vm.runInContext(source, context);
   return context;
 }

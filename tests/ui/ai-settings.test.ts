@@ -5,6 +5,7 @@ import test from 'node:test';
 import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
+import { clientI18nHtml } from '../helpers/client-i18n.ts';
 const ui = path.resolve(import.meta.dirname, '../../dist/ui');
 
 async function withSettings(run: (page: Page) => Promise<unknown>) {
@@ -12,6 +13,7 @@ async function withSettings(run: (page: Page) => Promise<unknown>) {
   try {
     const page = await browser.newPage();
     await page.setContent(fs.readFileSync(path.join(ui, 'index.html'), 'utf8').replace(/<\?!=.*?\?>/g, ''));
+    await page.addScriptTag({ content: clientI18nHtml.replace(/<\/?script>/g, '') });
     for (const name of ['app', 'receipt', 'settings', 'profit-loss']) {
       await page.addScriptTag({ content: fs.readFileSync(path.join(ui, name + '.html'), 'utf8').replace(/<\/?script>/g, '') });
     }

@@ -8,6 +8,19 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+**Existing installs keep the Thai screens.** An install without a `language` row in the `settings` sheet shows Thai, as before. To change the language, the owner opens Settings (gear) → ทั่วไป (General) → ภาษา (Language), chooses English, ไทย or 日本語 and presses บันทึก (Save). It applies to everyone. No `runEnsureSchema` is needed.
+
+### Added
+- Language setting in Settings → General (owner only): English, Thai or Japanese for the whole app. The screen switches as soon as it is saved
+- Every screen, message and date label is in the dictionaries in English, Thai and Japanese (docs/23 stage 2). Server messages stay Thai on the server and are shown in the chosen language. Names typed by users (businesses, categories, vendors) are not translated
+
+### Changed
+- A new install made with `setupOpenPockets` starts in English (`language` = `en`)
+- A passbook withdrawal made for an expense shows the badge "for an expense" (Japanese 「支出に使用」) instead of "Spend", which read as one label with "Withdraw". The Thai badge is unchanged (ใช้จ่าย)
+
+### Fixed
+- At desktop width the floating "+ เพิ่มรายการ" button covered the save button of the savings forms; it is now hidden while a savings form is open
+
 ## [0.4.0] - 2026-12-16
 
 **Existing installs do not need `runEnsureSchema`** (no new sheet or column).

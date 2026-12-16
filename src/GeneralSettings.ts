@@ -21,8 +21,8 @@ const GENERAL_CURRENCIES: Record<string, CurrencyFormat> = {
   INR: { symbol: '₹', decimals: 2, name: 'Indian Rupee', unit: 'INR' }
 };
 
-// The app-wide UI language (settings.language, docs/23). Thai stays the default until every screen and server
-// message is in the dictionaries; a sheet without the row reads as the default.
+// The app-wide UI language (settings.language, docs/23). A sheet without the row reads as Thai, so installs made
+// before the language setting keep their screens; setupOpenPockets writes en for a new install.
 const APP_LANGUAGES = ['en', 'th', 'ja'];
 const APP_DEFAULT_LANGUAGE = 'th';
 

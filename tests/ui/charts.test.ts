@@ -5,11 +5,12 @@ import test from 'node:test';
 import vm from 'node:vm';
 import '../helpers/playwright-browsers.ts';
 import { chromium } from 'playwright';
+import { loadClientI18n, clientI18nHtml } from '../helpers/client-i18n.ts';
 
 function subject() {
   const file = path.resolve(import.meta.dirname, '..', '..', 'dist', 'ui', 'charts.html');
   if (!fs.existsSync(file)) return {};
-  const context = vm.createContext({});
+  const context = vm.createContext({});loadClientI18n(context);
   vm.runInContext(fs.readFileSync(file, 'utf8').replace(/<\/?script>/g, ''), context);
   return context;
 }
@@ -90,7 +91,7 @@ test('charts render without access to an external CDN', async () => {
     await page.setContent(`
       <div style="width:500px;height:300px"><canvas id="cashflow-chart"></canvas></div>
       <div style="width:500px;height:300px"><canvas id="category-chart"></canvas></div>
-      ${vendor}${charts}
+      ${vendor}${clientI18nHtml}${charts}
     `);
     await page.evaluate(() => {
       renderCharts(({

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { loadAppsScript } from './helpers/apps-script-env.ts';
 import { addWorkshop } from './helpers/workshop.ts';
 import { FakeSpreadsheet, createSpreadsheetApp } from './helpers/fake-spreadsheet.ts';
+import { loadClientI18n } from './helpers/client-i18n.ts';
 const src = (name: string) => path.resolve(import.meta.dirname, '..', 'dist', name);
 interface FakeDrive { sequence: number; byId: Record<string, Folder> }
 // Fields are declared only (declare emits no class field), so the fakes are built exactly as before.
@@ -323,7 +324,7 @@ for (const mismatch of [false, true]) {
         receiptTaxSatang: 0, receiptTaxMode: 'none', roundingSatang: 0 } };
     const saved = context.createTransaction(payload); assert.equal(saved.ok, true);
     const before = (context.getTransactionDetail(saved.data.id) as ApiSuccess<TransactionDetail>).data;
-    const browser = vm.createContext({});
+    const browser = vm.createContext({});loadClientI18n(browser);
     vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'dist', 'ui', 'receipt.html'), 'utf8').replace(/<\/?script>/g, ''), browser);
     const state = browser.receiptStateFromSavedDetail(before, 'household');
     const patch = browser.attachReceiptDetails({ amount: payload.amount, note: 'Edited note', expectedUpdatedAt: before.receipt!.updatedAt }, state);
@@ -401,7 +402,7 @@ test('shipping receipt moves ledgers on edit without a second image or duplicate
   const { context } = subject(); const payload = orderFixture(context);
   const saved = context.createTransaction(payload); assert.equal(saved.ok, true);
   const before = (context.getTransactionDetail(saved.data.id) as ApiSuccess<TransactionDetail>).data;
-  const browser = vm.createContext({});
+  const browser = vm.createContext({});loadClientI18n(browser);
   vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'dist', 'ui', 'receipt.html'), 'utf8').replace(/<\/?script>/g, ''), browser);
   const state = browser.receiptStateFromSavedDetail(before, 'household');
   state.items[0].businessId = 'workshop'; state.items[0].categoryId = 'ws_materials';
@@ -420,7 +421,7 @@ test('version 36 form payload for selected-product coupon saves through the serv
   context.appendRow_('businesses', { id: 'shop', nameTh: 'ร้านค้า', nameEn: 'Shop sales', active: true, sortOrder: 3, driveFolderId: '' });
   context.appendRow_('categories', { id: 'shop_stock', businessId: 'shop', type: 'expense', nameTh: 'ซื้อสินค้า', nameEn: 'Bulk stock purchases', keywords: 'shop', sortOrder: 1, active: true });
   context.appendRow_('categories', { id: 'shop_shipping', businessId: 'shop', type: 'expense', nameTh: 'ค่าขนส่งและจัดส่ง', nameEn: 'Transport and delivery', keywords: 'delivery', sortOrder: 2, active: true });
-  const browser = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });
+  const browser = vm.createContext({ console, Intl, Date, setTimeout, clearTimeout });loadClientI18n(browser);
   for (const name of ['app.html', 'receipt.html']) vm.runInContext(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'dist', 'ui', name), 'utf8').replace(/<\/?script>/g, ''), browser);
   const state = browser.createReceiptDetailState({ receiptSummary: {
     paymentTotalSatang: 28100, orderDiscountSatang: 7800, receiptDiscountSatang: 7800,
