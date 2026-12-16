@@ -649,7 +649,7 @@ function createTransaction(payload: TransactionPayload): ApiResponse<SavedTransa
       return { id: id };
       });
       if (savingsGoal) {
-        relinkSavings_(saved.transactionIds || [saved.id], savingsGoal, user);
+        syncSavingsSpend_([], saved.transactionIds || [saved.id], savingsGoal);
         markSaveStage_('savings');
       }
       return saved;
@@ -708,7 +708,8 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
     const user = requireUser_();
     patch = patch || {} as TransactionPatch;
     const allowed = ['businessId', 'type', 'date', 'amount', 'categoryId', 'vendor', 'note', 'paymentMethod', 'receiptSummary', 'shippingAllocation', 'items', 'confirmMismatch', 'installmentMonths', 'savingsGoalId'];
-    // ใช้เงินออม: an edit that sends savingsGoalId makes the expense's links again ('' removes them); without it they stay.
+    // ใช้เงินออม (docs/25 25.14.3): an edit that sends savingsGoalId makes the expense's withdrawal for that goal ('' removes it);
+    // without it the withdrawal keeps its goal and follows the amount and date.
     const relinks = Object.prototype.hasOwnProperty.call(patch, 'savingsGoalId');
     let savingsGoal: SavingsRow | null = null;
     const keys = Object.keys(patch).filter((key) => key !== 'expectedUpdatedAt');
@@ -722,6 +723,10 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
     lock.waitLock(30000);
     markSaveStage_('lock_wait');
     try {
+      // A receipt edit may make its rows again: the withdrawal is found by the rows from before the save too.
+      const before = savingsSheetExists_() ? readAll_('transactions') : [];
+      const spendIds = expenseGroupIds_(before, id);
+      const spendTotal = before.filter((item) => spendIds.indexOf(item.id) >= 0 && item.status === 'active').reduce((sum, item) => sum + toSatang_(item.amount), 0);
       const saved = withBatchReads_(saveSheetsInLock_(true), function (): SavedTransaction {
       markSaveStage_('read_in_lock');
       // A missing row is rejected by requireCommittedTransaction_ (or has no pending parent to resume) before it is used.
@@ -791,8 +796,8 @@ function updateTransaction(id: string, patch: TransactionPatch): ApiResponse<Sav
       if (hasInstallments_(merged)) changes.updatedAt = splitIntoInstallments_([id], merged.installmentMonths, merged.note);
       return { id: id, updatedAt: changes.updatedAt };
       });
-      if (relinks && (savingsGoal || savingsSheetExists_())) {
-        relinkSavings_(saved.transactionIds || [saved.id], savingsGoal, user);
+      if (savingsGoal || savingsSheetExists_()) {
+        syncSavingsSpend_(spendIds, saved.transactionIds || [saved.id], relinks ? savingsGoal : undefined, spendTotal);
         markSaveStage_('savings');
       }
       return saved;
@@ -824,7 +829,7 @@ function deleteTransaction(id: string, expectedUpdatedAt: string): ApiResponse<{
       readAll_('receipt_items').filter((item) => transactionIds.indexOf(item.transactionId) >= 0 && item.status === 'active')
         .forEach((item) => updateRow_('receipt_items', item.id, { status: 'deleted', updatedAt: updatedAt }));
       if (parent) updateRow_('receipts', parent.id, { status: 'deleted', commitState: 'committed', updatedAt: updatedAt });
-      if (savingsSheetExists_()) relinkSavings_(transactionIds, null, user);
+      if (savingsSheetExists_()) syncSavingsSpend_(transactionIds, [], null);
       return { id: id };
     } finally {
       lock.releaseLock();

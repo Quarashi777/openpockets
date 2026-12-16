@@ -422,16 +422,21 @@ interface CreateSavingsEntryPayload {
   date: string;
   note?: string;
   requestId: string;
-  /** บันทึกเป็นรายจ่ายด้วย: expenses of the goal's business paid from this withdrawal, adding up to no more than it. */
-  expenses?: SavingsExpenseLine[];
 }
 
-interface SavingsExpenseLine {
-  requestId: string;
-  categoryId: string;
-  /** Baht, as on the transaction form. */
-  amount: number | string;
-  vendor?: string;
+/** P9-M6: amount, date and reason of a deposit or withdrawal (docs/25 25.13.7). Kind and goal never change. */
+interface UpdateSavingsEntryPayload {
+  id: string;
+  expectedUpdatedAt: string;
+  amountSatang: Satang;
+  /** yyyy-MM-dd, today or before */
+  date: string;
+  note?: string;
+}
+
+interface DeleteSavingsEntryPayload {
+  id: string;
+  expectedUpdatedAt: string;
 }
 
 interface SavingsGoalSummary {
@@ -460,22 +465,25 @@ interface SavingsEntry {
   source: SavingsSource | '';
   createdBy: string;
   createdAt: string;
+  updatedAt: string;
+  /** Whether this user may edit and delete the row (docs/25 25.13.5). */
+  canEdit: boolean;
   /** The goal's balance after this row. */
   balanceAfterSatang: Satang;
-  /** Withdrawals only: the part spent on linked expenses (never more than the withdrawal) and those expenses. */
-  usedSatang?: Satang;
-  expenses?: { transactionId: string; date: string; categoryName: string; amountSatang: Satang }[];
+  /** Spend withdrawals (P9-M7) whose expense is still there: that expense and its shop (else its category). */
+  transactionId?: string;
+  vendor?: string;
 }
 
 interface SavingsUsageParams {
-  /** The expense being edited: its own links count as available and its goal is returned. */
+  /** The expense being edited: its own withdrawal counts as available and its goal is returned. */
   transactionId?: string;
 }
 
 interface SavingsUsage {
-  /** Active goals of active businesses, in screen order, with what their withdrawals have not been used for yet. */
+  /** Active goals of active businesses, in screen order, with their balance (the edited expense's withdrawal added back). */
   goals: { id: string; businessId: string; name: string; availableSatang: Satang }[];
-  /** The goal the edited expense is linked to, or ''. */
+  /** The goal the edited expense withdrew from, or ''. */
   selectedGoalId: string;
 }
 
@@ -529,6 +537,8 @@ interface ClientApi {
   deleteSavingsGoal: (payload: DeleteSavingsGoalPayload) => ApiResponse<{ id: string }>;
   createSavingsEntry: (payload: CreateSavingsEntryPayload) => ApiResponse<{ id: string }>;
   getSavingsUsage: (params: SavingsUsageParams) => ApiResponse<SavingsUsage>;
+  updateSavingsEntry: (payload: UpdateSavingsEntryPayload) => ApiResponse<{ id: string }>;
+  deleteSavingsEntry: (payload: DeleteSavingsEntryPayload) => ApiResponse<{ id: string }>;
   setOpeningCash: (payload: SetOpeningCashPayload) => ApiResponse<{ businessId: string }>;
 }
 

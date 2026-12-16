@@ -36,19 +36,31 @@ function goalBalanceSatang_(rows: SavingsRow[], goalId: string): number {
   }, 0);
 }
 
-// A withdrawal dated in the past must not take the passbook's running balance below zero on any date from then on
-// (the passbook is ordered by date, so a total check alone could show a negative balance in the middle).
-function withdrawalFits_(rows: SavingsRow[], goalId: string, date: string, amountSatang: number): boolean {
-  const changes = rows.filter((row) => row.goalId === goalId && row.status === 'active' && (row.kind === 'deposit' || row.kind === 'withdraw'))
+// A row dated in the past must not take the passbook's running balance below zero on any date from then on (the
+// passbook is ordered by date, so a total check alone could show a negative balance in the middle). The passbook is
+// taken without the row skipId and with the rows added (a change of a row is its removal plus the changed row).
+// Same-day rows all count before the balance is checked. Gives the first day below zero with the largest shortfall of
+// any day, or null: putting that much back on or before that day makes every day fit.
+function savingsShortfall_(rows: SavingsRow[], goalId: string, skipId: string, added: { date: string; amount: number }[]): { date: string; shortSatang: number } | null {
+  const changes = rows.filter((row) => row.goalId === goalId && row.status === 'active' && row.id !== skipId && (row.kind === 'deposit' || row.kind === 'withdraw'))
     .map((row) => ({ date: row.date, amount: row.kind === 'deposit' ? Number(row.amountSatang) : -Number(row.amountSatang) }))
-    .concat([{ date: date, amount: -amountSatang }])
+    .concat(added)
     .sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
   let balance = 0;
-  // Same-day rows all count before the balance is checked.
-  return changes.every((change, index) => {
+  let firstDate = '';
+  let shortSatang = 0;
+  changes.forEach((change, index) => {
     balance += change.amount;
-    return (changes[index + 1] && changes[index + 1].date === change.date) || balance >= 0;
+    if (changes[index + 1] && changes[index + 1].date === change.date) return;
+    if (balance >= 0) return;
+    if (!firstDate) firstDate = change.date;
+    shortSatang = Math.max(shortSatang, -balance);
   });
+  return firstDate ? { date: firstDate, shortSatang: shortSatang } : null;
+}
+
+function withdrawalFits_(rows: SavingsRow[], goalId: string, date: string, amountSatang: number): boolean {
+  return !savingsShortfall_(rows, goalId, '', [{ date: date, amount: -amountSatang }]);
 }
 
 function monthIndex_(dateString: string): number {
@@ -133,7 +145,6 @@ function getSavings(params: SavingsParams): ApiResponse<SavingsData> {
     context.transactions.forEach((item) => { if (item.status === 'active') transactionsById[item.id] = item; });
     const categoryNames: Record<string, string> = {};
     context.categories.forEach((category) => { categoryNames[category.id] = category.nameTh; });
-    const links = activeLinks_(rows).filter((link) => transactionsById[link.transactionId]);
     // Oldest first to carry each goal's running balance, then newest first for the passbook.
     const balances: Record<string, number> = {};
     const entries = rows.map((row, index) => ({ row: row, index: index }))
@@ -144,13 +155,10 @@ function getSavings(params: SavingsParams): ApiResponse<SavingsData> {
         const amount = Number(row.amountSatang);
         balances[row.goalId] = (balances[row.goalId] || 0) + (row.kind === 'deposit' ? amount : -amount);
         const result: SavingsEntry = { id: row.id, goalId: row.goalId, kind: row.kind as 'deposit' | 'withdraw', date: row.date, amountSatang: amount, note: String(row.note || ''),
-          source: row.source, createdBy: row.createdBy, createdAt: row.createdAt, balanceAfterSatang: balances[row.goalId] };
-        if (row.kind === 'withdraw') {
-          const used = links.filter((link) => link.withdrawId === row.id);
-          result.usedSatang = used.reduce((sum, link) => sum + Number(link.amountSatang), 0);
-          result.expenses = used.map((link) => ({ transactionId: link.transactionId, date: transactionsById[link.transactionId].date,
-            categoryName: categoryNames[transactionsById[link.transactionId].categoryId] || '', amountSatang: Number(link.amountSatang) }));
-        }
+          source: row.source, createdBy: row.createdBy, createdAt: row.createdAt, updatedAt: row.updatedAt, canEdit: canEditSavingsEntry_(row, user), balanceAfterSatang: balances[row.goalId] };
+        // 25.14.5: a spend withdrawal shows its expense (shop, else category) while the expense is there.
+        const spentOn = row.source === 'spend' ? transactionsById[row.transactionId] : undefined;
+        if (spentOn) { result.transactionId = spentOn.id; result.vendor = String(spentOn.vendor || '') || categoryNames[spentOn.categoryId] || ''; }
         return result;
       }).reverse();
     const committedReceipts = committedReceiptIdsFrom_(context.receipts);
@@ -213,18 +221,6 @@ function deleteSavingsGoal(payload: DeleteSavingsGoalPayload): ApiResponse<{ id:
   });
 }
 
-// บันทึกเป็นรายจ่ายด้วย: the expenses of a withdrawal, checked like the transaction form's and adding up to no more than it.
-function savingsExpenses_(payload: CreateSavingsEntryPayload, goal: SavingsRow): TransactionPayload[] {
-  const expenses: TransactionPayload[] = (payload.expenses || []).map((line) => ({ requestId: line && line.requestId, businessId: goal.businessId, type: 'expense' as const,
-    date: payload.date, amount: line && line.amount, categoryId: line && line.categoryId, vendor: String(line && line.vendor || '').slice(0, 200), inputMethod: 'manual' as const }));
-  expenses.forEach((expense) => validateTransactionPayload_(expense));
-  const total = expenses.reduce((sum, expense) => sum + toSatang_(expense.amount), 0);
-  if (total > payload.amountSatang || expenses.some((expense, index) => expenses.findIndex((other) => other.requestId === expense.requestId) !== index)) {
-    throw appError_('VALIDATION_ERROR', 'ยอดรายจ่ายรวมเกินยอดที่ถอน');
-  }
-  return expenses;
-}
-
 function createSavingsEntry(payload: CreateSavingsEntryPayload): ApiResponse<{ id: string }> {
   return apiCall_(function () {
     const user = requireUser_();
@@ -232,7 +228,7 @@ function createSavingsEntry(payload: CreateSavingsEntryPayload): ApiResponse<{ i
     const today = Utilities.formatDate(new Date(), appTimezone_(), 'yyyy-MM-dd');
     if (!isRequestId_(payload.requestId) || ['deposit', 'withdraw'].indexOf(payload.kind) < 0 || !isSatangAmount_(payload.amountSatang) ||
         !isValidDateString_(payload.date) || payload.date > today || String(payload.note || '').length > 500 ||
-        (payload.expenses !== undefined && (payload.kind !== 'withdraw' || !Array.isArray(payload.expenses) || !payload.expenses.length || payload.expenses.length > 20))) {
+        (payload as { expenses?: unknown }).expenses !== undefined) {
       throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     }
     requireSavingsSheet_();
@@ -243,43 +239,21 @@ function createSavingsEntry(payload: CreateSavingsEntryPayload): ApiResponse<{ i
       const goal = activeGoals_(rows).find((row) => row.id === payload.goalId);
       if (!goal) throw appError_('NOT_FOUND', 'ไม่พบเป้าหมายนี้');
       // The balance is read again under the lock, so two withdrawals at once cannot take it below zero.
-      const expenses = savingsExpenses_(payload, goal);
       if (payload.kind === 'withdraw' && !withdrawalFits_(rows, goal.id, payload.date, payload.amountSatang)) throw appError_('INSUFFICIENT_SAVINGS', 'ยอดเงินออมไม่พอ');
       const now = savingsNow_();
       const id = Utilities.getUuid();
       appendRow_('savings', { id: id, businessId: goal.businessId, kind: payload.kind, goalId: goal.id, date: payload.date, amountSatang: payload.amountSatang,
-        source: expenses.length ? 'expense' : 'manual', note: String(payload.note || '').trim(), requestId: payload.requestId, createdBy: user.email, createdAt: now, updatedAt: now, status: 'active' });
-      if (expenses.length) {
-        const written = appendRows_('transactions', expenses.map((expense) => ({ id: Utilities.getUuid(), businessId: expense.businessId, type: expense.type, date: expense.date,
-          amount: Number(expense.amount), categoryId: expense.categoryId, vendor: String(expense.vendor || '').trim(), note: '', paymentMethod: '' as const,
-          inputMethod: expense.inputMethod, receiptFileId: '', receiptUrl: '', createdBy: user.email, createdAt: now, updatedAt: now, aiConfidence: '' as const, aiModel: '',
-          status: 'active' as const, requestId: expense.requestId, commitState: 'committed' as const, hasLineItems: false })));
-        appendRows_('savings', written.map((expense) => ({ id: Utilities.getUuid(), businessId: goal.businessId, kind: 'link' as const, goalId: goal.id, date: payload.date,
-          amountSatang: toSatang_(expense.amount), source: 'expense' as const, withdrawId: id, transactionId: expense.id, createdBy: user.email, createdAt: now, updatedAt: now, status: 'active' as const })));
-      }
+        source: 'manual', note: String(payload.note || '').trim(), requestId: payload.requestId, createdBy: user.email, createdAt: now, updatedAt: now, status: 'active' });
       return { id: id };
     });
   });
 }
 
-// ---- Expenses paid from savings (P9-M3, docs/25 25.5). Link rows only show where withdrawn money went: no total reads them. ----
+// ---- Expenses paid from savings (P9-M7, docs/25 25.14). Withdrawn money is plain cash: an expense with ใช้เงินออม makes its
+// own withdrawal (source spend). Link rows of M3 stay in old data only; no total reads them and nothing writes new ones. ----
 
 function activeLinks_(rows: SavingsRow[]): SavingsRow[] {
   return rows.filter((row) => row.kind === 'link' && row.status === 'active');
-}
-
-// What each withdrawal of the goal has not been used for yet, oldest first. Links of ignoredTransactionIds (the expense
-// being saved again) do not count as used.
-function unusedWithdrawals_(rows: SavingsRow[], goalId: string, ignoredTransactionIds: string[]): { id: string; leftSatang: number }[] {
-  const used: Record<string, number> = {};
-  activeLinks_(rows).forEach((row) => {
-    if (row.withdrawId && ignoredTransactionIds.indexOf(row.transactionId) < 0) used[row.withdrawId] = (used[row.withdrawId] || 0) + Number(row.amountSatang);
-  });
-  return rows.map((row, index) => ({ row: row, index: index }))
-    .filter((item) => item.row.kind === 'withdraw' && item.row.status === 'active' && item.row.goalId === goalId)
-    .sort((left, right) => (left.row.date < right.row.date ? -1 : left.row.date > right.row.date ? 1 : left.index - right.index))
-    .map((item) => ({ id: item.row.id, leftSatang: Math.max(Number(item.row.amountSatang) - (used[item.row.id] || 0), 0) }))
-    .filter((item) => item.leftSatang > 0);
 }
 
 // Q2/Q3: ใช้เงินออม is only for an expense of one business, not split into installments, with a goal of that business.
@@ -294,87 +268,191 @@ function requireSavingsGoalFor_(goalId: string, expense: { type: string; busines
   return goal;
 }
 
-// Makes the links of saved expenses again (run under the save's lock): links of expenses no longer active are deleted.
-// An expense already linked only to this goal keeps its withdrawals: unchanged links stay as they are, and a new amount
-// is spread over the same withdrawals (up to what each has left) with the rest as cash; it never moves to another
-// withdrawal. Otherwise its old links are deleted and, with a goal, it uses the goal's withdrawals oldest first. Q1: the
-// part above them is paid in cash and kept as a link to no withdrawal, so the passbook never shows more used than
-// withdrawn and an edit still knows the goal.
-function relinkSavings_(transactionIds: string[], goal: SavingsRow | null, user: { email: string }): void {
-  const transactions = readAll_('transactions');
-  const rows = readAll_('savings');
-  const active: Record<string, TransactionRow> = {};
-  transactions.forEach((item) => { if (item.status === 'active') active[item.id] = item; });
-  const current = activeLinks_(rows);
-  const own = (id: string) => current.filter((row) => row.transactionId === id);
-  const kept = transactionIds.filter((id) => goal && active[id] && own(id).length > 0 && own(id).every((row) => row.goalId === goal.id));
-  const dropped = current.filter((row) => (transactionIds.indexOf(row.transactionId) >= 0 && kept.indexOf(row.transactionId) < 0) || !active[row.transactionId]);
-  const now = savingsNow_();
-  const links: RowPatch<SavingsRow>[] = [];
-  const link = (expense: TransactionRow, withdrawId: string, amount: number) => links.push({ id: Utilities.getUuid(), businessId: expense.businessId, kind: 'link',
-    goalId: goal ? goal.id : '', date: expense.date, amountSatang: amount, source: 'manual', withdrawId: withdrawId, transactionId: expense.id,
-    createdBy: user.email, createdAt: now, updatedAt: now, status: 'active' });
-  if (goal && kept.length) {
-    const amounts: Record<string, number> = {};
-    rows.forEach((row) => { if (row.kind === 'withdraw' && row.status === 'active') amounts[row.id] = Number(row.amountSatang); });
-    const used: Record<string, number> = {};
-    current.forEach((row) => { if (row.withdrawId) used[row.withdrawId] = (used[row.withdrawId] || 0) + Number(row.amountSatang); });
-    kept.forEach((id) => {
-      const old = own(id);
-      let rest = toSatang_(active[id].amount);
-      const parts: { withdrawId: string; amount: number }[] = [];
-      old.filter((row) => row.withdrawId).forEach((row) => {
-        // What this expense may use of the withdrawal: its own link plus what nothing else uses.
-        const room = Number(row.amountSatang) + Math.max((amounts[row.withdrawId] || 0) - (used[row.withdrawId] || 0), 0);
-        const part = Math.min(rest, room);
-        if (part > 0) parts.push({ withdrawId: row.withdrawId, amount: part });
-        used[row.withdrawId] = (used[row.withdrawId] || 0) - Number(row.amountSatang) + part;
-        rest -= part;
-      });
-      if (rest > 0) parts.push({ withdrawId: '', amount: rest });
-      const same = parts.length === old.length && parts.every((part, index) => part.withdrawId === old[index].withdrawId && part.amount === Number(old[index].amountSatang));
-      if (same) return;
-      old.forEach((row) => dropped.push(row));
-      parts.forEach((part) => link(active[id], part.withdrawId, part.amount));
-    });
-  }
-  updateRows_('savings', dropped.map((row) => ({ id: row.id, patch: { status: 'deleted' as const, updatedAt: now } })));
-  if (!goal) return;
-  // Kept expenses count with their new links, so the others do not use the same money twice.
-  const moved = links.filter((row) => row.withdrawId).reduce((sum: Record<string, number>, row) => { sum[row.withdrawId!] = (sum[row.withdrawId!] || 0) + Number(row.amountSatang); return sum; }, {});
-  dropped.filter((row) => kept.indexOf(row.transactionId) >= 0 && row.withdrawId).forEach((row) => { moved[row.withdrawId] = (moved[row.withdrawId] || 0) - Number(row.amountSatang); });
-  const left = unusedWithdrawals_(rows, goal.id, dropped.map((row) => row.transactionId).filter((id) => kept.indexOf(id) < 0))
-    .map((item) => ({ id: item.id, leftSatang: item.leftSatang - (moved[item.id] || 0) })).filter((item) => item.leftSatang > 0);
-  transactionIds.filter((id) => active[id] && kept.indexOf(id) < 0).forEach((id) => {
-    let rest = toSatang_(active[id].amount);
-    left.forEach((withdrawal) => {
-      const part = Math.min(rest, withdrawal.leftSatang);
-      if (part <= 0) return;
-      link(active[id], withdrawal.id, part);
-      withdrawal.leftSatang -= part;
-      rest -= part;
-    });
-    if (rest > 0) link(active[id], '', rest);
+// What the goal can give on date without any later day of its passbook going below zero (the smallest end-of-day
+// balance from that date on), leaving out the rows skipIds.
+function savingsSpendable_(rows: SavingsRow[], goalId: string, date: string, skipIds: string[]): number {
+  const changes = rows.filter((row) => row.goalId === goalId && row.status === 'active' && skipIds.indexOf(row.id) < 0 && (row.kind === 'deposit' || row.kind === 'withdraw'))
+    .map((row) => ({ date: row.date, amount: row.kind === 'deposit' ? Number(row.amountSatang) : -Number(row.amountSatang) }))
+    .sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
+  let running = changes.filter((change) => change.date <= date).reduce((sum, change) => sum + change.amount, 0);
+  let lowest = running;
+  const later = changes.filter((change) => change.date > date);
+  later.forEach((change, index) => {
+    running += change.amount;
+    if (later[index + 1] && later[index + 1].date === change.date) return;
+    lowest = Math.min(lowest, running);
   });
-  appendRows_('savings', links);
+  return Math.max(lowest, 0);
 }
 
-// The goals the transaction form offers for ใช้เงินออม, with what their withdrawals have left, to warn before saving (Q1).
+// The active spend withdrawals of an expense, by any of its transaction ids (a receipt edit may make the rows again).
+function spendWithdrawals_(rows: SavingsRow[], transactionIds: string[]): SavingsRow[] {
+  return rows.filter((row) => row.kind === 'withdraw' && row.source === 'spend' && row.status === 'active' && transactionIds.indexOf(row.transactionId) >= 0);
+}
+
+// Makes the expense's withdrawal match it (25.14.2-3), under the save's lock. goal: the chosen goal, null for none, or
+// undefined when the save did not say (the current withdrawal's goal is kept). The withdrawal is min(expense, what the goal
+// can give on the expense's date); the rest is cash. Withdrawals of a deleted goal are left alone (goal_close made it 0).
+// oldTotalSatang: the expense's total before an edit. An edit that keeps the total, the date and the goal keeps the
+// withdrawal as it is, even if the goal could now give more (25.14.3).
+function syncSavingsSpend_(oldIds: string[], newIds: string[], goal: SavingsRow | null | undefined, oldTotalSatang?: number): void {
+  const rows = readAll_('savings');
+  const goals = activeGoals_(rows);
+  const live = spendWithdrawals_(rows, oldIds.concat(newIds)).filter((row) => goals.some((item) => item.id === row.goalId));
+  const transactions = readAll_('transactions').filter((item) => newIds.indexOf(item.id) >= 0 && item.status === 'active')
+    .sort((left, right) => newIds.indexOf(left.id) - newIds.indexOf(right.id));
+  let target = goal === undefined ? goals.find((item) => live.length > 0 && item.id === live[0].goalId) || null : goal;
+  // Q2/Q3: an expense of one business, not in installments, with a goal of that business; else no withdrawal.
+  if (target && (!transactions.length || transactions.some((item) => item.type !== 'expense' || item.businessId !== target!.businessId || isInstallment_(item) ||
+      !(item.commitState === '' || item.commitState === 'committed')))) target = null;
+  const first = transactions[0];
+  const total = transactions.reduce((sum, item) => sum + toSatang_(item.amount), 0);
+  if (target && live.length === 1 && live[0].goalId === target.id && live[0].date === first.date && oldTotalSatang === total) {
+    // A receipt edit may make its rows again: the kept withdrawal moves to the new first row.
+    if (live[0].transactionId !== first.id) updateRow_('savings', live[0].id, { transactionId: first.id, updatedAt: savingsNow_() });
+    return;
+  }
+  const amount = target ? Math.min(total, savingsSpendable_(rows, target.id, first.date, live.map((row) => row.id))) : 0;
+  if (target && amount > 0 && live.length === 1 && live[0].goalId === target.id && live[0].date === first.date && Number(live[0].amountSatang) === amount &&
+      live[0].transactionId === first.id) return;
+  const now = savingsNow_();
+  updateRows_('savings', live.map((row) => ({ id: row.id, patch: { status: 'deleted' as const, updatedAt: now } })));
+  if (!target || amount <= 0) return;
+  const id = Utilities.getUuid();
+  appendRow_('savings', { id: id, businessId: target.businessId, kind: 'withdraw', goalId: target.id, date: first.date, amountSatang: amount, source: 'spend', note: '',
+    transactionId: first.id, requestId: 'spend:' + id, createdBy: first.createdBy, createdAt: now, updatedAt: now, status: 'active' });
+}
+
+// The transaction ids of the expense a row belongs to: its receipt's rows, or itself.
+function expenseGroupIds_(transactions: TransactionRow[], id: string): string[] {
+  const edited = transactions.find((item) => item.id === id);
+  if (!edited) return [];
+  return edited.receiptId ? transactions.filter((item) => item.receiptId === edited.receiptId).map((item) => item.id) : [edited.id];
+}
+
+// The goals the transaction form offers for ใช้เงินออม with their balance (the edited expense's own withdrawal added back),
+// for the breakdown under the goals (25.14.2).
 function getSavingsUsage(params: SavingsUsageParams): ApiResponse<SavingsUsage> {
   return apiCall_(function () {
     const transactionId = String(params && params.transactionId || '');
     if (!savingsSheetExists_()) { requireUser_(); return { goals: [], selectedGoalId: '' }; }
     const context = readDashboardBatch_((['users', 'businesses', 'savings'] as SheetName[]).concat(transactionId ? ['transactions'] : []), requireUser_);
     const rows = context.savings || [];
-    const edited = transactionId ? context.transactions.find((item) => item.id === transactionId) : null;
-    const own = !edited ? [] : edited.receiptId ? context.transactions.filter((item) => item.receiptId === edited.receiptId).map((item) => item.id) : [edited.id];
+    const own = transactionId ? expenseGroupIds_(context.transactions, transactionId) : [];
+    const spent = spendWithdrawals_(rows, own);
     const order = context.businesses.filter((business) => isTrue_(business.active))
       .sort((left, right) => Number(left.sortOrder) - Number(right.sortOrder)).map((business) => business.id);
     const goals = activeGoals_(rows).filter((goal) => order.indexOf(goal.businessId) >= 0)
       .sort((left, right) => order.indexOf(left.businessId) - order.indexOf(right.businessId) || Number(left.sortOrder) - Number(right.sortOrder))
       .map((goal) => ({ id: goal.id, businessId: goal.businessId, name: goal.name,
-        availableSatang: unusedWithdrawals_(rows, goal.id, own).reduce((sum, item) => sum + item.leftSatang, 0) }));
-    const selected = activeLinks_(rows).find((row) => own.indexOf(row.transactionId) >= 0);
+        availableSatang: goalBalanceSatang_(rows, goal.id) + spent.filter((row) => row.goalId === goal.id).reduce((sum, row) => sum + Number(row.amountSatang), 0) }));
+    const selected = spent.find((row) => goals.some((goal) => goal.id === row.goalId));
     return { goals: goals, selectedGoalId: selected ? selected.goalId : '' };
+  });
+}
+
+// ---- Editing and deleting passbook rows (P9-M6, docs/25 25.13; decisions M6-Q1..Q7 = A, 2026-12-14) ----
+
+// ยอดเงินออมไม่พอ (ขาด ฿X ณ วันที่ DD/MM), in the app's currency (25.13.4).
+function savingsShortfallError_(shortfall: { date: string; shortSatang: number }): AppError {
+  const format = appGeneralSettings_().currencyFormat;
+  const amount = shortfall.shortSatang / 100;
+  const text = (Number.isInteger(amount) ? String(amount) : amount.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return appError_('INSUFFICIENT_SAVINGS', 'ยอดเงินออมไม่พอ (ขาด ' + format.symbol + text + ' ณ วันที่ ' + shortfall.date.slice(8, 10) + '/' + shortfall.date.slice(5, 7) + ')');
+}
+
+// M6-Q1/Q6: deposits and withdrawals made by hand or with expenses; a member's own rows, the owner every row; auto rows
+// (M4) are the owner's only; goal_close rows belong to deleting the goal.
+function canEditSavingsEntry_(row: SavingsRow, user: { email: string; role: string }): boolean {
+  if ((row.kind !== 'deposit' && row.kind !== 'withdraw') || row.source === 'goal_close') return false;
+  if (user.role === 'owner') return true;
+  return row.source !== 'auto' && row.createdBy === user.email;
+}
+
+// The row to change, checked in the order of 25.13.7: an editable kind, its goal still active (a deleted goal's rows
+// were brought back to zero by goal_close), the user's right, then the version the screen had.
+function savingsEntryToChange_(rows: SavingsRow[], id: string, expectedUpdatedAt: string, user: { email: string; role: string }): SavingsRow {
+  const row = rows.find((item) => item.id === id && (item.kind === 'deposit' || item.kind === 'withdraw') && item.source !== 'goal_close' && item.status === 'active');
+  if (!row) throw appError_('NOT_FOUND', 'ไม่พบรายการนี้');
+  if (!activeGoals_(rows).some((goal) => goal.id === row.goalId)) throw appError_('NOT_FOUND', 'ไม่พบเป้าหมายนี้');
+  if (!canEditSavingsEntry_(row, user)) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
+  if (!expectedUpdatedAt || row.updatedAt !== expectedUpdatedAt) throw appError_('CONFLICT', 'มีการแก้ไขจากที่อื่น กรุณาโหลดใหม่');
+  return row;
+}
+
+// M6-Q2/Q3: what a withdrawal's expenses used above keepSatang moves to cash links (withdraw_id empty) of the same goal
+// and expense, newest links first. The expenses and their amounts stay; links never count in a total (25.3.2).
+function moveSavingsLinksToCash_(rows: SavingsRow[], withdrawId: string, keepSatang: number, user: { email: string }): void {
+  const own = activeLinks_(rows).filter((link) => link.withdrawId === withdrawId);
+  let excess = own.reduce((sum, link) => sum + Number(link.amountSatang), 0) - keepSatang;
+  if (excess <= 0) return;
+  const now = savingsNow_();
+  const dropped: SavingsRow[] = [];
+  const added: RowPatch<SavingsRow>[] = [];
+  const link = (from: SavingsRow, toWithdrawId: string, amount: number) => added.push({ id: Utilities.getUuid(), businessId: from.businessId, kind: 'link',
+    goalId: from.goalId, date: from.date, amountSatang: amount, source: from.source, withdrawId: toWithdrawId, transactionId: from.transactionId,
+    createdBy: user.email, createdAt: now, updatedAt: now, status: 'active' });
+  own.slice().reverse().forEach((row) => {
+    if (excess <= 0) return;
+    const amount = Number(row.amountSatang);
+    const cut = Math.min(amount, excess);
+    dropped.push(row);
+    if (cut < amount) link(row, withdrawId, amount - cut);
+    link(row, '', cut);
+    excess -= cut;
+  });
+  updateRows_('savings', dropped.map((row) => ({ id: row.id, patch: { status: 'deleted' as const, updatedAt: now } })));
+  appendRows_('savings', added);
+}
+
+function updateSavingsEntry(payload: UpdateSavingsEntryPayload): ApiResponse<{ id: string }> {
+  return apiCall_(function () {
+    const user = requireUser_();
+    payload = payload || {} as UpdateSavingsEntryPayload;
+    const today = Utilities.formatDate(new Date(), appTimezone_(), 'yyyy-MM-dd');
+    if (!isSatangAmount_(payload.amountSatang) || !isValidDateString_(payload.date) || payload.date > today || String(payload.note || '').length > 500) {
+      throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
+    }
+    requireSavingsSheet_();
+    return withMasterLock_(function () {
+      const rows = readAll_('savings');
+      const row = savingsEntryToChange_(rows, String(payload.id || ''), String(payload.expectedUpdatedAt || ''), user);
+      // 25.14.5: a spend withdrawal's amount and date are its expense's; they are changed there.
+      if (row.source === 'spend' && (payload.amountSatang !== Number(row.amountSatang) || payload.date !== row.date)) {
+        throw appError_('VALIDATION_ERROR', 'แก้ไขจำนวนเงินได้ที่รายการรายจ่าย');
+      }
+      const shortfall = savingsShortfall_(rows, row.goalId, row.id, [{ date: payload.date, amount: row.kind === 'deposit' ? payload.amountSatang : -payload.amountSatang }]);
+      if (shortfall) throw savingsShortfallError_(shortfall);
+      if (row.kind === 'withdraw') moveSavingsLinksToCash_(rows, row.id, payload.amountSatang, user);
+      updateRow_('savings', row.id, { amountSatang: payload.amountSatang, date: payload.date, note: String(payload.note || '').trim(), updatedAt: savingsNow_() });
+      return { id: row.id };
+    });
+  });
+}
+
+// A row already deleted gives success, so a resent request does not show an error (25.13.7).
+function deleteSavingsEntry(payload: DeleteSavingsEntryPayload): ApiResponse<{ id: string }> {
+  return apiCall_(function () {
+    const user = requireUser_();
+    payload = payload || {} as DeleteSavingsEntryPayload;
+    requireSavingsSheet_();
+    return withMasterLock_(function () {
+      const rows = readAll_('savings');
+      const id = String(payload.id || '');
+      const gone = rows.find((item) => item.id === id && (item.kind === 'deposit' || item.kind === 'withdraw') && item.status === 'deleted');
+      if (gone) {
+        if (!canEditSavingsEntry_(gone, user)) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
+        return { id: id };
+      }
+      const row = savingsEntryToChange_(rows, id, String(payload.expectedUpdatedAt || ''), user);
+      if (row.kind === 'deposit') {
+        const shortfall = savingsShortfall_(rows, row.goalId, row.id, []);
+        if (shortfall) throw savingsShortfallError_(shortfall);
+      } else {
+        moveSavingsLinksToCash_(rows, row.id, 0, user);
+      }
+      updateRow_('savings', row.id, { status: 'deleted', updatedAt: savingsNow_() });
+      return { id: row.id };
+    });
   });
 }
