@@ -8,16 +8,24 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+**Existing installs do not need `runEnsureSchema`** (no new sheet or column).
+
 **If you use the receipt writer: update the writer deployment to the new version first, then the app deployment** (see docs/08). The new app sends the images of one save in one request, which an older writer refuses.
 
 ### Changed
 - Saving with photos is faster: the images of one save go to the receipt writer in one request (`create_many`, up to 3 images, split above 20 MB), and the writes after the images read only the header row and the rows they change. The writer still accepts the one-image request
 - Paying from savings (ใช้เงินออม, or the new ใช้จ่าย button on a goal card) now withdraws the expense's amount from the goal by itself (as much as the goal has; the rest is cash). Withdrawn money is plain cash: a withdrawal no longer records expenses, and nothing tracks which withdrawal paid which expense. See docs/25 25.14 (Japanese)
 - The goal card buttons (Save, Withdraw, Spend) are on one row, and deleting an expense asks inside the form instead of a browser dialog
+- Japanese translations reviewed
 
 ### Added
 - Passbook rows can be edited and deleted: members their own rows, owners every row. A change that would take a goal below zero on any day is refused. See docs/25 25.13 (Japanese)
 - No new sheet or column: updating from 0.3.0 needs no `runEnsureSchema`. Withdrawals made for an expense have `source` = `spend` in the `savings` sheet
+
+### Removed
+- Recording a withdrawal as expenses (added in 0.3.0). Withdrawn money is plain cash; to pay an expense from a goal, use ใช้จ่าย or ใช้เงินออม
 
 ## [0.3.0] - 2026-12-12
 
@@ -116,7 +124,8 @@ First public release.
 
 - Unused code (`normalizeDiscountSatang_`, `THAI_WEEKDAYS`)
 
-[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Quarashi777/openpockets/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.3.0
 [0.2.1]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Quarashi777/openpockets/releases/tag/v0.2.0
