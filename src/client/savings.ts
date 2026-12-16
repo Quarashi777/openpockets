@@ -13,13 +13,12 @@ interface SavingsViewState {
   confirmDelete: boolean;
   saving: boolean;
   error: string;
-  /** บันทึกเป็นรายจ่ายด้วย: the expense lines of a withdrawal, or null while it is not ticked. */
-  expenses: SavingsExpenseDraft[] | null;
+  /** P9-M6: the passbook row the entry form edits, or '' for a new row; confirmEntryDelete shows the delete question. */
+  editId: string;
+  confirmEntryDelete: boolean;
 }
 
-interface SavingsExpenseDraft { requestId: string; categoryId: string; amount: string; vendor: string }
-
-var savingsState: SavingsViewState = { data: null, view: 'list', goalId: '', entryKind: 'deposit', returnTo: 'list', requestId: '', goalBusinessId: '', confirmDelete: false, saving: false, error: '', expenses: null };
+var savingsState: SavingsViewState = { data: null, view: 'list', goalId: '', entryKind: 'deposit', returnTo: 'list', requestId: '', goalBusinessId: '', confirmDelete: false, saving: false, error: '', editId: '', confirmEntryDelete: false };
 var SAVINGS_LAST_GOAL_KEY = 'savings.lastGoalId';
 
 // The goal the entry form starts on: the one asked for, else the last one used, else the first in order.
@@ -81,6 +80,7 @@ async function loadSavings() {
   setStatus('', '');
   savingsState.data = result.data;
   if ((savingsState.view === 'passbook' || savingsState.view === 'entry') && !savingsGoal(savingsState.goalId)) savingsState.view = 'list';
+  if (savingsState.view === 'entry' && savingsState.editId && !savingsEditedEntry()) savingsState.view = 'passbook';
   renderSavings();
 }
 
@@ -92,8 +92,26 @@ function showSavingsEntryForm(kind: 'deposit' | 'withdraw', goalId: string, retu
   savingsState.view = 'entry'; savingsState.entryKind = kind; savingsState.returnTo = returnTo; savingsState.error = ''; savingsState.saving = false;
   savingsState.goalId = savingsDefaultGoalId(goals, goalId, savingsLastGoal());
   savingsState.requestId = crypto.randomUUID();
-  savingsState.expenses = null;
+  savingsState.editId = ''; savingsState.confirmEntryDelete = false;
   renderSavings();
+}
+
+// 25.13.6: the entry form as แก้ไขรายการ, with the row's amount, date and reason; kind and goal stay as they are.
+function showSavingsEntryEdit(item: SavingsEntry) {
+  savingsState.view = 'entry'; savingsState.entryKind = item.kind; savingsState.goalId = item.goalId; savingsState.returnTo = 'passbook';
+  savingsState.error = ''; savingsState.saving = false; savingsState.editId = item.id; savingsState.confirmEntryDelete = false;
+  renderSavings();
+}
+
+function savingsEditedEntry() {
+  const id = savingsState.editId;
+  return id && savingsState.data ? savingsState.data.entries.find(function (item) { return item.id === id; }) || null : null;
+}
+
+// The amount as the form shows it: whole units without decimals, else the currency's decimals.
+function savingsAmountText(satang: number) {
+  const amount = satang / 100;
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(appCurrency().decimals);
 }
 
 function showSavingsGoalForm() {
@@ -202,7 +220,8 @@ function renderSavingsGoalCard(goal: SavingsGoalSummary, openable: boolean) {
   const returnTo = openable ? 'list' : 'passbook';
   actions.append(
     savingsButton(t('savings.deposit'), 'savings-deposit', function () { showSavingsEntryForm('deposit', goal.id, returnTo); }),
-    savingsButton(t('savings.withdraw'), 'savings-withdraw', function () { showSavingsEntryForm('withdraw', goal.id, returnTo); })
+    savingsButton(t('savings.withdraw'), 'savings-withdraw', function () { showSavingsEntryForm('withdraw', goal.id, returnTo); }),
+    savingsButton(t('savings.spend'), 'savings-spend', function () { openSavingsSpend(goal); })
   );
   card.appendChild(actions);
   return card;
@@ -217,35 +236,29 @@ function renderSavingsPassbook(data: SavingsData, goal: SavingsGoalSummary) {
   if (!entries.length) panel.appendChild(savingsElement('p', 'recent-empty', t('savings.noEntries')));
   const list = savingsElement('div', 'savings-entries');
   entries.forEach(function (item) {
-    const row = savingsElement('div', 'savings-entry ' + item.kind);
+    const row = savingsElement('div', 'savings-entry ' + item.kind + (item.canEdit ? ' editable' : ''));
     row.dataset.entryId = item.id;
+    // Rows this user may change open the edit form; the others do nothing when pressed (25.13.6).
+    if (item.canEdit) {
+      row.setAttribute('role', 'button'); row.tabIndex = 0;
+      row.addEventListener('click', function () { showSavingsEntryEdit(item); });
+      row.addEventListener('keydown', function (event) { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showSavingsEntryEdit(item); } });
+    }
     const detail = savingsElement('div', 'savings-entry-detail');
     const title = savingsElement('span', 'savings-entry-kind', t(item.kind === 'deposit' ? 'savings.deposit' : 'savings.withdraw'));
     if (item.source === 'auto') title.appendChild(savingsElement('small', 'savings-badge', t('savings.auto')));
     if (item.source === 'goal_close') title.appendChild(savingsElement('small', 'savings-badge', t('savings.returnedToCash')));
-    detail.append(title, savingsElement('small', 'muted', displayDate(item.date) + (item.note ? ' · ' + item.note : '')));
+    if (item.source === 'spend') title.appendChild(savingsElement('small', 'savings-badge', t('savings.spend')));
+    detail.append(title, savingsElement('small', 'muted', [displayDate(item.date), item.vendor || '', item.note].filter(Boolean).join(' · ')));
     const amounts = savingsElement('div', 'savings-entry-amounts');
     amounts.append(savingsElement('span', 'amount ' + (item.kind === 'deposit' ? 'income' : 'expense'), (item.kind === 'deposit' ? '+' : '−') + savingsMoney(item.amountSatang)),
       savingsElement('small', 'muted', t('savings.balance') + ' ' + savingsMoney(item.balanceAfterSatang)));
     row.append(detail, amounts);
-    if (item.expenses && item.expenses.length) row.appendChild(renderSavingsEntryLinks(item));
     list.appendChild(row);
   });
   panel.appendChild(list);
   if (data.canManageGoals) panel.appendChild(renderSavingsDelete(goal));
   return panel;
-}
-
-// Under a withdrawal: the expenses paid from it and how much of it they used (never more than withdrawn, Q1).
-function renderSavingsEntryLinks(item: SavingsEntry) {
-  const box = savingsElement('div', 'savings-entry-links');
-  (item.expenses || []).forEach(function (expense) {
-    const line = savingsElement('div', 'savings-entry-link');
-    line.append(savingsElement('small', 'muted', displayDate(expense.date) + ' · ' + expense.categoryName), savingsElement('small', '', savingsMoney(expense.amountSatang)));
-    box.appendChild(line);
-  });
-  box.appendChild(savingsElement('small', 'savings-entry-used', t('savings.used', { used: savingsMoney(item.usedSatang || 0), withdrawn: savingsMoney(item.amountSatang) })));
-  return box;
 }
 
 function renderSavingsDelete(goal: SavingsGoalSummary) {
@@ -298,16 +311,24 @@ function savingsInput(id: string, type: string, value: string) {
 function renderSavingsEntryForm(data: SavingsData, typed: { amount: string; date: string; note: string } | null) {
   const form = savingsElement('form', 'panel savings-form') as HTMLFormElement;
   form.id = 'savings-entry-form'; form.noValidate = true;
-  form.appendChild(savingsElement('h1', 'screen-heading', t(savingsState.entryKind === 'deposit' ? 'savings.deposit' : 'savings.withdraw')));
-  const kept = typed || { amount: '', date: todayInAppTimezone(), note: '' };
-  form.appendChild(savingsChips('kind', [{ value: 'deposit', label: t('savings.deposit') }, { value: 'withdraw', label: t('savings.withdraw') }], savingsState.entryKind,
-    function (value) { savingsState.entryKind = value as 'deposit' | 'withdraw'; renderSavings(); }));
+  const edited = savingsEditedEntry();
+  form.appendChild(savingsElement('h1', 'screen-heading', edited ? t('savings.editEntry') : t(savingsState.entryKind === 'deposit' ? 'savings.deposit' : 'savings.withdraw')));
+  const kept = typed || (edited ? { amount: savingsAmountText(edited.amountSatang), date: edited.date, note: edited.note } : { amount: '', date: todayInAppTimezone(), note: '' });
+  const kindChips = savingsChips('kind', [{ value: 'deposit', label: t('savings.deposit') }, { value: 'withdraw', label: t('savings.withdraw') }], savingsState.entryKind,
+    function (value) { savingsState.entryKind = value as 'deposit' | 'withdraw'; renderSavings(); });
+  form.appendChild(kindChips);
+  let goalChips: HTMLElement | null = null;
   if (data.goals.length > 1) {
     form.appendChild(savingsElement('span', 'field-label', t('savings.goals')));
-    form.appendChild(savingsChips('goal', data.goals.map(function (goal) {
+    goalChips = savingsChips('goal', data.goals.map(function (goal) {
       return { value: goal.id, label: (appState.businessId === 'ALL' && bootstrapData!.businesses.length > 1 ? savingsBusinessName(goal.businessId) + ' · ' : '') + goal.name };
-    }), savingsState.goalId, function (value) { savingsState.goalId = value; renderSavings(); }));
+    }), savingsState.goalId, function (value) { savingsState.goalId = value; renderSavings(); });
+    form.appendChild(goalChips);
   }
+  // An edit keeps the kind and the goal (to change them, delete the row and make it again).
+  // 25.14.5: a spend withdrawal's amount and date are its expense's, changed from the expense.
+  const spend = !!edited && edited.source === 'spend';
+  if (edited) [kindChips, goalChips].forEach(function (group) { if (group) Array.from(group.querySelectorAll('button')).forEach(function (chip) { (chip as HTMLButtonElement).disabled = true; }); });
   const goal = savingsGoal(savingsState.goalId);
   if (goal) form.appendChild(savingsElement('small', 'muted savings-goal-balance', goal.name + ' · ' + t('savings.balance') + ' ' + savingsMoney(goal.balanceSatang)));
   const amount = savingsInput('savings-amount', 'number', kept.amount);
@@ -332,64 +353,55 @@ function renderSavingsEntryForm(data: SavingsData, typed: { amount: string; date
   dateRow.append(chips, date);
   markDate();
   form.appendChild(savingsField(t('savings.date'), dateRow));
+  if (spend) {
+    amount.disabled = true; date.disabled = true; todayChip.disabled = true; yesterdayChip.disabled = true;
+    const box = savingsElement('div', 'savings-spend-note');
+    box.appendChild(savingsElement('small', 'muted', t('savings.spendEditHint')));
+    if (edited!.transactionId) {
+      const open = savingsButton(t('savings.openExpense'), 'secondary-button', function () { openSavingsSpendExpense(edited!); });
+      open.id = 'savings-open-expense';
+      box.appendChild(open);
+    }
+    form.appendChild(box);
+  }
   form.appendChild(savingsField(t('savings.note'), savingsInput('savings-note', 'text', kept.note)));
-  if (savingsState.entryKind === 'withdraw' && goal) form.appendChild(renderSavingsExpenses(goal));
-  if (savingsState.error) form.appendChild(savingsElement('p', 'form-error savings-error', savingsState.error));
+  if (savingsState.error && !savingsState.confirmEntryDelete) form.appendChild(savingsElement('p', 'form-error savings-error', savingsState.error));
   const actions = savingsElement('div', 'form-actions');
   const save = savingsElement('button', 'primary', t(savingsState.saving ? 'savings.saving' : 'savings.save')) as HTMLButtonElement;
   save.type = 'submit'; save.id = 'savings-save'; save.disabled = savingsState.saving;
   actions.append(savingsButton(t('savings.cancel'), '', function () { if (savingsState.returnTo === 'passbook') showSavingsPassbook(savingsState.goalId); else showSavingsList(); }), save);
   form.appendChild(actions);
+  if (edited) form.appendChild(renderSavingsEntryDelete(edited));
   form.addEventListener('submit', function (event) { event.preventDefault(); submitSavingsEntry(); });
   return form;
 }
 
-function newSavingsExpense(): SavingsExpenseDraft { return { requestId: crypto.randomUUID(), categoryId: '', amount: '', vendor: '' }; }
-
-// บันทึกเป็นรายจ่ายด้วย: expense lines of the goal's business; typing keeps the lines in savingsState so a re-render keeps them.
-function renderSavingsExpenses(goal: SavingsGoalSummary) {
-  const box = savingsElement('div', 'savings-expenses');
-  const toggle = savingsElement('label', 'savings-record-expense');
-  const check = document.createElement('input');
-  check.type = 'checkbox'; check.id = 'savings-record-expense'; check.checked = Boolean(savingsState.expenses);
-  check.addEventListener('change', function () { savingsState.expenses = check.checked ? [newSavingsExpense()] : null; renderSavings(); });
-  toggle.append(check, savingsElement('span', '', t('savings.recordExpense')));
-  box.appendChild(toggle);
-  if (!savingsState.expenses) return box;
-  const categories = categoriesForForm(bootstrapData!.categories, goal.businessId, 'expense');
-  const lines = savingsState.expenses;
-  lines.forEach(function (line, index) {
-    if (!categories.some(function (category) { return category.id === line.categoryId; })) line.categoryId = '';
-    const item = savingsElement('div', 'savings-expense');
-    item.dataset.index = String(index);
-    item.appendChild(savingsElement('span', 'field-label', t('savings.category')));
-    item.appendChild(savingsChips('expense-category', categories.map(function (category) { return { value: category.id, label: category.nameTh }; }), line.categoryId,
-      function (value) { line.categoryId = value; renderSavings(); }));
-    const amount = savingsInput('savings-expense-amount-' + index, 'number', line.amount);
-    amount.inputMode = appCurrency().decimals ? 'decimal' : 'numeric'; amount.step = appCurrency().decimals ? '0.01' : '1'; amount.min = '0';
-    amount.addEventListener('input', function () { line.amount = amount.value; });
-    item.appendChild(savingsField(t('savings.amount') + ' (' + appCurrency().unit + ')', amount));
-    const vendor = savingsInput('savings-expense-vendor-' + index, 'text', line.vendor);
-    vendor.addEventListener('input', function () { line.vendor = vendor.value; });
-    item.appendChild(savingsField(t('savings.vendor'), vendor));
-    if (lines.length > 1) item.appendChild(savingsButton(t('savings.removeExpense'), 'secondary-button savings-expense-remove', function () { lines.splice(index, 1); renderSavings(); }));
-    box.appendChild(item);
-  });
-  box.appendChild(savingsButton(t('savings.addExpense'), 'secondary-button savings-expense-add', function () { lines.push(newSavingsExpense()); renderSavings(); }));
-  return box;
-}
-
-// The expense lines to send, or an error message: each needs a category and an amount, and together no more than the withdrawal.
-function savingsExpenseLines(lines: SavingsExpenseDraft[], withdrawSatang: number): SavingsExpenseLine[] | string {
-  let total = 0;
-  for (const line of lines) {
-    if (!line.categoryId) return t('savings.chooseCategory');
-    const satang = savingsAmountToSatang(line.amount, appCurrency().decimals);
-    if (satang === null) return t('savings.amountInvalid');
-    total += satang;
+// ลบรายการ at the bottom of the edit form, asked inside the form like deleting a goal (no browser confirm).
+function renderSavingsEntryDelete(item: SavingsEntry) {
+  const box = savingsElement('div', 'savings-delete savings-entry-delete');
+  if (!savingsState.confirmEntryDelete) {
+    const open = savingsButton(t('savings.deleteEntry'), 'danger danger-button', function () { savingsState.confirmEntryDelete = true; savingsState.error = ''; renderSavings(); });
+    open.id = 'savings-entry-delete';
+    box.appendChild(open);
+    return box;
   }
-  if (total > withdrawSatang) return t('savings.expenseOverWithdraw');
-  return lines.map(function (line) { return { requestId: line.requestId, categoryId: line.categoryId, amount: line.amount.trim(), vendor: line.vendor.trim() }; });
+  if (item.source === 'spend') box.appendChild(savingsElement('p', 'savings-delete-confirm', t('savings.deleteSpendConfirm')));
+  box.appendChild(savingsElement('p', 'savings-delete-confirm', t('savings.deleteEntryConfirm')));
+  if (savingsState.error) box.appendChild(savingsElement('p', 'form-error savings-error', savingsState.error));
+  const actions = savingsElement('div', 'form-actions');
+  const confirm = savingsButton(t('savings.delete'), 'danger danger-button', async function () {
+    confirm.disabled = true;
+    const result = await apiRequest('deleteSavingsEntry', [{ id: item.id, expectedUpdatedAt: item.updatedAt }]);
+    if (!result.ok) { savingsState.error = result.error.message; renderSavings(); return; }
+    savingsState.confirmEntryDelete = false; savingsState.editId = ''; savingsState.view = 'passbook';
+    await loadSavings();
+  });
+  confirm.id = 'savings-entry-delete-confirm';
+  actions.append(savingsButton(t('savings.cancel'), '', function () { savingsState.confirmEntryDelete = false; savingsState.error = ''; renderSavings(); }), confirm);
+  box.appendChild(actions);
+  // 25.14.5: bring ยกเลิก and ลบ above the bottom menu once the question shows.
+  setTimeout(function () { if (actions.isConnected) actions.scrollIntoView({ block: 'end', behavior: 'auto' }); }, 0);
+  return box;
 }
 
 async function submitSavingsEntry() {
@@ -399,19 +411,29 @@ async function submitSavingsEntry() {
   const fail = function (message: string) { savingsState.error = message; renderSavings(); };
   if (!goal) { fail(t('savings.chooseGoal')); return; }
   if (amountSatang === null) { fail(t('savings.amountInvalid')); return; }
+  const edited = savingsEditedEntry();
+  if (edited) { await submitSavingsEntryEdit(edited, amountSatang, fail); return; }
   if (savingsState.entryKind === 'withdraw' && amountSatang > goal.balanceSatang) { fail(t('savings.insufficient')); return; }
-  const expenses = savingsState.entryKind === 'withdraw' && savingsState.expenses ? savingsExpenseLines(savingsState.expenses, amountSatang) : null;
-  if (typeof expenses === 'string') { fail(expenses); return; }
   const payload: CreateSavingsEntryPayload = { kind: savingsState.entryKind, goalId: goal.id, amountSatang: amountSatang,
     date: (document.getElementById('savings-date') as HTMLInputElement).value, note: (document.getElementById('savings-note') as HTMLInputElement).value.trim(), requestId: savingsState.requestId };
-  if (expenses) payload.expenses = expenses;
   savingsState.saving = true; savingsState.error = ''; renderSavings();
   const result = await apiRequest('createSavingsEntry', [payload]);
   savingsState.saving = false;
   if (!result.ok) { fail(result.error.message); return; }
   rememberSavingsGoal(goal.id);
-  savingsState.expenses = null;
   savingsState.view = savingsState.returnTo === 'passbook' ? 'passbook' : 'list';
+  await loadSavings();
+}
+
+// The server checks the balance on every day of the changed passbook (25.13.4), so the form sends the change as typed.
+async function submitSavingsEntryEdit(item: SavingsEntry, amountSatang: number, fail: (message: string) => void) {
+  const payload: UpdateSavingsEntryPayload = { id: item.id, expectedUpdatedAt: item.updatedAt, amountSatang: amountSatang,
+    date: (document.getElementById('savings-date') as HTMLInputElement).value, note: (document.getElementById('savings-note') as HTMLInputElement).value.trim() };
+  savingsState.saving = true; savingsState.error = ''; renderSavings();
+  const result = await apiRequest('updateSavingsEntry', [payload]);
+  savingsState.saving = false;
+  if (!result.ok) { fail(result.error.message); return; }
+  savingsState.editId = ''; savingsState.view = 'passbook';
   await loadSavings();
 }
 
@@ -469,9 +491,30 @@ function openSavingsScreen() {
   loadSavings();
 }
 
-// ---- ใช้เงินออม on the transaction form (P9-M3, docs/25 25.5) ----
+// ใช้จ่าย on a goal card (25.14.4): the usual expense form, on the goal's business, with ใช้เงินออม on that goal.
+function openSavingsSpend(goal: SavingsGoalSummary) {
+  savingsUse.preset = goal.id;
+  showManualForm(null);
+  setFormFieldValue('form-type', 'expense');
+  setFormFieldValue('form-business', goal.businessId);
+  renderSavingsUse();
+}
 
-var savingsUse: { goals: SavingsUsage['goals']; goalId: string; loaded: boolean; token: number } = { goals: [], goalId: '', loaded: false, token: 0 };
+// เปิดรายจ่าย: the expense of a spend withdrawal, found in the list of its day; else that day's list.
+async function openSavingsSpendExpense(item: SavingsEntry) {
+  const goal = savingsGoal(item.goalId);
+  const businessId = goal ? goal.businessId : 'ALL';
+  const result = await apiRequest('listTransactions', [{ from: item.date, to: item.date, businessId: businessId, type: 'expense' }]);
+  const found = result.ok ? result.data.items.find(function (expense) { return expense.id === item.transactionId; }) : null;
+  if (found) { showTransactionForm(found); return; }
+  appState.businessId = businessId; appState.anchorDate = item.date; renderTabs();
+  setFormFieldValue('filter-from', item.date); setFormFieldValue('filter-to', item.date);
+  customListRange = { from: item.date, to: item.date }; dashboardStale = true; showScreen('transactions');
+}
+
+// ---- ใช้เงินออม on the transaction form (P9-M7, docs/25 25.14.2) ----
+
+var savingsUse: { goals: SavingsUsage['goals']; goalId: string; loaded: boolean; token: number; preset: string } = { goals: [], goalId: '', loaded: false, token: 0, preset: '' };
 
 // Q2: only an expense of one business, not split into installments (a photo receipt counts when all its lines are in the form's business).
 function savingsUseAvailable(form: TransactionFormValues, receiptBusinessIds: string[]) {
@@ -479,11 +522,12 @@ function savingsUseAvailable(form: TransactionFormValues, receiptBusinessIds: st
     receiptBusinessIds.every(function (id) { return id === form.businessId; });
 }
 
-// Q1: warned before saving; the server pays the part above the withdrawals in cash.
-function savingsUseWarning(goal: { availableSatang: number } | null, amountSatang: number) {
-  if (!goal) return '';
-  if (goal.availableSatang <= 0) return t('savings.noWithdrawal');
-  return amountSatang > goal.availableSatang ? t('savings.overWithdrawn', { amount: savingsMoney(amountSatang - goal.availableSatang) }) : '';
+// The breakdown under the goals: what comes from savings and what is paid in cash (the server works it out again on save).
+function savingsUseBreakdown(goal: { availableSatang: number } | null, amountSatang: number) {
+  if (!goal || amountSatang <= 0) return '';
+  const fromSavings = Math.min(amountSatang, Math.max(goal.availableSatang, 0));
+  const cash = amountSatang - fromSavings;
+  return t('savings.fromSavings', { amount: savingsMoney(fromSavings) }) + (cash > 0 ? ' · ' + t('savings.fromCash', { amount: savingsMoney(cash) }) : '');
 }
 
 function receiptBusinessIdsOnForm_(): string[] {
@@ -500,11 +544,13 @@ function savingsUseGoals() {
 
 async function loadSavingsUse(transactionId: string) {
   const token = ++savingsUse.token;
+  const preset = savingsUse.preset;
+  savingsUse.preset = '';
   savingsUse.goals = []; savingsUse.goalId = ''; savingsUse.loaded = false;
   renderSavingsUse();
   const result = await apiRequest('getSavingsUsage', [transactionId ? { transactionId: transactionId } : {}]);
   if (token !== savingsUse.token || !result || !result.ok) return;
-  savingsUse.goals = result.data.goals; savingsUse.goalId = result.data.selectedGoalId; savingsUse.loaded = true;
+  savingsUse.goals = result.data.goals; savingsUse.goalId = result.data.selectedGoalId || preset; savingsUse.loaded = true;
   renderSavingsUse();
 }
 
@@ -530,11 +576,11 @@ function renderSavingsUse() {
   const selected = goals.find(function (goal) { return goal.id === savingsUse.goalId; }) || null;
   const amount = savingsAmountToSatang(formValue('form-amount'), appCurrency().decimals) || 0;
   const note = document.getElementById('form-savings-note')!;
-  note.textContent = savingsUseWarning(selected, amount);
+  note.textContent = savingsUseBreakdown(selected, amount);
   note.hidden = !note.textContent;
 }
 
-// What the save sends: a new expense names its goal; an edit always says it ('' removes the links) once the goals loaded.
+// What the save sends: a new expense names its goal; an edit always says it ('' removes the withdrawal) once the goals loaded.
 function savingsUsePayload(editing: boolean): { savingsGoalId?: string } {
   if (!savingsUse.loaded) return {};
   const goalId = savingsUseGoals().some(function (goal) { return goal.id === savingsUse.goalId; }) ? savingsUse.goalId : '';

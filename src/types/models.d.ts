@@ -174,8 +174,9 @@ interface ReceiptItemRow {
 
 /** The kind of a savings row (docs/25-savings-design.md 25.3.2). M1 writes goal, deposit and withdraw; M3 writes link. */
 type SavingsKind = 'goal' | 'deposit' | 'withdraw' | 'link' | 'config' | 'opening';
-/** How a deposit or withdrawal was made: by hand, by the monthly auto savings, or by deleting its goal (returned to cash). */
-type SavingsSource = 'manual' | 'auto' | 'goal_close' | 'expense';
+/** How a deposit or withdrawal was made: by hand, by the monthly auto savings, by deleting its goal (returned to cash), with
+ * expenses on the withdrawal form (M3, old data only), or for an expense paid from savings (spend, P9-M7). */
+type SavingsSource = 'manual' | 'auto' | 'goal_close' | 'expense' | 'spend';
 
 /** Sheet "savings": goals and their passbook rows in one sheet, told apart by kind. Amounts are satang integers. */
 interface SavingsRow {
