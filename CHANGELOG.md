@@ -8,6 +8,8 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-17
+
 **Existing installs keep the Thai screens.** An install without a `language` row in the `settings` sheet shows Thai, as before. To change the language, the owner opens Settings (gear) → ทั่วไป (General) → ภาษา (Language), chooses English, ไทย or 日本語 and presses บันทึก (Save). It applies to everyone. No `runEnsureSchema` is needed.
 
 ### Added
