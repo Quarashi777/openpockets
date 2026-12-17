@@ -144,7 +144,8 @@ function getSavings(params: SavingsParams): ApiResponse<SavingsData> {
     const transactionsById: Record<string, TransactionRow> = {};
     context.transactions.forEach((item) => { if (item.status === 'active') transactionsById[item.id] = item; });
     const categoryNames: Record<string, string> = {};
-    context.categories.forEach((category) => { categoryNames[category.id] = category.nameTh; });
+    const categoryNamesEn: Record<string, string> = {};
+    context.categories.forEach((category) => { categoryNames[category.id] = category.nameTh; categoryNamesEn[category.id] = String(category.nameEn || ''); });
     // Oldest first to carry each goal's running balance, then newest first for the passbook.
     const balances: Record<string, number> = {};
     const entries = rows.map((row, index) => ({ row: row, index: index }))
@@ -158,7 +159,7 @@ function getSavings(params: SavingsParams): ApiResponse<SavingsData> {
           source: row.source, createdBy: row.createdBy, createdAt: row.createdAt, updatedAt: row.updatedAt, canEdit: canEditSavingsEntry_(row, user), balanceAfterSatang: balances[row.goalId] };
         // 25.14.5: a spend withdrawal shows its expense (shop, else category) while the expense is there.
         const spentOn = row.source === 'spend' ? transactionsById[row.transactionId] : undefined;
-        if (spentOn) { result.transactionId = spentOn.id; result.vendor = String(spentOn.vendor || '') || categoryNames[spentOn.categoryId] || ''; }
+        if (spentOn) { result.transactionId = spentOn.id; result.vendor = String(spentOn.vendor || '') || categoryNames[spentOn.categoryId] || ''; result.vendorEn = String(spentOn.vendor || '') || categoryNamesEn[spentOn.categoryId] || result.vendor; }
         return result;
       }).reverse();
     const committedReceipts = committedReceiptIdsFrom_(context.receipts);

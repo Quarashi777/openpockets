@@ -47,7 +47,7 @@ function buildBusinessChartData(rows: Dashboard["byCategory"]) {
   const groups: { id: string; label: string; amount: number }[] = [];
   const byId: Record<string, { id: string; label: string; amount: number }> = {};
   rows.forEach(function (item) {
-    if (!byId[item.businessId]) { byId[item.businessId] = { id: item.businessId, label: item.businessNameTh, amount: 0 }; groups.push(byId[item.businessId]); }
+    if (!byId[item.businessId]) { byId[item.businessId] = { id: item.businessId, label: localName(item.businessNameTh, item.businessNameEn), amount: 0 }; groups.push(byId[item.businessId]); }
     byId[item.businessId].amount += Number(item.amount);
   });
   groups.sort(function (left, right) { return right.amount - left.amount; });
@@ -69,7 +69,7 @@ function buildCategoryChartData(rows: Dashboard["byCategory"], showBusiness: boo
   rows.forEach(function (item) {
     const amount = Number(item.amount);
     if (String(item.nameTh).replace(/\s+/g, '') === OTHER_CATEGORY_LABEL) { other += amount; return; }
-    const label = (showBusiness ? item.businessNameTh + ' · ' : '') + item.nameTh;
+    const label = (showBusiness ? localName(item.businessNameTh, item.businessNameEn) + ' · ' : '') + localName(item.nameTh, item.nameEn);
     if (byLabel[label]) byLabel[label].amount += amount;
     else { byLabel[label] = { label: label, amount: amount }; groups.push(byLabel[label]); }
   });

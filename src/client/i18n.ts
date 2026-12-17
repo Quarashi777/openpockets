@@ -4,6 +4,13 @@ var I18N_LANGUAGES: string[] = ['en', 'th', 'ja'];
 var I18N_DEFAULT_LANGUAGE: string = 'th';
 var i18nLanguage: string = I18N_DEFAULT_LANGUAGE;
 
+// Business and category names: th shows name_th, en and ja show name_en (there is no Japanese
+// column); an empty name falls back to the other one, so names the owner typed in one language still show.
+function localName(nameTh: unknown, nameEn: unknown): string {
+  const th = String(nameTh || ''); const en = String(nameEn || '');
+  return i18nLanguage === 'th' ? (th || en) : (en || th);
+}
+
 function i18nDictionary(language: string): I18nDictionary {
   const dictionaries: Record<string, I18nDictionary> = { en: typeof I18N_EN !== 'undefined' ? I18N_EN : {}, th: typeof I18N_TH !== 'undefined' ? I18N_TH : {}, ja: typeof I18N_JA !== 'undefined' ? I18N_JA : {} };
   return dictionaries[language] || {};

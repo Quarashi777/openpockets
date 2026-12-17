@@ -230,13 +230,13 @@ function renderReceiptDetails() {
       input.inputMode = field[2] === 'text' ? 'text' : 'decimal';
     });
     const business = receiptField_(card, 'businessId', t('common.business'), item.businessId,
-      bootstrapData!.businesses.map(function(value) { return [value.id,value.nameTh]; }), function(value) {
+      bootstrapData!.businesses.map(function(value) { return [value.id,localName(value.nameTh,value.nameEn)]; }), function(value) {
         markReceiptEdited_(); item.businessId = value;
         renderReceiptDetails();
       });
     business.className = 'receipt-business-select';
     receiptField_(card, 'categoryId', t('common.category'), item.categoryId,
-      receiptItemCategories_(bootstrapData!.categories,item.businessId,formValue('form-type')).map(function(value) { return [value.id,value.nameTh]; }),
+      receiptItemCategories_(bootstrapData!.categories,item.businessId,formValue('form-type')).map(function(value) { return [value.id,localName(value.nameTh,value.nameEn)]; }),
       function(value) { markReceiptEdited_(); item.categoryId = value; });
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'danger-button'; remove.textContent = t('receipt.removeItem');
     remove.addEventListener('click', function() { markReceiptEdited_(); removeReceiptItem(state,index); renderReceiptDetails(); }); card.appendChild(remove);
@@ -267,15 +267,16 @@ function renderReceiptShippingAllocation_(state: ReceiptDetailState) {
   const zeroBasis = needsZeroBasisShipping_(state);
   const businesses = receiptShippingBusinesses_(state);
   businesses.forEach(function(businessId) {
-    const name = (bootstrapData!.businesses.find(function(item) { return item.id === businessId; }) || {}).nameTh || businessId;
-    const options = ([['',t('receipt.chooseOption')]] as (string | undefined)[][]).concat(receiptItemCategories_(bootstrapData!.categories,businessId,formValue('form-type')).map(function(category) { return [category.id,category.nameTh]; }));
+    const found = bootstrapData!.businesses.find(function(item) { return item.id === businessId; });
+    const name = found ? localName(found.nameTh, found.nameEn) || businessId : businessId;
+    const options = ([['',t('receipt.chooseOption')]] as (string | undefined)[][]).concat(receiptItemCategories_(bootstrapData!.categories,businessId,formValue('form-type')).map(function(category) { return [category.id,localName(category.nameTh,category.nameEn)]; }));
     const select = receiptField_(allocation, 'shippingAllocation.categoryByBusiness.' + businessId, t('receipt.shippingCategoryFor', { name: name }),
       state.shippingAllocation.categoryByBusiness[businessId] || '', options, function(value) { markReceiptEdited_(); state.shippingAllocation.categoryByBusiness[businessId] = value; });
     select.dataset.shippingBusinessId = businessId;
   });
   if (zeroBasis) {
     const select = receiptField_(allocation, 'shippingAllocation.zeroBasisBusinessId', t('receipt.zeroBasisBusiness'),
-      state.shippingAllocation.zeroBasisBusinessId || '', [['',t('receipt.chooseOption')]].concat(bootstrapData!.businesses.map(function(business) { return [business.id,business.nameTh]; })),
+      state.shippingAllocation.zeroBasisBusinessId || '', [['',t('receipt.chooseOption')]].concat(bootstrapData!.businesses.map(function(business) { return [business.id,localName(business.nameTh,business.nameEn)]; })),
       function(value) { markReceiptEdited_(); state.zeroBasisAuto = false; state.shippingAllocation.zeroBasisBusinessId = value; refreshReceiptDefaultsAndReconciliation_(); });
     select.id = 'receipt-zero-basis-business'; select.parentElement!.className = 'receipt-zero-basis';
   }
