@@ -25,7 +25,8 @@ async function visibleText(page: Page, userData: string[]) {
 
 function userDataOf(server: LiveServer) {
   const rows = [...server.readAll_('businesses'), ...server.readAll_('categories'), ...server.readAll_('transactions')] as unknown as Record<string, unknown>[];
-  return rows.flatMap((row) => [row.nameTh, row.vendor].map((value) => String(value || ''))).filter((value) => THAI.test(value)).sort((a, b) => b.length - a.length);
+  // Business and category names show name_en in en and ja, so only names without one (typed by the owner) are data here.
+  return rows.flatMap((row) => [row.nameEn ? '' : row.nameTh, row.vendor].map((value) => String(value || ''))).filter((value) => THAI.test(value)).sort((a, b) => b.length - a.length);
 }
 
 async function assertNoThai(page: Page, userData: string[], where: string) {
@@ -112,6 +113,26 @@ test('a language picked while the settings are still loading is kept and saved',
     await page.click('#general-settings-save');
     await page.waitForFunction(() => document.getElementById('general-settings-status')!.textContent === '保存しました');
     assert.deepEqual(server.readAll_('settings').filter((row) => row.key === 'language').map((row) => row.value), ['ja']);
+    assert.deepEqual(consoleErrors, []);
+  } finally { await browser.close(); }
+});
+
+test('business and category names follow the language, and a name without English stays as typed', async () => {
+  const { page, browser, consoleErrors } = await openApp({ seed: (live) => {
+    live.saveAppLanguage_('en');
+    live.appendRow_('categories', { id: 'household_own', businessId: 'household', type: 'expense', nameTh: 'ค่าขนมแมว', nameEn: '', keywords: '', sortOrder: 99, active: true });
+  } });
+  try {
+    await page.waitForFunction(() => !document.getElementById('dashboard')!.hidden);
+    assert.ok((await page.locator('#business-tabs').innerText()).includes('Household'));
+    await page.evaluate(() => { crypto.randomUUID = () => '123e4567-e89b-42d3-a456-426614174000'; });
+    await page.click('#bottom-add-transaction');
+    await page.waitForFunction(() => document.getElementById('app')!.dataset.screen === 'form');
+    const business = await page.locator('#form-business option').allTextContents();
+    assert.ok(business.includes('Household') && !business.includes('ครัวเรือน'), business.join(','));
+    const categories = await page.locator('#form-category option').allTextContents();
+    assert.ok(categories.includes('Food & drink') && !categories.includes('อาหารและเครื่องดื่ม'), categories.join(','));
+    assert.ok(categories.includes('ค่าขนมแมว'), 'a name without English falls back to the Thai one');
     assert.deepEqual(consoleErrors, []);
   } finally { await browser.close(); }
 });

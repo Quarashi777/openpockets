@@ -13,6 +13,7 @@ Before 1.0.0, minor versions may include breaking changes.
 ### Added
 - Language setting in Settings → General (owner only): English, Thai or Japanese for the whole app. The screen switches as soon as it is saved
 - Every screen, message and date label is in the dictionaries in English, Thai and Japanese (docs/23 stage 2). Server messages stay Thai on the server and are shown in the chosen language. Names typed by users (businesses, categories, vendors) are not translated
+- Business and category names follow the language: English and Japanese show `name_en`, Thai shows `name_th`. A name left empty in one language shows the other. The category names sent to the receipt AI are unchanged
 
 ### Changed
 - A new install made with `setupOpenPockets` starts in English (`language` = `en`)

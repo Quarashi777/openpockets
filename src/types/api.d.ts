@@ -65,7 +65,7 @@ interface Dashboard {
   period: { from: string; to: string; label: string; range: string };
   summary: MoneySummary;
   series: { label: string; income: number; expense: number }[];
-  byCategory: { categoryId: string; businessId: string; businessNameTh: string; nameTh: string; amount: number; ratio: number }[];
+  byCategory: { categoryId: string; businessId: string; businessNameTh: string; businessNameEn?: string; nameTh: string; nameEn?: string; amount: number; ratio: number }[];
   recent: ClientTransaction[];
   /** Up to today, whatever the period (docs/25 25.6.1, K8). */
   balances: SavingsBalances;
@@ -85,11 +85,13 @@ interface ClientTransaction {
   id: string;
   businessId: string;
   businessNameTh: string;
+  businessNameEn?: string;
   type: TransactionType;
   date: string;
   amount: number;
   categoryId: string;
   categoryNameTh: string;
+  categoryNameEn?: string;
   /** Product names from the receipt lines, joined with ', '. */
   productName: string;
   vendor: string;
@@ -144,6 +146,7 @@ interface ProfitLossRow {
   categoryId: string;
   businessId: string;
   nameTh: string;
+  nameEn?: string;
   /** One amount per column. */
   amounts: number[];
   ratios: number[];
@@ -161,7 +164,7 @@ interface PaymentBreakdownRow {
 
 interface ProfitLoss {
   period: { month: string; label: string };
-  columns: { businessId: string; nameTh: string }[];
+  columns: { businessId: string; nameTh: string; nameEn?: string }[];
   income: ProfitLossRow[];
   expense: ProfitLossRow[];
   totals: { income: number[]; expense: number[]; net: number[] };
@@ -475,6 +478,8 @@ interface SavingsEntry {
   /** Spend withdrawals (P9-M7) whose expense is still there: that expense and its shop (else its category). */
   transactionId?: string;
   vendor?: string;
+  /** The same with the category's English name, for the en and ja screens. */
+  vendorEn?: string;
 }
 
 interface SavingsUsageParams {

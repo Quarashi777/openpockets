@@ -91,7 +91,7 @@ function dashboardFromContext_(context: DashboardContext, params: DashboardParam
       const parts = key.split('|');
       const business = businesses.find((item) => item.id === parts[0]) || {} as Partial<BusinessRow>;
       const category = categories.find((item) => item.id === parts[1]) || {} as Partial<CategoryRow>;
-      return { categoryId: parts[1], businessId: parts[0], businessNameTh: business.nameTh || '', nameTh: category.nameTh || '', amount: categoryTotals[key], ratio: expenseTotal ? categoryTotals[key] / expenseTotal : 0 };
+      return { categoryId: parts[1], businessId: parts[0], businessNameTh: business.nameTh || '', businessNameEn: business.nameEn || '', nameTh: category.nameTh || '', nameEn: category.nameEn || '', amount: categoryTotals[key], ratio: expenseTotal ? categoryTotals[key] / expenseTotal : 0 };
     }).sort((left, right) => right.amount - left.amount);
     const installmentSources = installmentSourcesByKey_(context.transactions.filter((transaction) => committedTransaction_(transaction, committedReceipts)));
     const recent = active.slice().sort((left, right) => right.date.localeCompare(left.date) || String(right.createdAt).localeCompare(String(left.createdAt)))
@@ -135,14 +135,14 @@ function getProfitLoss(params: ProfitLossParams): ApiResponse<ProfitLoss> {
     const waiting = waitingInstallmentIds_(allTransactions,(item)=>committedTransaction_(item,committedReceipts));
     const monthTransactions = allTransactions.filter((item)=>committedTransaction_(item,committedReceipts)&&!waiting[item.id]&&String(item.date).slice(0,7)===params.month);
     const usedIds = monthTransactions.map((item)=>item.businessId);
-    const columns = businesses.filter((item)=>params.businessId==='ALL'?(isTrue_(item.active)||usedIds.indexOf(item.id)>=0):item.id===params.businessId).map((item)=>({businessId:item.id,nameTh:item.nameTh}));
+    const columns = businesses.filter((item)=>params.businessId==='ALL'?(isTrue_(item.active)||usedIds.indexOf(item.id)>=0):item.id===params.businessId).map((item)=>({businessId:item.id,nameTh:item.nameTh,nameEn:item.nameEn||''}));
     const columnIds = columns.map((item)=>item.businessId);
     const scoped = monthTransactions.filter((item)=>columnIds.indexOf(item.businessId)>=0);
     const categoryEntries = categoryAmounts_(scoped, context.receiptItems);
     const totals: ProfitLoss['totals'] = { income: [], expense: [], net: [] };
     columnIds.forEach((id)=>{const income=scoped.filter((x)=>x.businessId===id&&x.type==='income').reduce((s,x)=>s+Number(x.amount),0);const expense=scoped.filter((x)=>x.businessId===id&&x.type==='expense').reduce((s,x)=>s+Number(x.amount),0);totals.income.push(income);totals.expense.push(expense);totals.net.push(income-expense);});
     const categories = context.categories.filter((item)=>columnIds.indexOf(item.businessId)>=0);
-    function rows(type: TransactionType): ProfitLossRow[]{return categories.filter((item)=>item.type===type).map((category)=>{const amounts=columnIds.map((id)=>id===category.businessId?categoryEntries.filter((x)=>x.businessId===id&&x.type===type&&x.categoryId===category.id).reduce((s,x)=>s+Number(x.amount),0):0);return{categoryId:category.id,businessId:category.businessId,nameTh:category.nameTh,amounts:amounts,ratios:amounts.map((amount,index)=>totals[type][index]?amount/totals[type][index]:0)};});}
+    function rows(type: TransactionType): ProfitLossRow[]{return categories.filter((item)=>item.type===type).map((category)=>{const amounts=columnIds.map((id)=>id===category.businessId?categoryEntries.filter((x)=>x.businessId===id&&x.type===type&&x.categoryId===category.id).reduce((s,x)=>s+Number(x.amount),0):0);return{categoryId:category.id,businessId:category.businessId,nameTh:category.nameTh,nameEn:category.nameEn||'',amounts:amounts,ratios:amounts.map((amount,index)=>totals[type][index]?amount/totals[type][index]:0)};});}
     // Savings move money between cash and savings: they are not income or expense, so only these three rows show them.
     const savingsRows = context.savings || [];
     const monthSavings = (kind: SavingsKind) => columnIds.map((id) => savingsAmountSatang_(savingsRows, kind, (businessId) => businessId === id, params.month + '-01', params.month + '-31') / 100);

@@ -64,7 +64,7 @@ function rememberSavingsGoal(id: string) { try { localStorage.setItem(SAVINGS_LA
 
 function savingsBusinessName(id: string) {
   const business = bootstrapData!.businesses.find(function (item) { return item.id === id; });
-  return business ? business.nameTh : id;
+  return business ? localName(business.nameTh, business.nameEn) : id;
 }
 
 function savingsGoal(id: string) {
@@ -250,7 +250,7 @@ function renderSavingsPassbook(data: SavingsData, goal: SavingsGoalSummary) {
     if (item.source === 'goal_close') title.appendChild(savingsElement('small', 'savings-badge', t('savings.returnedToCash')));
     // Its own word, not the ใช้จ่าย button's: next to Withdraw, "Spend" read as one label (Withdraw (Spend)).
     if (item.source === 'spend') title.appendChild(savingsElement('small', 'savings-badge', t('savings.spendBadge')));
-    detail.append(title, savingsElement('small', 'muted', [displayDate(item.date), item.vendor || '', item.note].filter(Boolean).join(' · ')));
+    detail.append(title, savingsElement('small', 'muted', [displayDate(item.date), localName(item.vendor, item.vendorEn), item.note].filter(Boolean).join(' · ')));
     const amounts = savingsElement('div', 'savings-entry-amounts');
     amounts.append(savingsElement('span', 'amount ' + (item.kind === 'deposit' ? 'income' : 'expense'), (item.kind === 'deposit' ? '+' : '−') + savingsMoney(item.amountSatang)),
       savingsElement('small', 'muted', t('savings.balance') + ' ' + savingsMoney(item.balanceAfterSatang)));
@@ -450,7 +450,7 @@ function renderSavingsGoalForm() {
   }
   if (appState.businessId === 'ALL' && bootstrapData!.businesses.length > 1) {
     form.appendChild(savingsElement('span', 'field-label', t('savings.business')));
-    form.appendChild(savingsChips('business', bootstrapData!.businesses.map(function (item) { return { value: item.id, label: item.nameTh }; }), savingsState.goalBusinessId,
+    form.appendChild(savingsChips('business', bootstrapData!.businesses.map(function (item) { return { value: item.id, label: localName(item.nameTh, item.nameEn) }; }), savingsState.goalBusinessId,
       function (value) { savingsState.goalBusinessId = value; renderSavings(); }));
   }
   form.appendChild(savingsField(t('savings.goalName'), savingsInput('savings-goal-name', 'text', kept.name)));
