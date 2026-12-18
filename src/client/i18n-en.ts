@@ -269,6 +269,7 @@ var I18N_EN: I18nDictionary = {
   'settings.aiKeyPaste': 'Paste a new API key',
   'settings.aiRefreshModels': 'Update model list',
   'common.close': 'Close',
+  'common.uncategorized': 'Uncategorized',
   'receipt.prevPhoto': 'Previous photo',
   'receipt.nextPhoto': 'Next photo',
   'nav.main': 'Main menu',

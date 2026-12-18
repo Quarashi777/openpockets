@@ -269,6 +269,7 @@ var I18N_TH: I18nDictionary = {
   'settings.aiKeyPaste': 'วาง API key ใหม่',
   'settings.aiRefreshModels': 'อัปเดตรายการโมเดล',
   'common.close': 'ปิด',
+  'common.uncategorized': 'ไม่ระบุหมวดหมู่',
   'receipt.prevPhoto': 'รูปก่อนหน้า',
   'receipt.nextPhoto': 'รูปถัดไป',
   'nav.main': 'เมนูหลัก',

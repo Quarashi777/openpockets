@@ -11,6 +11,11 @@ function localName(nameTh: unknown, nameEn: unknown): string {
   return i18nLanguage === 'th' ? (th || en) : (en || th);
 }
 
+// A category with no name in either language (not in the master, #96) shows the dictionary text.
+function categoryName(nameTh: unknown, nameEn: unknown): string {
+  return localName(nameTh, nameEn) || t('common.uncategorized');
+}
+
 function i18nDictionary(language: string): I18nDictionary {
   const dictionaries: Record<string, I18nDictionary> = { en: typeof I18N_EN !== 'undefined' ? I18N_EN : {}, th: typeof I18N_TH !== 'undefined' ? I18N_TH : {}, ja: typeof I18N_JA !== 'undefined' ? I18N_JA : {} };
   return dictionaries[language] || {};

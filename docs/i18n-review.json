@@ -269,6 +269,7 @@
     "settings.aiKeyPaste": { "reviewed": false },
     "settings.aiRefreshModels": { "reviewed": false },
     "common.close": { "reviewed": false },
+    "common.uncategorized": { "reviewed": true },
     "receipt.prevPhoto": { "reviewed": false },
     "receipt.nextPhoto": { "reviewed": false },
     "nav.main": { "reviewed": false },

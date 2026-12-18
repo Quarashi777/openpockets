@@ -96,3 +96,12 @@ test('getDashboard reads users, the five dashboard ranges and settings in one ba
   assert.deepEqual(reads, {});
   assert.deepEqual(JSON.parse(JSON.stringify(context.dashboardBatchCalls)), [["'users'!A1:E", "'businesses'!A1:G", "'categories'!A1:H", "'receipts'!A1:AA", "'transactions'!A1:AF", "'receipt_items'!A1:X", "'settings'!A1:B", "'savings'!A1:U"]]);
 });
+
+test('getDashboard leaves both names of a category missing from the master empty for the browser to fill (#96)', () => {
+  const context = subject();
+  context.appendRow_('transactions', { id:'gone', businessId:'household', type:'expense', date:'2026-09-05', amount:30, categoryId:'no_such_category', status:'active', createdAt:'2026-09-05T10:00' });
+  const all = (context.getDashboard({ businessId:'ALL', range:'day', anchorDate:'2026-09-10' }) as ApiSuccess<Dashboard>).data;
+  const gone = all.byCategory.find((item) => item.categoryId === 'no_such_category')!;
+  assert.deepEqual([gone.nameTh, gone.nameEn, gone.amount], ['', '', 30]);
+  assert.notEqual(all.byCategory.find((item) => item.categoryId === 'hh_food')!.nameTh, '');
+});
