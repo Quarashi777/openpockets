@@ -92,7 +92,7 @@ function aiFetch_(request: AiHttpRequest): { status: number; body: AiResponseBod
 function aiGenerate_(config: AiConfig, input: AiInput): AiGeneration {
   const provider = aiProvider_(config.provider);
   const key = aiApiKey_(config.provider);
-  if (!key) throw appError_('AI_KEY_MISSING', 'ยังไม่ได้ลงทะเบียน API key กรุณาลงทะเบียนในการตั้งค่า AI');
+  if (!key) throw appError_('AI_KEY_MISSING', 'ยังไม่ได้ลงทะเบียน API key ของคุณ กรุณาใส่ API key ของคุณเองใน บัญชีของฉัน');
   const baseUrl = aiRequestBaseUrl_(config.provider, config.baseUrl);
   const response = aiFetch_(provider.buildRequest(key, Object.assign({}, config, { baseUrl: baseUrl }), input));
   const parsed = provider.parseResponse(response.body);

@@ -263,7 +263,7 @@ function renderNavigation() {
 
 function updateNavigationState_() {
   const activeScreen = appState.screen === 'form' || appState.screen === 'saved' ? 'transactions' : appState.screen;
-  document.querySelectorAll('#bottom-nav button, #settings-gear').forEach(function (button) {
+  document.querySelectorAll('#bottom-nav button, #settings-gear, #user-name').forEach(function (button) {
     if ((button as HTMLElement).dataset.screen === activeScreen) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
@@ -280,6 +280,8 @@ function showScreen(screen: string) {
   document.getElementById('savings-screen')!.hidden = screen !== 'savings';
   document.getElementById('profit-screen')!.hidden = screen !== 'profit';
   document.getElementById('settings-screen')!.hidden = screen !== 'settings';
+  document.getElementById('account-screen')!.hidden = screen !== 'account';
+  if (screen === 'account') loadAccount();
   updateNavigationState_();
   renderPeriodLabel();
   // A home request still waiting for its short delay would put its loading message on this screen; home reloads on return.
@@ -706,8 +708,79 @@ async function showWelcome() {
   currency.textContent = '';
   result.data.currencies.forEach(function (item) { const option = document.createElement('option'); option.value = item.code; option.textContent = item.symbol + ' ' + item.code + ' — ' + item.name; currency.appendChild(option); });
   currency.value = chosen || (language.value === 'ja' ? 'JPY' : language.value === 'en' ? 'USD' : 'THB');
-  document.getElementById('welcome-shared')!.hidden = !(result.data.sharedCount > 0);
+  welcomeData = result.data;
+  renderWelcomeDetails();
   document.getElementById('welcome')!.hidden = false;
+}
+
+// The households shared with this user, each joined only by its own button (the owner's email shows who shares it), and
+// how to be added to one. Drawn again when the language changes.
+var welcomeData: WelcomeData | null = null;
+function renderWelcomeDetails() {
+  if (!welcomeData) return;
+  const data = welcomeData;
+  document.getElementById('welcome-member-note')!.textContent = t('welcome.memberNote', { email: data.email });
+  const list = document.getElementById('welcome-household-list')!;
+  list.textContent = '';
+  data.households.forEach(function (item) {
+    const row = document.createElement('article'); row.className = 'settings-row';
+    const info = document.createElement('span'); info.textContent = t('welcome.householdOwner', { email: item.ownerEmail, date: item.createdAt });
+    const join = document.createElement('button'); join.type = 'button'; join.className = 'primary'; join.textContent = t('welcome.join');
+    join.addEventListener('click', function () { joinChosenHousehold(item.id, join, document.getElementById('welcome-status')!); });
+    row.append(info, join); list.appendChild(row);
+  });
+  document.getElementById('welcome-households')!.hidden = data.households.length === 0;
+}
+
+var householdJoinPending = false;
+async function joinChosenHousehold(id: string, button: HTMLButtonElement, status: HTMLElement) {
+  if (householdJoinPending) return;
+  householdJoinPending = true; button.disabled = true; status.textContent = t('welcome.joining');
+  const result = await apiRequest('joinHousehold', [{ id: id }]);
+  householdJoinPending = false; button.disabled = false;
+  if (!result.ok) { status.textContent = result.error.message || t('welcome.failed'); return; }
+  status.textContent = '';
+  document.getElementById('account-screen')!.hidden = true;
+  await startApp();
+}
+
+// My account: the households to switch between and the user's own AI key (every user, the owner too).
+async function loadAccount() {
+  const status = document.getElementById('account-ai-status')!;
+  status.textContent = t('status.loading');
+  const result = await apiRequest('getMyAccount', []);
+  if (!result.ok) { status.textContent = result.error.message; return; }
+  status.textContent = '';
+  const data = result.data;
+  const list = document.getElementById('account-household-list')!;
+  list.textContent = '';
+  data.households.forEach(function (item) {
+    const row = document.createElement('article'); row.className = 'settings-row';
+    const info = document.createElement('span'); info.textContent = item.mine ? t('account.mine', { date: item.createdAt }) : t('welcome.householdOwner', { email: item.ownerEmail, date: item.createdAt });
+    row.appendChild(info);
+    if (item.current) { const mark = document.createElement('strong'); mark.textContent = t('account.current'); row.appendChild(mark); }
+    else { const use = document.createElement('button'); use.type = 'button'; use.className = 'secondary-button'; use.textContent = t('account.switch'); use.addEventListener('click', function () { joinChosenHousehold(item.id, use, status); }); row.appendChild(use); }
+    list.appendChild(row);
+  });
+  const form = document.getElementById('account-ai-form')!;
+  form.hidden = !data.ai;
+  document.getElementById('account-ai-intro')!.textContent = data.ai ? t('account.aiKeyIntro', { provider: data.ai.label }) : t('account.aiNone');
+  document.getElementById('account-ai-state')!.textContent = !data.ai ? '' : data.ai.registered ? t('account.aiRegistered', { last4: data.ai.last4 }) : t('account.aiNotRegistered');
+}
+
+var accountKeyPending = false;
+async function submitAccountKey(event: Event) {
+  event.preventDefault();
+  if (accountKeyPending) return;
+  const input = document.getElementById('account-ai-key') as HTMLInputElement;
+  const button = document.getElementById('account-ai-save') as HTMLButtonElement;
+  const status = document.getElementById('account-ai-status')!;
+  accountKeyPending = true; button.disabled = true; status.textContent = t('common.saving');
+  const result = await apiRequest('registerMyAiKey', [{ key: input.value }], 60000);
+  accountKeyPending = false; button.disabled = false;
+  if (!result.ok) { status.textContent = result.error.message; return; }
+  input.value = '';
+  await loadAccount();
 }
 
 var welcomeStartPending = false;
@@ -740,7 +813,7 @@ if (typeof document !== 'undefined') {
     syncListDatesToPeriod();
     document.getElementById('apply-filters')!.addEventListener('click', applyListFilters);
     document.getElementById('add-transaction')!.addEventListener('click', function(){showManualForm(null);});
-    document.getElementById('welcome-form')!.addEventListener('submit',submitWelcome);document.getElementById('welcome-language')!.addEventListener('change',function(event){const select=event.target as HTMLSelectElement;select.dataset.touched='1';setLanguage(select.value);});
+    document.getElementById('welcome-form')!.addEventListener('submit',submitWelcome);document.getElementById('welcome-language')!.addEventListener('change',function(event){const select=event.target as HTMLSelectElement;select.dataset.touched='1';setLanguage(select.value);renderWelcomeDetails();});const accountChip=document.getElementById('user-name')!;accountChip.addEventListener('click',function(){if(bootstrapData)showScreen('account');});accountChip.addEventListener('keydown',function(event){if((event.key==='Enter'||event.key===' ')&&bootstrapData){event.preventDefault();showScreen('account');}});document.getElementById('account-ai-form')!.addEventListener('submit',submitAccountKey);
     initializeFormFieldFocus_();document.getElementById('transaction-form')!.addEventListener('change',renderFormChoices);if(typeof renderSavingsUse==='function'){document.getElementById('transaction-form')!.addEventListener('change',renderSavingsUse);document.getElementById('transaction-form')!.addEventListener('input',renderSavingsUse);}document.getElementById('form-date-today')!.addEventListener('click',function(){setFormFieldValue('form-date',todayInAppTimezone());});document.getElementById('form-date-yesterday')!.addEventListener('click',function(){setFormFieldValue('form-date',yesterdayOf(todayInAppTimezone()));});
     document.getElementById('form-business')!.addEventListener('change',refreshFormCategories);if(typeof moveReceiptToSelectedBusiness_==='function')document.getElementById('form-business')!.addEventListener('change',moveReceiptToSelectedBusiness_);document.getElementById('form-type')!.addEventListener('change',refreshFormCategories);
     ['form-type','form-payment','form-installment'].forEach(function(id){document.getElementById(id)!.addEventListener('change',refreshInstallmentFields);});document.getElementById('form-installment-months')!.addEventListener('input',function(event){(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value.replace(/[^0-9]/g,'');});

@@ -40,57 +40,62 @@ function hasAppSheets_(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): b
   return ['users', 'settings', 'transactions', 'businesses', 'categories'].some((name) => !!spreadsheet.getSheetByName(name));
 }
 
-// Drive says this user can no longer reach the file: it is trashed, or Drive refuses it twice in a row (deleted or no
-// longer shared). The refusal is not judged by its text, which follows the account's language; a passing Drive error
-// rarely fails twice, and the spreadsheet itself already failed to open.
+// The stored data is gone for this user only when Drive says so plainly: the file is in the trash, or Drive answers for
+// the user's own Drive (its root) but refuses this file (deleted, or no longer shared with them). The refusal is not
+// judged by its text, which follows the account's language. When Drive itself does not answer, the failure is passing
+// and the id is kept (the screen offers to try again).
 function dataSpreadsheetGone_(id: string): boolean {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      return DriveApp.getFileById(id).isTrashed();
-    } catch (error) {
-      if (attempt === 0) Utilities.sleep(500);
-    }
+  try {
+    return DriveApp.getFileById(id).isTrashed();
+  } catch (error) {
+    try { DriveApp.getRootFolder().getId(); } catch (driveError) { return false; }
+    return true;
   }
-  return true;
 }
 
 function signedInEmail_(): string {
   return String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
 }
 
-// "OpenPockets data" spreadsheets in Drive by owner: the user's own ones in which they are an active owner (newest first),
-// and how many others (shared with them by someone else) there are: the M6 confirmation screen starts from that count.
-function dataSpreadsheetCandidates_(): { own: GoogleAppsScript.Spreadsheet.Spreadsheet[]; sharedCount: number } {
+// A household the signed-in user may connect to: an "OpenPockets data" spreadsheet in their Drive (their own, or one shared
+// with them) whose users sheet has them as an active user; for their own ones, as an active owner (docs/design/hosted-app.md 4).
+interface HouseholdCandidate_ { spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet; id: string; ownerEmail: string; createdAt: string; mine: boolean; updated: number }
+
+// The candidates, the user's own first, then newest first. A spreadsheet that cannot be read is no candidate.
+function householdCandidates_(): HouseholdCandidate_[] {
   const email = signedInEmail_();
-  const own: { spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet; updated: number }[] = [];
-  let sharedCount = 0;
-  if (!email) return { own: [], sharedCount: 0 };
+  const found: HouseholdCandidate_[] = [];
+  if (!email) return found;
   const files = DriveApp.getFilesByName(DATA_SPREADSHEET_NAME_);
   while (files.hasNext()) {
     const file = files.next();
-    if (file.isTrashed() || file.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
-    const owner = file.getOwner();
-    if (!owner || String(owner.getEmail() || '').trim().toLowerCase() !== email) { sharedCount += 1; continue; }
     try {
+      if (file.isTrashed() || file.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+      const owner = file.getOwner();
+      const ownerEmail = owner ? String(owner.getEmail() || '').trim().toLowerCase() : '';
+      const mine = ownerEmail === email;
       const spreadsheet = SpreadsheetApp.openById(file.getId());
-      if (isActiveOwnerOf_(spreadsheet, email)) own.push({ spreadsheet: spreadsheet, updated: Number(file.getLastUpdated ? file.getLastUpdated().getTime() : 0) || 0 });
+      if (!isActiveUserOf_(spreadsheet, email, mine ? 'owner' : '')) continue;
+      const created = file.getDateCreated ? file.getDateCreated() : null;
+      found.push({ spreadsheet: spreadsheet, id: file.getId(), ownerEmail: ownerEmail, createdAt: created ? created.toISOString().slice(0, 10) : '', mine: mine, updated: Number(file.getLastUpdated ? file.getLastUpdated().getTime() : 0) || 0 });
     } catch (error) { /* unreadable: not a candidate */ }
   }
-  own.sort((left, right) => right.updated - left.updated);
-  return { own: own.map((item) => item.spreadsheet), sharedCount: sharedCount };
+  found.sort((left, right) => Number(right.mine) - Number(left.mine) || right.updated - left.updated);
+  return found;
 }
 
 function ownDataSpreadsheets_(): GoogleAppsScript.Spreadsheet.Spreadsheet[] {
-  return dataSpreadsheetCandidates_().own;
+  return householdCandidates_().filter((item) => item.mine).map((item) => item.spreadsheet);
 }
 
-function isActiveOwnerOf_(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet, email: string): boolean {
+// Whether email is an active user of the spreadsheet's users sheet, with that role when role is given.
+function isActiveUserOf_(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet, email: string, role: string): boolean {
   const users = spreadsheet.getSheetByName('users');
   if (!users || users.getLastRow() < 2) return false;
   const values = users.getRange(1, 1, users.getLastRow(), users.getLastColumn()).getValues();
   const headers = values[0].map(String);
   const at = (name: string) => headers.indexOf(name);
-  return values.slice(1).some((row) => String(row[at('email')]).trim().toLowerCase() === email && String(row[at('role')]) === 'owner' && isTrue_(row[at('active')]));
+  return values.slice(1).some((row) => String(row[at('email')]).trim().toLowerCase() === email && (!role || String(row[at('role')]) === role) && isTrue_(row[at('active')]));
 }
 
 // The container of a bound script, or null in a standalone project (the hosted app).

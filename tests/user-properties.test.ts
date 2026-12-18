@@ -17,7 +17,7 @@ interface FakeFile { getId(): string; isTrashed(): boolean; getMimeType(): strin
 
 // One execution of the app as `email`. `stores` holds every user's UserProperties; `spreadsheets` every spreadsheet by id;
 // `bound` is the container (null for a standalone project, as the hosted app is).
-function run(email: string, world: { stores: Record<string, Record<string, string>>; spreadsheets: Record<string, FakeSpreadsheet>; files?: FakeFile[]; bound?: FakeSpreadsheet | null; created?: string[]; gone?: string[]; owners?: Record<string, string> }) {
+function run(email: string, world: { stores: Record<string, Record<string, string>>; spreadsheets: Record<string, FakeSpreadsheet>; files?: FakeFile[]; bound?: FakeSpreadsheet | null; created?: string[]; gone?: string[]; owners?: Record<string, string>; driveDown?: boolean; shares?: string[] }) {
   const store = world.stores[email] || (world.stores[email] = {});
   let scriptReads = 0;
   const logs: string[] = [];
@@ -35,9 +35,11 @@ function run(email: string, world: { stores: Record<string, Record<string, strin
     },
     DriveApp: {
       getFilesByName: () => { const files = [...(world.files || [])]; return { hasNext: () => files.length > 0, next: () => files.shift()! }; },
-      getRootFolder: () => ({ getId: () => 'root-id', createFolder: (name: string) => ({ getId: () => name + '-id', createFolder: (child: string) => ({ getId: () => child + '-id' }) }) }),
-      getFileById: (id: string) => { if (world.gone && world.gone.includes(id)) throw new Error('No item with the given ID could be found. Possibly because you have not edited this item or you do not have permission to access it.'); return { moveTo() {}, isTrashed: () => false, getOwner: () => ({ getEmail: () => (world.owners && world.owners[id]) || email }), getParents: () => iterate([{ getId: () => 'finance-id', getFoldersByName: () => iterate([{ getId: () => 'receipts-id' }]), createFolder: () => ({ getId: () => 'receipts-new-id' }) }]) }; }
+      getFolderById: (id: string) => ({ addEditor: (who: string) => { (world.shares ||= []).push(id + ':' + who); } }),
+      getRootFolder: () => { if (world.driveDown) throw new Error('Service error: Drive'); return { getId: () => 'root-id', createFolder: (name: string) => ({ getId: () => name + '-id', createFolder: (child: string) => ({ getId: () => child + '-id' }) }) }; },
+      getFileById: (id: string) => { if (world.gone && world.gone.includes(id)) throw new Error('No item with the given ID could be found. Possibly because you have not edited this item or you do not have permission to access it.'); if (world.driveDown) throw new Error('Service error: Drive'); return { moveTo() {}, addEditor: (who: string) => { (world.shares ||= []).push(id + ':' + who); }, isTrashed: () => false, getOwner: () => ({ getEmail: () => (world.owners && world.owners[id]) || email }), getParents: () => iterate([{ getId: () => 'finance-id', getFoldersByName: () => iterate([{ getId: () => 'receipts-id' }]), createFolder: () => ({ getId: () => 'receipts-new-id' }) }]) }; }
     },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/app/exec' }) },
     MimeType: { GOOGLE_SHEETS: 'application/vnd.google-apps.spreadsheet' },
     Session: { getActiveUser: () => ({ getEmail: () => email }), getEffectiveUser: () => ({ getEmail: () => email }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }), getUserLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -151,15 +153,83 @@ test('opening the app connects the user\'s own OpenPockets data found in Drive a
   assert.equal(a.store.DATA_SPREADSHEET_ID, 'made-1');
 });
 
-test('with only someone else\'s OpenPockets data the welcome screen shows (SETUP_REQUIRED) and counts it for M6', () => {
-  const world = { stores: {}, spreadsheets: { theirs: household('b@example.com') }, files: [sheetFile('theirs', 'b@example.com')] };
+// P9-M6: households shared with a member (docs/design/hosted-app.md 4).
+function memberOf(owner: string, member: string, active = true): FakeSpreadsheet {
+  const spreadsheet = household(owner);
+  spreadsheet.getSheetByName('users')!.values.push([member, member, 'member', active, '']);
+  const settings = spreadsheet.insertSheet('settings');
+  settings.values = [['key', 'value'], ['ai_provider', 'anthropic'], ['ai_model', 'claude-sonnet-5'], ['drive_root_folder_id', 'their-receipts']];
+  return spreadsheet;
+}
+
+test('a household shared with the user that lists them is offered on the welcome screen, never connected on its own', () => {
+  const world = { stores: {}, spreadsheets: { theirs: memberOf('b@example.com', 'a@example.com'), trap: household('c@example.com') } as Record<string, FakeSpreadsheet>, files: [sheetFile('theirs', 'b@example.com'), sheetFile('trap', 'c@example.com')] };
   const a = run('a@example.com', world);
   assert.equal(errorCode(a.context.getBootstrap()), 'SETUP_REQUIRED');
   const welcome = a.context.getWelcome();
   assert.equal(welcome.ok, true);
-  assert.equal(welcome.data.sharedCount, 1);
+  assert.equal(welcome.data.email, 'a@example.com');
+  assert.deepEqual(JSON.parse(JSON.stringify(welcome.data.households)), [{ id: 'theirs', ownerEmail: 'b@example.com', createdAt: '', mine: false, current: false }]);
   assert.ok(welcome.data.currencies.some((item) => item.code === 'JPY'));
   assert.equal(a.store.DATA_SPREADSHEET_ID, undefined);
+});
+
+test('joinHousehold connects only a household that lists the user; any other id is refused and nothing is stored', () => {
+  const world = { stores: {}, spreadsheets: { theirs: memberOf('b@example.com', 'a@example.com'), trap: household('c@example.com'), off: memberOf('d@example.com', 'a@example.com', false) } as Record<string, FakeSpreadsheet>, files: [sheetFile('theirs', 'b@example.com'), sheetFile('trap', 'c@example.com'), sheetFile('off', 'd@example.com')] };
+  for (const id of ['trap', 'off', 'unknown', '']) {
+    const tried = run('a@example.com', world);
+    assert.equal(errorCode(tried.context.joinHousehold({ id: id })), 'NOT_FOUND');
+    assert.equal(tried.store.DATA_SPREADSHEET_ID, undefined);
+  }
+  const a = run('a@example.com', world);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.context.joinHousehold({ id: 'theirs' }))), { ok: true, data: { id: 'theirs' } });
+  assert.equal(a.store.DATA_SPREADSHEET_ID, 'theirs');
+  assert.equal(run('a@example.com', world).context.dataSpreadsheet_(), world.spreadsheets.theirs);
+});
+
+test('a member taken off the household forgets it and gets the welcome screen; a passing Drive error keeps the id', () => {
+  const theirs = memberOf('b@example.com', 'a@example.com', false);
+  theirs.getId = () => 'theirs';
+  const world = { stores: { 'a@example.com': { DATA_SPREADSHEET_ID: 'theirs' } }, spreadsheets: { theirs: theirs } as Record<string, FakeSpreadsheet>, files: [sheetFile('theirs', 'b@example.com')] };
+  const a = run('a@example.com', world);
+  // getBootstrap reads the users through the Sheets batch (not in this fake) and turns its UNAUTHORIZED into this check.
+  assert.equal(a.context.dataSpreadsheet_(), theirs);
+  assert.equal(a.context.forgetRemovedHousehold_(), true);
+  assert.equal(a.store.DATA_SPREADSHEET_ID, undefined);
+  // An active member keeps it.
+  const active = { stores: { 'a@example.com': { DATA_SPREADSHEET_ID: 'ok' } }, spreadsheets: { ok: Object.assign(memberOf('b@example.com', 'a@example.com'), { getId: () => 'ok' }) } as Record<string, FakeSpreadsheet> };
+  const c = run('a@example.com', active);
+  c.context.dataSpreadsheet_();
+  assert.equal(c.context.forgetRemovedHousehold_(), false);
+  assert.equal(c.store.DATA_SPREADSHEET_ID, 'ok');
+  const down = { stores: { 'a@example.com': { DATA_SPREADSHEET_ID: 'gone-or-busy' } }, spreadsheets: {}, driveDown: true };
+  const b = run('a@example.com', down);
+  assert.equal(errorCode(b.context.getBootstrap()), 'DATA_TEMPORARY');
+  assert.equal(b.store.DATA_SPREADSHEET_ID, 'gone-or-busy');
+});
+
+test('My account lists the households and the AI the owner chose, and never returns a key; a member key for another provider is refused', () => {
+  const world = { stores: { 'a@example.com': { DATA_SPREADSHEET_ID: 'theirs', ANTHROPIC_API_KEY: 'sk-ant-member-key-1234' }, 'b@example.com': { ANTHROPIC_API_KEY: 'sk-ant-owner-key-9999' } }, spreadsheets: { theirs: memberOf('b@example.com', 'a@example.com') } as Record<string, FakeSpreadsheet>, files: [sheetFile('theirs', 'b@example.com')] };
+  const a = run('a@example.com', world);
+  const account = a.context.getMyAccount();
+  assert.equal(account.ok, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(account.data.ai)), { provider: 'anthropic', label: 'Anthropic', registered: true, last4: '1234' });
+  assert.equal(account.data.households[0].current, true);
+  assert.doesNotMatch(JSON.stringify(account), /sk-ant|9999/);
+  assert.equal(errorCode(a.context.registerMyAiKey({ key: 'AIzaSyD-gemini-key-0000' })), 'AI_KEY_OTHER_PROVIDER');
+  assert.equal(world.stores['a@example.com'].ANTHROPIC_API_KEY, 'sk-ant-member-key-1234');
+  assert.equal(world.stores['b@example.com'].ANTHROPIC_API_KEY, 'sk-ant-owner-key-9999');
+});
+
+test('adding a user shares the data spreadsheet and the receipts folder with them and returns the app link', () => {
+  const world = { stores: {}, spreadsheets: {} as Record<string, FakeSpreadsheet>, created: [] as string[], shares: [] as string[] };
+  const owner = run('a@example.com', world);
+  assert.equal(owner.context.startOpenPockets({ currency: 'THB', language: 'en' }).ok, true);
+  const result = run('a@example.com', world).context.createUser({ email: 'M@Example.com', displayName: 'M', role: 'member' });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: true, data: { email: 'm@example.com', shared: true, appUrl: 'https://script.google.com/macros/s/app/exec' } });
+  assert.deepEqual(world.shares, ['made-1:m@example.com', 'receipts-id:m@example.com']);
+  const off = run('a@example.com', world).context.updateUser({ email: 'm@example.com', patch: { active: false } });
+  assert.equal(off.ok && off.data.unshareHint, true);
 });
 
 test('Start makes the data once with the chosen currency and language, leaves no default sheet, and a second press makes nothing', () => {

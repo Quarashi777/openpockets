@@ -301,6 +301,33 @@ interface UpdateUserPayload {
 }
 
 /** The welcome screen's choices for Start. */
+interface HouseholdSummary {
+  id: string;
+  ownerEmail: string;
+  createdAt: string;
+  mine: boolean;
+  current: boolean;
+}
+
+interface WelcomeData {
+  currencies: { code: string; symbol: string; name: string }[];
+  email: string;
+  households: HouseholdSummary[];
+}
+
+interface MyAccount {
+  email: string;
+  households: HouseholdSummary[];
+  ai: { provider: string; label: string; registered: boolean; last4: string } | null;
+}
+
+interface UserSaved {
+  email: string;
+  shared?: boolean;
+  appUrl?: string;
+  unshareHint?: boolean;
+}
+
 interface StartPayload {
   currency: string;
   language: string;
@@ -532,11 +559,14 @@ interface ClientApi {
   createCategory: (payload: CreateCategoryPayload) => ApiResponse<{ id: string }>;
   updateCategory: (payload: UpdateCategoryPayload) => ApiResponse<{ id: string }>;
   archiveCategory: (payload: IdPayload) => ApiResponse<{ id: string }>;
-  createUser: (payload: CreateUserPayload) => ApiResponse<{ email: string }>;
-  updateUser: (payload: UpdateUserPayload) => ApiResponse<{ email: string }>;
+  createUser: (payload: CreateUserPayload) => ApiResponse<UserSaved>;
+  updateUser: (payload: UpdateUserPayload) => ApiResponse<UserSaved>;
   updateGeneralSettings: (payload: GeneralSettingsPayload) => ApiResponse<GeneralSettings>;
   startOpenPockets: (payload: StartPayload) => ApiResponse<{ created: boolean }>;
-  getWelcome: () => ApiResponse<{ currencies: { code: string; symbol: string; name: string }[]; sharedCount: number }>;
+  getWelcome: () => ApiResponse<WelcomeData>;
+  joinHousehold: (payload: IdPayload) => ApiResponse<{ id: string }>;
+  getMyAccount: () => ApiResponse<MyAccount>;
+  registerMyAiKey: (payload: { key: string }) => ApiResponse<AiKeyRegistration>;
   listAiModels: (payload: ListAiModelsPayload) => ApiResponse<{ models: AiModel[] }>;
   registerAiKey: (payload: RegisterAiKeyPayload) => ApiResponse<AiKeyRegistration>;
   updateAiSettings: (payload: ReceiptModelTarget) => ApiResponse<AiConnectionTest>;
