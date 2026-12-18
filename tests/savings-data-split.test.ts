@@ -19,7 +19,7 @@ test('in the split layout the spend withdrawal, passbook edits and deletes go to
   let uuid = 0;
   let clock = 0;
   const c = loadAppsScript(FILES.map(src), {
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => key === 'DATA_SPREADSHEET_ID' ? 'data-id' : null }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (key: string) => key === 'DATA_SPREADSHEET_ID' ? 'data-id' : null }) },
     SpreadsheetApp: {
       getActiveSpreadsheet: () => bound,
       openById: (id: string) => { assert.equal(id, 'data-id'); return data; },

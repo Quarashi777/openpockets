@@ -2,6 +2,8 @@
 
 # Setup, updating and troubleshooting
 
+> **Changed after v0.5.1 (being rewritten for v1.0).** The app no longer reads Script Properties: API keys are saved per user from **Settings → AI settings**, and the data spreadsheet is remembered per user (run `setupOpenPockets` once after updating; it finds your own `OpenPockets data`). The receipt writer (step 7) was removed: receipt photos belong to whoever saved them. Members of an existing install cannot open the app again until a later update. See [design/hosted-app.md](design/hosted-app.md).
+
 This guide takes you from nothing to a working OpenPockets, then explains how to update it and what to do when something goes wrong. It takes about 20–30 minutes. The more detailed Japanese guide is [08-setup-guide.md](08-setup-guide.md).
 
 Screen names in this guide are the English ones. A new install starts in English; you can change the language later (step 8).
@@ -91,7 +93,7 @@ The app runs with the permissions of the person using it, so each person sees a 
 
 Members can record and see everything, and edit or delete their own transactions. Owners can also edit all transactions and use Settings. This is a limit of the screens, not a security boundary: an editor of `OpenPockets data` can edit the sheets directly, so only add people you trust.
 
-### 7. Receipt writer (optional, recommended)
+### 7. Receipt writer (v0.5.1 and earlier only — removed after v0.5.1)
 
 Without it, receipt photos saved by a member belong to that member and use their Drive storage. With it, they belong to the owner.
 

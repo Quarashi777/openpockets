@@ -108,7 +108,7 @@ function server() {
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-11-02' },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) }
+    PropertiesService: { getUserProperties: () => ({ getProperty: () => null }) }
   });
   context.initializeSheets_();
   return context;

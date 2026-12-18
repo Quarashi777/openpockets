@@ -71,22 +71,58 @@ function runEnsureSchema(): ApiResponse<Record<string, never>> {
   });
 }
 
-// A new install only (no DATA_SPREADSHEET_ID and none of the app's sheets in the bound spreadsheet): makes Finance and
-// Finance/receipts in the runner's My Drive and the data spreadsheet in Finance, and sets DATA_SPREADSHEET_ID. Members are
-// shared on Finance, so the bound spreadsheet (code and script properties) is never put in it. Returns the receipts
-// folder id, or '' when the layout already exists (an existing install, or a second run).
+// Connects the runner to a data spreadsheet in DATA_SPREADSHEET_ID (their user property), or makes one. Returns the new
+// receipts folder id, or '' when nothing was made: the property already opens, the runner already has their own
+// "OpenPockets data" in which they are an active owner (it is connected instead of making a second one: an install from
+// before the user properties, or a setup stopped part way), or the bound spreadsheet holds the app's sheets (before the split).
+// A spreadsheet shared by someone else is never connected here (docs/design/hosted-app.md 4).
 function createSplitLayout_(): string {
-  const properties = PropertiesService.getScriptProperties();
-  if (String(properties.getProperty('DATA_SPREADSHEET_ID') || '').trim()) return '';
-  const bound = SpreadsheetApp.getActiveSpreadsheet();
-  if ((Object.keys(SHEET_SCHEMAS) as SheetName[]).some((name) => bound.getSheetByName(name))) return '';
+  const properties = PropertiesService.getUserProperties();
+  const current = String(properties.getProperty('DATA_SPREADSHEET_ID') || '').trim();
+  if (current) {
+    try { dataSpreadsheetCache_ = SpreadsheetApp.openById(current); return ''; } catch (error) { properties.deleteProperty('DATA_SPREADSHEET_ID'); }
+  }
+  const bound = boundSpreadsheet_();
+  if (bound && (Object.keys(SHEET_SCHEMAS) as SheetName[]).some((name) => bound.getSheetByName(name))) return '';
+  const own = ownDataSpreadsheets_();
+  if (own.length > 1) throw new Error('More than one OpenPockets data spreadsheet of yours lists you as an owner; keep one (trash or rename the others) and run again');
+  if (own.length === 1) {
+    properties.setProperty('DATA_SPREADSHEET_ID', own[0].getId());
+    dataSpreadsheetCache_ = own[0];
+    return '';
+  }
   const finance = DriveApp.getRootFolder().createFolder('Finance');
   const receipts = finance.createFolder('receipts');
   const data = SpreadsheetApp.create(DATA_SPREADSHEET_NAME_);
   DriveApp.getFileById(data.getId()).moveTo(finance);
+  // Saved before the sheets are made, so a setup stopped part way comes back to this spreadsheet.
   properties.setProperty('DATA_SPREADSHEET_ID', data.getId());
   dataSpreadsheetCache_ = data;
   return receipts.getId();
+}
+
+// The runner's own (Drive owner) "OpenPockets data" spreadsheets whose users sheet has them as an active owner.
+function ownDataSpreadsheets_(): GoogleAppsScript.Spreadsheet.Spreadsheet[] {
+  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  const found: GoogleAppsScript.Spreadsheet.Spreadsheet[] = [];
+  if (!email) return found;
+  const files = DriveApp.getFilesByName(DATA_SPREADSHEET_NAME_);
+  while (files.hasNext()) {
+    const file = files.next();
+    if (file.isTrashed() || file.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+    const owner = file.getOwner();
+    if (!owner || String(owner.getEmail() || '').trim().toLowerCase() !== email) continue;
+    try {
+      const spreadsheet = SpreadsheetApp.openById(file.getId());
+      const users = spreadsheet.getSheetByName('users');
+      if (!users || users.getLastRow() < 2) continue;
+      const values = users.getRange(1, 1, users.getLastRow(), users.getLastColumn()).getValues();
+      const headers = values[0].map(String);
+      const at = (name: string) => headers.indexOf(name);
+      if (values.slice(1).some((row) => String(row[at('email')]).trim().toLowerCase() === email && String(row[at('role')]) === 'owner' && isTrue_(row[at('active')]))) found.push(spreadsheet);
+    } catch (error) { /* unreadable: not a candidate */ }
+  }
+  return found;
 }
 
 // First setup, run from the editor (names ending in _ are not listed in its run menu). A new install gets the split layout
@@ -96,9 +132,9 @@ function createSplitLayout_(): string {
 function setupOpenPockets(): ApiResponse<Record<string, never>> {
   const result = apiCall_(function () {
     withMasterLock_(function () {
+      const receiptsFolderId = createSplitLayout_();
       const users = dataSpreadsheet_().getSheetByName('users') ? readAll_('users') : [];
       if (users.length) requireOwner_();
-      const receiptsFolderId = createSplitLayout_();
       initializeSheets_();
       if (receiptsFolderId) upsertSetting_('drive_root_folder_id', receiptsFolderId);
       if (!readAll_('users').length) {
@@ -198,7 +234,7 @@ function getAdminData(): ApiResponse<AdminData> {
   return apiCall_(function(){
     // One batchGet like getBootstrap, checked for an owner on the users range it read: reading the sheets one by one took about 4 s.
     const context=readDashboardBatch_((['users','businesses','categories','settings'] as SheetName[]).concat(savingsSheetExists_()?['savings']:[]),requireOwner_);
-    const settings=context.settings!.reduce((result: SettingsMap,item)=>{result[item.key]=item.value;return result;},{});const opening=openingCashByBusiness_(context.savings||[]);return{businesses:context.businesses.map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0,openingCashSatang:opening[item.id]||0})),categories:context.categories,users:context.users,aiProviders:aiProviderSummaries_(),generalSettings:generalSettingsFrom_(settings),currencyOptions:generalCurrencyOptions_(),currencyLocked:hasTransactions_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings)),receiptWriterUrl:receiptWriterUrl_()};});
+    const settings=context.settings!.reduce((result: SettingsMap,item)=>{result[item.key]=item.value;return result;},{});const opening=openingCashByBusiness_(context.savings||[]);return{businesses:context.businesses.map((item)=>({id:item.id,nameTh:item.nameTh,nameEn:item.nameEn,active:isTrue_(item.active),sortOrder:Number(item.sortOrder)||0,openingCashSatang:opening[item.id]||0})),categories:context.categories,users:context.users,aiProviders:aiProviderSummaries_(),generalSettings:generalSettingsFrom_(settings),currencyOptions:generalCurrencyOptions_(),currencyLocked:hasTransactions_(),aiSettings:(function(config){return{provider:config.provider,model:config.model,effort:config.effort,baseUrl:config.baseUrl};})(aiSettingsFromRows_(settings))};});
 }
 
 function listAiModels(payload: ListAiModelsPayload): ApiResponse<{ models: AiModel[] }> {
@@ -248,31 +284,6 @@ function updateGeneralSettings(payload: GeneralSettingsPayload): ApiResponse<Gen
       return generalSettingsFrom_({ week_start: weekStart, timezone: timezone, currency: currency });
     });
   });
-}
-
-// The writer's web app URL as the deploy screen shows it (…/macros/s/<id>/exec; Workspace adds /a/<domain>).
-const RECEIPT_WRITER_URL_PATTERN_ = /^https:\/\/script\.google\.com\/(?:a\/[A-Za-z0-9.-]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec$/;
-
-// Owner only. An empty URL turns the writer off (images are saved as the signed-in user again). The secret is made once,
-// when a URL is first saved, and kept when the URL changes or is cleared, so the owner never copies it anywhere.
-function updateReceiptWriterUrl(payload: ReceiptWriterUrlPayload): ApiResponse<{ url: string }> {
-  return apiCall_(function () {
-    requireOwner_();
-    const url = String(payload && payload.url || '').trim();
-    if (url && !RECEIPT_WRITER_URL_PATTERN_.test(url)) throw appError_('VALIDATION_ERROR', 'URL ไม่ถูกต้อง ต้องเป็น URL ของเว็บแอปที่ลงท้ายด้วย /exec');
-    return withMasterLock_(function () {
-      requireOwner_();
-      const properties = PropertiesService.getScriptProperties();
-      if (!url) { properties.deleteProperty('RECEIPT_WRITER_URL'); return { url: '' }; }
-      if (!properties.getProperty('RECEIPT_WRITER_SECRET')) properties.setProperty('RECEIPT_WRITER_SECRET', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
-      properties.setProperty('RECEIPT_WRITER_URL', url);
-      return { url: url };
-    });
-  });
-}
-
-function receiptWriterUrl_(): string {
-  return PropertiesService.getScriptProperties().getProperty('RECEIPT_WRITER_URL') || '';
 }
 
 function updateAiSettings(payload: ReceiptModelTarget): ApiResponse<AiConnectionTest> {

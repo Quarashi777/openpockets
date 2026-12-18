@@ -30,7 +30,7 @@ function subject() {
     Session: { getActiveUser: () => ({ getEmail: () => context && context.currentEmail || 'owner@example.com' }) },
     Utilities: { formatDate: (date: Date, zone: string, pattern: string) => pattern === 'XXX' ? fakeOffset(date, zone) : '2026-10-19' },
     LockService: { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; } }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) }
+    PropertiesService: { getUserProperties: () => ({ getProperty: () => null }) }
   });
   context.initializeSheets_();
   for (const name of ['updateRow_', 'appendRow_']) {

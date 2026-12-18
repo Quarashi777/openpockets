@@ -1,12 +1,22 @@
-// The spreadsheet that holds the app's data. In the split layout the DATA_SPREADSHEET_ID script property names a separate
-// data spreadsheet shared with members, and the bound spreadsheet (holding the code) is not shared. Without the property
-// the bound spreadsheet is used as before. Opened once per execution.
+// The spreadsheet that holds the app's data: the DATA_SPREADSHEET_ID user property of the signed-in user (each user of the
+// hosted app has their own, docs/design/hosted-app.md 3). Script Properties are never read. Without it, a bound install
+// uses its bound spreadsheet as before the split (requireSetup_ checks it has the sheets); a standalone project has none.
 let dataSpreadsheetCache_: GoogleAppsScript.Spreadsheet.Spreadsheet | null = null;
 function dataSpreadsheet_(): GoogleAppsScript.Spreadsheet.Spreadsheet {
   if (dataSpreadsheetCache_) return dataSpreadsheetCache_;
-  const id = String(PropertiesService.getScriptProperties().getProperty('DATA_SPREADSHEET_ID') || '').trim();
-  dataSpreadsheetCache_ = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  const id = String(PropertiesService.getUserProperties().getProperty('DATA_SPREADSHEET_ID') || '').trim();
+  if (id) dataSpreadsheetCache_ = SpreadsheetApp.openById(id);
+  else {
+    const bound = boundSpreadsheet_();
+    if (!bound) throw appError_('SETUP_REQUIRED', 'ยังไม่ได้ตั้งค่าระบบ กรุณาให้เจ้าของรัน setupOpenPockets ในตัวแก้ไข Apps Script ก่อน');
+    dataSpreadsheetCache_ = bound;
+  }
   return dataSpreadsheetCache_;
+}
+
+// The container of a bound script, or null in a standalone project (the hosted app).
+function boundSpreadsheet_(): GoogleAppsScript.Spreadsheet.Spreadsheet | null {
+  try { return SpreadsheetApp.getActiveSpreadsheet(); } catch (error) { return null; }
 }
 
 function snakeToCamel_(value: string): string {

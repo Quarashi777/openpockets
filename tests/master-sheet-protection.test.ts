@@ -62,7 +62,7 @@ function subject(options: { email?: string; sheets?: Sheet[] } = {}) {
   const spreadsheet = { getSheets: () => sheets.slice(), getSheetByName: (name: string) => sheets.find((sheet) => sheet.name === name) || null };
   const logs: string[] = [];
   const context = loadAppsScript(FILES, {
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: () => null }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' } },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     Session: { getActiveUser: () => ({ getEmail: () => options.email || OWNER }) },

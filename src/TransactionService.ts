@@ -859,7 +859,7 @@ function findDuplicateReceiptItems(): ApiResponse<DuplicateReceiptItemsReport> {
     const unlinked = Object.keys(unlinkedByTransaction)
       .map((id) => ({ transactionId: id, receiptId: transactions[id].receiptId, itemIds: unlinkedByTransaction[id] }));
     const report = { sameLineCount: sameLine.length, sameLine: sameLine, unlinkedCount: unlinked.length, unlinked: unlinked };
-    console.log('Receipt item duplicates ' + JSON.stringify(report));
+    console.log(logSafe_('Receipt item duplicates ' + JSON.stringify(report)));
     return report;
   });
 }

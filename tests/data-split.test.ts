@@ -59,7 +59,7 @@ function subject(options: { properties?: Record<string, string>; email?: string;
   const spreadsheets = [active].concat(options.spreadsheets || []);
   const moved: string[] = [];
   const context = loadAppsScript(FILES, {
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => properties[key] || null, setProperty: (key: string, value: string) => { properties[key] = value; }, deleteProperty: (key: string) => { delete properties[key]; } }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (key: string) => properties[key] || null, setProperty: (key: string, value: string) => { properties[key] = value; }, deleteProperty: (key: string) => { delete properties[key]; } }) },
     SpreadsheetApp: {
       getActiveSpreadsheet: () => active,
       openById: (id: string) => { opened.push(id); const found = spreadsheets.find((item) => item.id === id); if (!found) throw new Error('not found'); return found; },

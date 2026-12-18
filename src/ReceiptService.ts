@@ -238,13 +238,13 @@ function receiptAnalyzeWith_(config: AiConfig, categories: CategoryRow[], busine
     stage = 'normalize';
     const normalized = normalizeReceiptResult_(parsed, categories, today, businessId);
     if (parsed.partial_stores) normalized.partialStores = true;
-    if (images.length > 1 && !normalized.vendor && console.log) console.log('Receipt analysis returned no store name (images ' + images.length + '): keys ' + Object.keys(parsed).join(',') + ' | store_names ' + JSON.stringify(parsed.store_names === undefined ? null : parsed.store_names).slice(0, 200));
+    if (images.length > 1 && !normalized.vendor && console.log) console.log('Receipt analysis returned no store name (images ' + images.length + '): keys ' + logSafe_(Object.keys(parsed).join(',')).slice(0, 200));
     normalized.model = aiAuditModel_(config);
     return normalized;
   } catch (error) {
     if (stage === 'request' && error && (error as AppError).code) throw error;
     console.error('Receipt analysis failed at ' + stage + ' (images ' + images.length + ', text length ' + text.length + '): ' +
-      String(error && (error as AppError).message || error).slice(0, 200) + ' | head: ' + text.slice(0, 300) + ' | tail: ' + text.slice(-300));
+      logSafe_(error && (error as AppError).code ? (error as AppError).code : error && (error as Error).name || 'Error'));
     if (error && (error as AppError).code) throw error;
     throw receiptAnalysisFailed_();
   }
@@ -394,12 +394,12 @@ function receiptFirstJsonObject_(text: string, start: number): string {
 }
 
 // Owner-only manual tool: analyzes one stored receipt image with several provider/model pairs and returns the results side by side.
-// Nothing is written to the sheets. Run it from the Apps Script editor with the AI_COMPARE_CONFIG script property set to
+// Nothing is written to the sheets. Run it from the Apps Script editor with the AI_COMPARE_CONFIG user property (PropertiesService.getUserProperties(), set from the editor) set to
 // {"fileId":"<Drive file id>","businessId":"household","targets":[{"provider":"anthropic","model":"claude-haiku-5-5","effort":"low"}, ...]}.
 function compareReceiptModels(payload?: ReceiptModelComparisonRequest): ApiResponse<{ fileId: string; businessId: string; results: ReceiptModelComparison[] }> {
   return apiCall_(function () {
     requireOwner_();
-    const request: ReceiptModelComparisonRequest = payload && payload.targets ? payload : JSON.parse(PropertiesService.getScriptProperties().getProperty('AI_COMPARE_CONFIG') || '{}');
+    const request: ReceiptModelComparisonRequest = payload && payload.targets ? payload : JSON.parse(PropertiesService.getUserProperties().getProperty('AI_COMPARE_CONFIG') || '{}');
     const business = readAll_('businesses').find((item) => item.id === request.businessId && isTrue_(item.active));
     if (!business || !Array.isArray(request.targets) || !request.targets.length || request.targets.length > 6) throw appError_('VALIDATION_ERROR', 'ข้อมูลไม่ถูกต้อง');
     const categories = readAll_('categories').filter((item) => isTrue_(item.active) && item.businessId === business.id);
@@ -420,16 +420,16 @@ function compareReceiptModels(payload?: ReceiptModelComparisonRequest): ApiRespo
         Object.assign(row, { ok: false, error: error && (error as AppError).code ? (error as AppError).code : 'INTERNAL_ERROR' });
       }
       row.seconds = Math.round((Date.now() - started) / 100) / 10;
-      console.log('Receipt comparison ' + JSON.stringify(row));
+      console.log('Receipt comparison ' + JSON.stringify({ provider: row.provider, model: row.model, effort: row.effort, ok: row.ok, error: row.error, seconds: row.seconds }));
       return row;
     });
     return { fileId: request.fileId, businessId: business.id, results: results };
   });
 }
 
-// The stage and Drive's own error text (no image data, keys or ids from the request) for the execution log.
+// The stage and Drive's own error text (masked by logSafe_: no image data, emails, keys or ids) for the execution log.
 function logReceiptStorageIssue_(stage: string, error: unknown): void {
-  console.error('Receipt image storage issue at ' + stage + ': ' + String(error && ((error as Error).name ? (error as Error).name + ': ' : '') + (error && (error as Error).message || error)).slice(0, 300));
+  console.error('Receipt image storage issue at ' + stage + ': ' + logSafe_(error && ((error as Error).name ? (error as Error).name + ': ' : '') + (error && (error as Error).message || error)).slice(0, 300));
 }
 
 // The file counts against the signed-in user's own Drive storage (the web app runs as that user), even in the owner's folder.
@@ -450,96 +450,13 @@ function getOrCreateFolder_(parent: GoogleAppsScript.Drive.Folder, name: string)
   return matches.hasNext() ? matches.next() : parent.createFolder(name);
 }
 
-// Receipt writer (src/ReceiptWriter.ts, docs/08). Script Properties: RECEIPT_WRITER_URL (set by the owner in the settings
-// screen; with no URL images are saved as the signed-in user) and RECEIPT_WRITER_SECRET (made when the URL is saved). With a
-// URL but no secret nothing is saved (as when the writer fails). The values are never logged or returned.
-function receiptWriterConfig_(): ReceiptWriterConfig | null {
-  const properties = PropertiesService.getScriptProperties();
-  const url = properties.getProperty('RECEIPT_WRITER_URL');
-  if (!url) return null;
-  const secret = properties.getProperty('RECEIPT_WRITER_SECRET');
-  if (!secret) {
-    console.error('Receipt writer is selected but its settings are incomplete');
-    throw appError_('RECEIPT_STORAGE_ACCESS', 'การตั้งค่าที่เก็บรูปใบเสร็จไม่ครบถ้วน กรุณาติดต่อเจ้าของ');
-  }
-  return { url: url, secret: secret };
-}
-
-function receiptWriterHex_(bytes: number[]): string {
-  return bytes.map((b) => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
-}
-
-// Same canonical form as writerSign_ in src/ReceiptWriter.ts.
-function receiptWriterSign_(fields: string[], secret: string): string {
-  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(fields.join('\n'), secret));
-}
-
-function receiptWriterPost_(config: ReceiptWriterConfig, body: object): ReceiptWriterReply {
-  const response = UrlFetchApp.fetch(config.url, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true, followRedirects: true });
-  try { return JSON.parse(response.getContentText()); } catch (error) { return { ok: false, error: 'HTTP_' + response.getResponseCode() }; }
-}
-
-// The writer's error kind as the app's error. No fallback to saving as the signed-in user when the writer fails: that would
-// quietly create member-owned images again.
-function receiptWriterFailure_(result: ReceiptWriterReply | null): AppError {
-  console.error('Receipt writer refused or failed: ' + String(result && result.error || 'UNKNOWN').slice(0, 40));
-  if (result && result.error === 'STORAGE_QUOTA') return appError_('RECEIPT_STORAGE_QUOTA', 'พื้นที่ Google Drive ของเจ้าของเต็มแล้ว กรุณาติดต่อเจ้าของ');
-  return appError_('RECEIPT_STORAGE_ACCESS', 'ไม่สามารถเข้าถึงโฟลเดอร์เก็บรูปใบเสร็จได้ กรุณาติดต่อเจ้าของ');
-}
-
-// Callers undo a failed save with file.setTrashed(true); the writer trashes only files it created minutes ago.
-function receiptWriterFile_(config: ReceiptWriterConfig, fileId: string, url: string): SavedReceiptImage {
-  const file = { getId: () => fileId, setTrashed: () => {
-    const trashTs = String(Date.now()); const trashNonce = Utilities.getUuid();
-    const trashBody = { action: 'trash', ts: trashTs, nonce: trashNonce, fileId: fileId, sig: receiptWriterSign_(['trash', trashTs, trashNonce, fileId], config.secret) };
-    let trashed: ReceiptWriterReply;
-    try { trashed = receiptWriterPost_(config, trashBody); } catch (error) { trashed = { ok: false, error: 'FETCH_FAILED' }; }
-    if (!trashed || !trashed.ok) console.error('Receipt writer could not trash a rolled-back image: ' + String(trashed && trashed.error || 'UNKNOWN').slice(0, 40));
-  } };
-  return { file: file, fileId: fileId, url: url };
-}
-
-// At most this much base64 goes to the writer in one request (its WRITER_MAX_BATCH_BASE64_); more is sent in further requests.
-const RECEIPT_WRITER_BATCH_BASE64 = 20 * 1024 * 1024;
-
-// The images in attach order, grouped so each request stays within RECEIPT_WRITER_BATCH_BASE64.
-function receiptWriterBatches_(images: ReceiptImage[]): ReceiptImage[][] {
-  return images.reduce((batches: ReceiptImage[][], image) => {
-    const last = batches[batches.length - 1];
-    const size = last ? last.reduce((total, item) => total + item.base64.length, 0) : 0;
-    if (last && size + image.base64.length <= RECEIPT_WRITER_BATCH_BASE64) last.push(image); else batches.push([image]);
-    return batches;
-  }, []);
-}
-
-// Sends the images to the writer in one request (create_many) and returns them in the same order. The writer trashes
-// the files of a request that fails part way, so a failure leaves nothing from this request.
-function saveReceiptImagesViaWriter_(config: ReceiptWriterConfig, payload: ReceiptImagesPayload, images: ReceiptImage[], transactionId: string): SavedReceiptImage[] {
-  const ts = String(Date.now()); const nonce = Utilities.getUuid();
-  const base64 = images.map((image) => image.base64);
-  const digests = base64.map((value) => receiptWriterHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value)));
-  const body = { action: 'create_many', ts: ts, nonce: nonce, businessId: payload.businessId, date: payload.date, transactionId: transactionId, images: base64,
-    sig: receiptWriterSign_(['create_many', ts, nonce, payload.businessId, payload.date, transactionId, String(base64.length)].concat(digests), config.secret) };
-  let result: ReceiptWriterReply;
-  try { result = receiptWriterPost_(config, body); } catch (error) { result = { ok: false, error: 'FETCH_FAILED' }; }
-  const files = result && result.ok && Array.isArray(result.files) ? result.files : null;
-  if (!files || files.length !== images.length || files.some((file) => !file || !file.fileId)) {
-    // A reply that is ok but malformed still made files: they are trashed before failing.
-    if (files) files.forEach((file) => { if (file && file.fileId) receiptWriterFile_(config, String(file.fileId), '').file.setTrashed(true); });
-    throw receiptWriterFailure_(result && result.ok ? { ok: false, error: 'BAD_REPLY' } : result);
-  }
-  return files.map((file) => receiptWriterFile_(config, String(file.fileId), String(file.url || '')));
-}
-
 // Saves every image of the payload in order. If one fails, the ones already saved are trashed, so no file is left behind.
 // The result has the shape of one saved image: ids and urls joined with ',' in attach order (an older single value reads as one image).
 function saveReceiptImages_(payload: ReceiptImagesPayload, transactionId: string): SavedReceiptImages {
   const saved: SavedReceiptImage[] = [];
   const trashAll = () => saved.forEach((item) => { try { item.file.setTrashed(true); } catch (error) { logReceiptStorageIssue_('rollback', error); } });
   try {
-    const writer = receiptWriterConfig_();
-    if (writer) receiptWriterBatches_(receiptPayloadImages_(payload)).forEach((batch) => saveReceiptImagesViaWriter_(writer, payload, batch, transactionId).forEach((item) => saved.push(item)));
-    else receiptPayloadImages_(payload).forEach((image, index) => saved.push(saveReceiptImage_(Object.assign({}, payload, { image: image }), transactionId, index ? '_' + (index + 1) : '')));
+    receiptPayloadImages_(payload).forEach((image, index) => saved.push(saveReceiptImage_(Object.assign({}, payload, { image: image }), transactionId, index ? '_' + (index + 1) : '')));
   } catch (error) {
     trashAll();
     throw error;
@@ -551,7 +468,7 @@ function receiptListValues_(value: unknown): string[] {
   return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
 }
 
-// Saves as the signed-in user; with the writer set, saveReceiptImages_ sends the images to it instead.
+// Saves as the signed-in user (a member's images belong to the member, in the owner's shared receipts folder).
 function saveReceiptImage_(payload: ReceiptImagePayload, transactionId: string, nameSuffix?: string): SavedReceiptImage {
   const rootId = (readAll_('settings').find((item) => item.key === 'drive_root_folder_id') || {}).value;
   if (!rootId) throw appError_('CONFIG_ERROR', 'ยังไม่ได้ตั้งค่าโฟลเดอร์ใบเสร็จ');
