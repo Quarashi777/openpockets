@@ -1,17 +1,96 @@
-// The spreadsheet that holds the app's data: the DATA_SPREADSHEET_ID user property of the signed-in user (each user of the
-// hosted app has their own, docs/design/hosted-app.md 3). Script Properties are never read. Without it, a bound install
-// uses its bound spreadsheet as before the split (requireSetup_ checks it has the sheets); a standalone project has none.
+// The spreadsheet that holds the app's data (findDataSpreadsheet_). Without one, a bound install falls back to its bound
+// spreadsheet as before the split (requireSetup_ checks it has the sheets); a standalone project (the hosted app) gets
+// SETUP_REQUIRED, which the client shows as the welcome screen. Opened once per execution.
 let dataSpreadsheetCache_: GoogleAppsScript.Spreadsheet.Spreadsheet | null = null;
 function dataSpreadsheet_(): GoogleAppsScript.Spreadsheet.Spreadsheet {
   if (dataSpreadsheetCache_) return dataSpreadsheetCache_;
-  const id = String(PropertiesService.getUserProperties().getProperty('DATA_SPREADSHEET_ID') || '').trim();
-  if (id) dataSpreadsheetCache_ = SpreadsheetApp.openById(id);
-  else {
-    const bound = boundSpreadsheet_();
-    if (!bound) throw appError_('SETUP_REQUIRED', 'ยังไม่ได้ตั้งค่าระบบ กรุณาให้เจ้าของรัน setupOpenPockets ในตัวแก้ไข Apps Script ก่อน');
-    dataSpreadsheetCache_ = bound;
+  const found = findDataSpreadsheet_() || boundSpreadsheet_();
+  if (!found) throw appError_('SETUP_REQUIRED', 'ยังไม่ได้ตั้งค่าระบบ กรุณาให้เจ้าของรัน setupOpenPockets ในตัวแก้ไข Apps Script ก่อน');
+  dataSpreadsheetCache_ = found;
+  return found;
+}
+
+// The signed-in user's data, in this order (docs/design/hosted-app.md 4): the DATA_SPREADSHEET_ID user property; a bound
+// spreadsheet that holds the app's sheets (an install from before the split); the newest "OpenPockets data" the user owns
+// in Drive and is an active owner of, which is then remembered. null when there is none. Script Properties are never read,
+// and a spreadsheet owned by someone else is never connected here (only the M6 confirmation screen does that).
+// A stored id is forgotten only when the spreadsheet is gone for this user (deleted, trashed or unshared); any other
+// failure to open it is DATA_TEMPORARY, so a passing error does not lose the user's data.
+function findDataSpreadsheet_(): GoogleAppsScript.Spreadsheet.Spreadsheet | null {
+  const properties = PropertiesService.getUserProperties();
+  const id = String(properties.getProperty('DATA_SPREADSHEET_ID') || '').trim();
+  if (id) {
+    try {
+      return SpreadsheetApp.openById(id);
+    } catch (error) {
+      if (!dataSpreadsheetGone_(id)) throw appError_('DATA_TEMPORARY', 'เปิดข้อมูลไม่ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง');
+      properties.deleteProperty('DATA_SPREADSHEET_ID');
+    }
   }
-  return dataSpreadsheetCache_;
+  const bound = boundSpreadsheet_();
+  if (bound && hasAppSheets_(bound)) return bound;
+  const own = ownDataSpreadsheets_();
+  if (!own.length) return null;
+  properties.setProperty('DATA_SPREADSHEET_ID', own[0].getId());
+  return own[0];
+}
+
+// Any of the app's main sheets: a spreadsheet the app has already used (SheetRepo does not depend on Config's SHEET_SCHEMAS).
+function hasAppSheets_(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): boolean {
+  return ['users', 'settings', 'transactions', 'businesses', 'categories'].some((name) => !!spreadsheet.getSheetByName(name));
+}
+
+// Drive says this user can no longer reach the file: it is trashed, or Drive refuses it twice in a row (deleted or no
+// longer shared). The refusal is not judged by its text, which follows the account's language; a passing Drive error
+// rarely fails twice, and the spreadsheet itself already failed to open.
+function dataSpreadsheetGone_(id: string): boolean {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return DriveApp.getFileById(id).isTrashed();
+    } catch (error) {
+      if (attempt === 0) Utilities.sleep(500);
+    }
+  }
+  return true;
+}
+
+function signedInEmail_(): string {
+  return String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+}
+
+// "OpenPockets data" spreadsheets in Drive by owner: the user's own ones in which they are an active owner (newest first),
+// and how many others (shared with them by someone else) there are: the M6 confirmation screen starts from that count.
+function dataSpreadsheetCandidates_(): { own: GoogleAppsScript.Spreadsheet.Spreadsheet[]; sharedCount: number } {
+  const email = signedInEmail_();
+  const own: { spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet; updated: number }[] = [];
+  let sharedCount = 0;
+  if (!email) return { own: [], sharedCount: 0 };
+  const files = DriveApp.getFilesByName(DATA_SPREADSHEET_NAME_);
+  while (files.hasNext()) {
+    const file = files.next();
+    if (file.isTrashed() || file.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+    const owner = file.getOwner();
+    if (!owner || String(owner.getEmail() || '').trim().toLowerCase() !== email) { sharedCount += 1; continue; }
+    try {
+      const spreadsheet = SpreadsheetApp.openById(file.getId());
+      if (isActiveOwnerOf_(spreadsheet, email)) own.push({ spreadsheet: spreadsheet, updated: Number(file.getLastUpdated ? file.getLastUpdated().getTime() : 0) || 0 });
+    } catch (error) { /* unreadable: not a candidate */ }
+  }
+  own.sort((left, right) => right.updated - left.updated);
+  return { own: own.map((item) => item.spreadsheet), sharedCount: sharedCount };
+}
+
+function ownDataSpreadsheets_(): GoogleAppsScript.Spreadsheet.Spreadsheet[] {
+  return dataSpreadsheetCandidates_().own;
+}
+
+function isActiveOwnerOf_(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet, email: string): boolean {
+  const users = spreadsheet.getSheetByName('users');
+  if (!users || users.getLastRow() < 2) return false;
+  const values = users.getRange(1, 1, users.getLastRow(), users.getLastColumn()).getValues();
+  const headers = values[0].map(String);
+  const at = (name: string) => headers.indexOf(name);
+  return values.slice(1).some((row) => String(row[at('email')]).trim().toLowerCase() === email && String(row[at('role')]) === 'owner' && isTrue_(row[at('active')]));
 }
 
 // The container of a bound script, or null in a standalone project (the hosted app).

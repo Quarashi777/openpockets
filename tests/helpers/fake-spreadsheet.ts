@@ -98,6 +98,7 @@ class FakeSheet {
   getProtections() { return (this.protections || []).slice(); }
   protect() { const protection = new FakeProtection([]); this.protections = (this.protections || []).concat(protection); return protection; }
   getName() { return this.name; }
+  setName(name: string) { this.name = name; return this; }
   getLastRow() { return this.values.length; }
   getLastColumn() { return Math.max(0, ...this.values.map((row) => row.length)); }
   getRange(row: number, column: number, rowCount = 1, columnCount = 1) { return new FakeRange(this, row, column, rowCount, columnCount); }
@@ -111,6 +112,7 @@ class FakeSpreadsheet {
   getSheetByName(name: string) { return this.sheets.find((sheet) => sheet.name === name) || null; }
   insertSheet(name: string) { const sheet = new FakeSheet(name); this.sheets.push(sheet); return sheet; }
   getSheets() { return this.sheets.slice(); }
+  deleteSheet(sheet: FakeSheet) { this.sheets = this.sheets.filter((item) => item !== sheet); }
 }
 
 function createSpreadsheetApp(spreadsheet: FakeSpreadsheet) { return { getActiveSpreadsheet: () => spreadsheet, ProtectionType: { SHEET: 'SHEET', RANGE: 'RANGE' } }; }

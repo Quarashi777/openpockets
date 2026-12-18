@@ -645,7 +645,9 @@ async function startApp() {
   // One call brings the masters and the first home data, read in one batchGet.
   const requested = { businessId: appState.businessId, range: appState.range, anchorDate: todayInAppTimezone() };
   const result = await apiRequest('getBootstrap', [{ dashboard: requested }]);
+  if (!result.ok && result.error.code === 'SETUP_REQUIRED') { await showWelcome(); return; }
   if (!result.ok) { showStartupError(result.error); return; }
+  document.getElementById('welcome')!.hidden = true; document.getElementById('app')!.dataset.screen = 'dashboard';
   document.getElementById('dashboard')!.hidden = false;
   document.getElementById('add-transaction')!.hidden = false;
   bootstrapData = result.data; document.getElementById('user-name')!.textContent = result.data.user.displayName;
@@ -675,6 +677,53 @@ function applyStartupDashboard(startup: NonNullable<Bootstrap['dashboard']>) {
   appState.loading = false; appState.error = null; renderDashboard(startup.data);
 }
 
+// The language the browser asks for, when the app has it; English otherwise (the welcome screen's first choice).
+function browserLanguage(languages: readonly string[] | undefined): string {
+  for (const tag of languages || []) {
+    const base = String(tag || '').toLowerCase().split('-')[0];
+    if (I18N_LANGUAGES.indexOf(base) >= 0) return base;
+  }
+  return 'en';
+}
+
+// No data yet (SETUP_REQUIRED): the welcome screen. The currency and the language are chosen here because the currency is
+// fixed once there are transactions (M2 finding 4). Start makes the user's own data (startOpenPockets) and opens Home.
+async function showWelcome() {
+  document.getElementById('dashboard')!.hidden = true;
+  document.getElementById('add-transaction')!.hidden = true;
+  document.getElementById('bottom-nav')!.textContent = '';
+  document.getElementById('settings-gear')!.hidden = true;
+  document.getElementById('app')!.dataset.screen = 'welcome';
+  const language = document.getElementById('welcome-language') as HTMLSelectElement;
+  if (language.dataset.touched !== '1') language.value = browserLanguage(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]);
+  setLanguage(language.value);
+  setStatus('loading', t('status.loading'));
+  const result = await apiRequest('getWelcome', []);
+  if (!result.ok) { showStartupError(result.error); return; }
+  setStatus('', '');
+  const currency = document.getElementById('welcome-currency') as HTMLSelectElement;
+  const chosen = currency.value;
+  currency.textContent = '';
+  result.data.currencies.forEach(function (item) { const option = document.createElement('option'); option.value = item.code; option.textContent = item.symbol + ' ' + item.code + ' — ' + item.name; currency.appendChild(option); });
+  currency.value = chosen || (language.value === 'ja' ? 'JPY' : language.value === 'en' ? 'USD' : 'THB');
+  document.getElementById('welcome-shared')!.hidden = !(result.data.sharedCount > 0);
+  document.getElementById('welcome')!.hidden = false;
+}
+
+var welcomeStartPending = false;
+async function submitWelcome(event: Event) {
+  event.preventDefault();
+  if (welcomeStartPending) return;
+  const button = document.getElementById('welcome-start') as HTMLButtonElement;
+  const status = document.getElementById('welcome-status')!;
+  welcomeStartPending = true; button.disabled = true; status.textContent = t('welcome.starting');
+  const result = await apiRequest('startOpenPockets', [{ currency: (document.getElementById('welcome-currency') as HTMLSelectElement).value, language: (document.getElementById('welcome-language') as HTMLSelectElement).value }], 120000);
+  welcomeStartPending = false; button.disabled = false;
+  if (!result.ok) { status.textContent = result.error.message || t('welcome.failed'); return; }
+  status.textContent = '';
+  await startApp();
+}
+
 function showStartupError(error: unknown) {
   document.getElementById('dashboard')!.hidden = true;
   document.getElementById('add-transaction')!.hidden = true;
@@ -691,6 +740,7 @@ if (typeof document !== 'undefined') {
     syncListDatesToPeriod();
     document.getElementById('apply-filters')!.addEventListener('click', applyListFilters);
     document.getElementById('add-transaction')!.addEventListener('click', function(){showManualForm(null);});
+    document.getElementById('welcome-form')!.addEventListener('submit',submitWelcome);document.getElementById('welcome-language')!.addEventListener('change',function(event){const select=event.target as HTMLSelectElement;select.dataset.touched='1';setLanguage(select.value);});
     initializeFormFieldFocus_();document.getElementById('transaction-form')!.addEventListener('change',renderFormChoices);if(typeof renderSavingsUse==='function'){document.getElementById('transaction-form')!.addEventListener('change',renderSavingsUse);document.getElementById('transaction-form')!.addEventListener('input',renderSavingsUse);}document.getElementById('form-date-today')!.addEventListener('click',function(){setFormFieldValue('form-date',todayInAppTimezone());});document.getElementById('form-date-yesterday')!.addEventListener('click',function(){setFormFieldValue('form-date',yesterdayOf(todayInAppTimezone()));});
     document.getElementById('form-business')!.addEventListener('change',refreshFormCategories);if(typeof moveReceiptToSelectedBusiness_==='function')document.getElementById('form-business')!.addEventListener('change',moveReceiptToSelectedBusiness_);document.getElementById('form-type')!.addEventListener('change',refreshFormCategories);
     ['form-type','form-payment','form-installment'].forEach(function(id){document.getElementById(id)!.addEventListener('change',refreshInstallmentFields);});document.getElementById('form-installment-months')!.addEventListener('input',function(event){(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value=(event.target! as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value.replace(/[^0-9]/g,'');});
