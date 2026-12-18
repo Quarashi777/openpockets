@@ -1,7 +1,6 @@
 function doGet(): GoogleAppsScript.HTML.HtmlOutput {
-  // The app deployment runs as the signed-in user, so the two emails match. The receipt writer deployment runs as the owner
-  // and is open to anyone (src/ReceiptWriter.ts): there the visitor is anonymous or someone else (a same-domain Workspace
-  // user), and no page is served, so nobody uses the app with the owner's access. The owner opening it stays the owner.
+  // The app runs as the signed-in user (USER_ACCESSING), so the two emails match. A deployment set to run as its owner
+  // (the receipt writer of v0.5 and earlier) shows no page, so nobody uses the app with the owner's access.
   const active = String(Session.getActiveUser().getEmail() || '');
   if (!active || active !== String(Session.getEffectiveUser().getEmail() || '')) return HtmlService.createHtmlOutput('OpenPockets receipt writer').setTitle('OpenPockets');
   const output = HtmlService.createTemplateFromFile('ui/index').evaluate()

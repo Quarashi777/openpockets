@@ -9,13 +9,14 @@ const dist = (name: string) => path.resolve(import.meta.dirname, '..', 'dist', n
 interface FakeFolder { id: string; name: string; parent: string }
 
 // The bound spreadsheet holds the code; a new install makes the data spreadsheet (with Sheets' default Sheet1) in Finance.
-function subject(options: { properties?: Record<string, string> } = {}) {
+function subject(options: { properties?: Record<string, string>; files?: unknown[] } = {}) {
   const bound = new FakeSpreadsheet();
   let data: FakeSpreadsheet | null = null;
   const properties: Record<string, string> = { ...(options.properties || {}) };
   const folders: FakeFolder[] = [];
   const moves: string[] = [];
   const logs: string[] = [];
+  const ownFiles: unknown[] = [...(options.files || [])];
   let email = 'owner@example.com';
   const folder = (id: string, name: string, parent: string) => {
     const made = { id, name, parent };
@@ -27,8 +28,8 @@ function subject(options: { properties?: Record<string, string> } = {}) {
       create: (name: string) => { data = new FakeSpreadsheet(); data.getId = () => 'data-id'; data.insertSheet('Sheet1'); (data as FakeSpreadsheet & { name?: string }).name = name; return data; },
       openById: (id: string) => { if (data && id === 'data-id') return data; throw new Error('not found ' + id); } },
     Sheets: createSheetsService(bound),
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => properties[key] || null, setProperty: (key: string, value: string) => { properties[key] = value; } }) },
-    DriveApp: { getRootFolder: () => ({ createFolder: (name: string) => folder(name + '-id', name, 'root') }), getFileById: (id: string) => ({ moveTo: () => { moves.push(id); } }) }, Date, Session: { getActiveUser: () => ({ getEmail: () => email }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (key: string) => properties[key] || null, setProperty: (key: string, value: string) => { properties[key] = value; } }) },
+    DriveApp: { getFilesByName: () => { const files = [...ownFiles]; return { hasNext: () => files.length > 0, next: () => files.shift()! }; }, getRootFolder: () => ({ createFolder: (name: string) => folder(name + '-id', name, 'root') }), getFileById: (id: string) => ({ moveTo: () => { moves.push(id); } }) }, Date, Session: { getActiveUser: () => ({ getEmail: () => email }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: { getUuid: () => 'uuid', formatDate: () => '2026-09-10T12:00:00+07:00' },
     console: { log: (text: string) => logs.push(String(text)), warn() {}, error: (text: unknown) => logs.push('error ' + String(text)) }

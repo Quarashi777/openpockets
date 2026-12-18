@@ -16,7 +16,7 @@ for (const [name, payload, sheet, id, expected] of [
       Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
       Utilities: { formatDate: () => '2026-09-15' },
       LockService: { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; } }) },
-      PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => key === 'DATA_SPREADSHEET_ID' ? null : 'test-only-key' }) },
+      PropertiesService: { getUserProperties: () => ({ getProperty: (key: string) => key === 'DATA_SPREADSHEET_ID' ? null : 'test-only-key' }) },
       UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200, getContentText: () => '{"content":[{"type":"text","text":"OK"}]}' }) },
       console: { log() {}, error() {} }
     });
@@ -36,7 +36,7 @@ function lockedSubject(properties: Record<string, string>) {
     Session: { getActiveUser: () => ({ getEmail: () => 'owner@example.com' }) },
     Utilities: { formatDate: () => '2026-09-15' },
     LockService: { getScriptLock: () => ({ waitLock() { state.held = true; }, releaseLock() { state.held = false; } }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (name: string) => properties[name] || null, setProperty: (name: string, value: string) => { if (!state.held) throw new Error('unlocked key write'); properties[name] = value; } }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (name: string) => properties[name] || null, setProperty: (name: string, value: string) => { if (!state.held) throw new Error('unlocked key write'); properties[name] = value; } }) },
     console: { log() {}, error() {} }
   });
   context.initializeSheets_();

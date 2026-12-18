@@ -9,8 +9,9 @@ export type AppServer = typeof AppServerGlobals;
  */
 export type Loosened<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: { [I in keyof A]?: unknown }) => R : T[K] };
 
-// Script Properties default to empty, so the receipt writer (src/ReceiptService.ts) stays off in every test that does not set it.
-const EMPTY_PROPERTIES = { getScriptProperties: () => ({ getProperty: () => null }) };
+// User properties default to empty. Script Properties throw: the app never reads them (docs/design/hosted-app.md 2), and a
+// test that passes its own PropertiesService has no getScriptProperties at all.
+const EMPTY_PROPERTIES = { getUserProperties: () => ({ getProperty: () => null }), getScriptProperties: () => { throw new Error('Script Properties must not be read'); } };
 
 // The context is typed as the globals the scripts define together with the mocks passed in.
 function loadAppsScript<Globals = AppServer, Mocks extends object = {}>(files: string[], globals: Mocks = {} as Mocks): Globals & Mocks {

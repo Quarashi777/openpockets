@@ -21,7 +21,7 @@ function subject(email = 'owner@example.com') {
   const context = loadAppsScript(FILES.map(src), {
     SpreadsheetApp: { getActiveSpreadsheet: () => bound, openById: (id: string) => { assert.equal(id, 'data-id'); return data; } },
     Sheets: { Spreadsheets: { Values: { batchGet(id: string, options: { ranges: string[] }) { batchIds.push(id); return sheets.Spreadsheets.Values.batchGet(id, options); } } } },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (key: string) => (key === 'DATA_SPREADSHEET_ID' ? 'data-id' : null) }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (key: string) => (key === 'DATA_SPREADSHEET_ID' ? 'data-id' : null) }) },
     Session: { getActiveUser: () => ({ getEmail: () => activeEmail }) },
     Utilities: { formatDate: (_date: Date, _zone: string, pattern: string) => (pattern === 'yyyy-MM-dd' ? '2026-09-10' : '2026-09-10T12:00:00+07:00') }
   });

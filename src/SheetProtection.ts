@@ -10,7 +10,7 @@ const MASTER_PROTECTION_DESCRIPTION_ = 'Owners only (protectMasterSheets)';
 function protectionEmail_(value: unknown): string { return String(value || '').trim().toLowerCase(); }
 
 function logProtectionReport_<T>(name: string, report: T): T {
-  console.log(name + ' ' + JSON.stringify(report));
+  console.log(logSafe_(name + ' ' + JSON.stringify(report)));
   return report;
 }
 

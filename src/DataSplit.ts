@@ -84,8 +84,14 @@ function compareSpreadsheets_(source: GoogleAppsScript.Spreadsheet.Spreadsheet, 
   return { match: differences.length === 0, differences: differences, source: a, target: b };
 }
 
+// The split tools move the sheets of a bound spreadsheet; the hosted app (a standalone project) has none, and its runs log into
+// the deploying owner's project, so they stop before reading anything there.
+function requireBoundInstall_(): void {
+  if (!boundSpreadsheet_()) throw new Error('Only for an install bound to a spreadsheet');
+}
+
 function logSplitReport_<T>(name: string, report: T): T {
-  console.log(name + ' ' + JSON.stringify(report));
+  console.log(logSafe_(name + ' ' + JSON.stringify(report)));
   return report;
 }
 
@@ -109,6 +115,7 @@ function financeFolder_(): GoogleAppsScript.Drive.Folder {
 // Read only: what a sheet copy may not carry over or may break (formulas, validation, protection, named ranges).
 function inspectDataSpreadsheet(): ApiResponse<Record<string, unknown>> {
   return apiCall_(function () {
+    requireBoundInstall_();
     requireOwner_();
     const spreadsheet = dataSpreadsheet_();
     const sheets = spreadsheet.getSheets().map((sheet) => {
@@ -135,6 +142,7 @@ function inspectDataSpreadsheet(): ApiResponse<Record<string, unknown>> {
 // The copy carries the bound script too, so it must never be shared.
 function backupSpreadsheet(): ApiResponse<Record<string, unknown>> {
   return apiCall_(function () {
+    requireBoundInstall_();
     requireOwner_();
     return withSplitLock_(function () {
       const source = dataSpreadsheet_();
@@ -153,8 +161,9 @@ function backupSpreadsheet(): ApiResponse<Record<string, unknown>> {
 // STAGED_DATA_SPREADSHEET_ID, which the app does not read: the switch is switchToDataSpreadsheet (or setting DATA_SPREADSHEET_ID to it by hand).
 function copyToDataSpreadsheet(): ApiResponse<Record<string, unknown>> {
   return apiCall_(function () {
+    requireBoundInstall_();
     requireOwner_();
-    const properties = PropertiesService.getScriptProperties();
+    const properties = PropertiesService.getUserProperties();
     if (properties.getProperty('DATA_SPREADSHEET_ID')) throw new Error('DATA_SPREADSHEET_ID is already set');
     return withSplitLock_(function () {
       const source = SpreadsheetApp.getActiveSpreadsheet();
@@ -175,8 +184,9 @@ function copyToDataSpreadsheet(): ApiResponse<Record<string, unknown>> {
 // Read only: compares the bound spreadsheet with the data spreadsheet (DATA_SPREADSHEET_ID, else the staged copy).
 function compareDataSpreadsheet(): ApiResponse<Record<string, unknown>> {
   return apiCall_(function () {
+    requireBoundInstall_();
     requireOwner_();
-    const properties = PropertiesService.getScriptProperties();
+    const properties = PropertiesService.getUserProperties();
     const targetId = properties.getProperty('DATA_SPREADSHEET_ID') || properties.getProperty('STAGED_DATA_SPREADSHEET_ID');
     if (!targetId) throw new Error('No data spreadsheet to compare');
     const comparison = compareSpreadsheets_(SpreadsheetApp.getActiveSpreadsheet(), SpreadsheetApp.openById(targetId));
@@ -188,8 +198,9 @@ function compareDataSpreadsheet(): ApiResponse<Record<string, unknown>> {
 // staged id. On any difference nothing changes and the differences are reported. Run after stopping writes (docs/08).
 function switchToDataSpreadsheet(): ApiResponse<Record<string, unknown>> {
   return apiCall_(function () {
+    requireBoundInstall_();
     requireOwner_();
-    const properties = PropertiesService.getScriptProperties();
+    const properties = PropertiesService.getUserProperties();
     if (properties.getProperty('DATA_SPREADSHEET_ID')) throw new Error('DATA_SPREADSHEET_ID is already set');
     const stagedId = properties.getProperty('STAGED_DATA_SPREADSHEET_ID');
     if (!stagedId) throw new Error('No staged data spreadsheet: run copyToDataSpreadsheet first');

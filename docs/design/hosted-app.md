@@ -41,9 +41,11 @@ USER_ACCESSING なので、どの関数も開いた人の Google アカウント
 
 UserProperties の注意：同じ人が別のブラウザ・端末で開いても同じ値（Google アカウントとスクリプトごと）。スクリプトを消すと消える（Kim がプロジェクトを消すと全員のキーとつながりが消える＝8 章のリスク）。
 
-**DataSplit.ts（今の入れ方の分割の移行の道具）と、スプレッドシートに付いた形（getActiveSpreadsheet）を前提にした所**は、公開する形では動かない。dataSpreadsheet_ は「UserProperties の DATA_SPREADSHEET_ID が無ければ、データ無し（Start が要る）」にする。getActiveSpreadsheet に戻す道は無くす。上級者向けの入れ方の分割前の古い一式のために DataSplit を残すか、先に分割してもらうかは M4 の T4-1 で順番を決める。
+**DataSplit.ts（今の入れ方の分割の移行の道具）と、スプレッドシートに付いた形（getActiveSpreadsheet）を前提にした所**は、公開する形では動かない。dataSpreadsheet_ は「UserProperties の DATA_SPREADSHEET_ID が無ければ、データ無し（Start が要る）」にする。~~getActiveSpreadsheet に戻す道は無くす。~~（2026-12-18 変更：下の P9-M4 の決定のとおり、スプレッドシートに付いた形に限って残した）上級者向けの入れ方の分割前の古い一式のために DataSplit を残すか、先に分割してもらうかは M4 の T4-1 で順番を決める。
 
-**公開用のプロジェクトはスタンドアロン（スプレッドシートに付けない）にする。** スプレッドシートに付けると、createSplitLayout_ などの getActiveSpreadsheet が Kim のシートを指し、何かの拍子に使う人の実行がそこへ書き込む危険がある。
+**P9-M4 の決定（2026-12-18）：** UserProperties に ID が無いとき、スプレッドシートに付いた形（今の入れ方）に限り、付いた先のスプレッドシートを従来どおり使う（分割前の一式と DataSplit のため）。スタンドアロンでは getActiveSpreadsheet が null なのでこの道は通らず SETUP_REQUIRED になる。スクリプト プロパティはどちらでも読まない。書き込み口のコードは削除した。
+
+**公開用のプロジェクトはスタンドアロン（スプレッドシートに付けない）にする。** M7 の手順で、スタンドアロンであることを必ず確かめる。 スプレッドシートに付けると、createSplitLayout_ などの getActiveSpreadsheet が Kim のシートを指し、何かの拍子に使う人の実行がそこへ書き込む危険がある。
 
 ## 4. 開いたときの流れとメンバーのつながり
 

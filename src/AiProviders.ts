@@ -26,7 +26,9 @@ function aiBaseUrlError_(): AppError { return appError_('VALIDATION_ERROR', 'URL
 
 function aiConfigError_(): AppError { return appError_('CONFIG_ERROR', 'การตั้งค่า AI ไม่ถูกต้อง กรุณาตรวจสอบการตั้งค่า'); }
 
-function aiApiKey_(provider: string): string { return PropertiesService.getScriptProperties().getProperty(AI_KEY_PROPERTIES[provider]) || ''; }
+// Keys are the signed-in user's own (UserProperties): in the hosted app every user runs the same project, so a script property
+// would be one key shared by everyone. There is no fallback to Script Properties (docs/design/hosted-app.md 2-3).
+function aiApiKey_(provider: string): string { return PropertiesService.getUserProperties().getProperty(AI_KEY_PROPERTIES[provider]) || ''; }
 
 function aiProviderSummaries_(): AiProviderSummary[] {
   // Only the registration state and the last four characters ever leave the server.
@@ -56,7 +58,7 @@ function aiRegisterKey_(payload: { key: string; provider?: string; baseUrl?: str
     if (error && ['AI_REQUEST', 'AI_AUTH', 'AI_FORBIDDEN'].indexOf((error as AppError).code) >= 0) throw appError_('AI_KEY_INVALID', 'API key ไม่ถูกต้อง กรุณาตรวจสอบ API key');
     throw error;
   }
-  PropertiesService.getScriptProperties().setProperty(AI_KEY_PROPERTIES[provider], key);
+  PropertiesService.getUserProperties().setProperty(AI_KEY_PROPERTIES[provider], key);
   return { id: provider, label: aiProvider_(provider).label, registered: true, last4: key.slice(-4), detected: !!detected, baseUrl: baseUrl };
 }
 
@@ -112,7 +114,7 @@ function aiListModels_(providerId: string, refresh: boolean, candidateKey: strin
   const key = candidateKey || aiApiKey_(providerId);
   if (!key) throw appError_('AI_KEY_MISSING', 'ยังไม่ได้ลงทะเบียน API key ของผู้ให้บริการนี้');
   const baseUrl = aiRequestBaseUrl_(providerId, customBaseUrl);
-  const cache = CacheService.getScriptCache();
+  const cache = CacheService.getUserCache();
   const cacheKey = aiModelCacheKey_(providerId, key, baseUrl);
   if (!refresh) {
     const cached = cache.get(cacheKey);

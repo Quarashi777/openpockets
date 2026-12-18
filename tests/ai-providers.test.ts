@@ -55,8 +55,8 @@ function subject(options: SubjectOptions = {}) {
       computeDigest: (_algorithm: string, value: string) => [...crypto.createHash('sha256').update(value).digest()].map((byte) => (byte > 127 ? byte - 256 : byte))
     },
     LockService: { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; } }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (name: string) => (Object.prototype.hasOwnProperty.call(properties, name) ? properties[name] : null), setProperty: (name: string, value: string) => { if (!held) throw new Error('unlocked key write'); properties[name] = value; } }) },
-    CacheService: { getScriptCache: () => ({ get: (key: string) => cache.get(key) || null, put: (key: string, value: string, seconds: number) => cache.set(key, value) && options.onPut && options.onPut(key, value, seconds) }) },
+    PropertiesService: { getUserProperties: () => ({ getProperty: (name: string) => (Object.prototype.hasOwnProperty.call(properties, name) ? properties[name] : null), setProperty: (name: string, value: string) => { if (!held) throw new Error('unlocked key write'); properties[name] = value; } }) },
+    CacheService: { getUserCache: () => ({ get: (key: string) => cache.get(key) || null, put: (key: string, value: string, seconds: number) => cache.set(key, value) && options.onPut && options.onPut(key, value, seconds) }) },
     UrlFetchApp: {
       fetch: (url: string, request: FetchRequest) => {
         requests.push({ url, request });
