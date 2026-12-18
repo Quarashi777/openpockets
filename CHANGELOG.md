@@ -8,6 +8,12 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+### Added
+- English setup guide `docs/setup.md`: setting up (from a release zip or with clasp), updating, and troubleshooting
+
+### Changed
+- README (English, Japanese, Thai): the screens are in English, Thai and Japanese, the receipt AI works with several providers, and a link to the setup guide. docs/08 uses the English screen names and explains installing from a release zip
+
 ## [0.5.1] - 2026-12-18
 
 ### Fixed

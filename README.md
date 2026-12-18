@@ -14,6 +14,10 @@ An app that records and visualizes the income and expenses of a household and sm
 
 Download a release and read its notes on the [Releases](https://github.com/Quarashi777/openpockets/releases) page; changes are listed in [CHANGELOG.md](CHANGELOG.md). Versions before 1.0.0 are pre-releases and may change in incompatible ways.
 
+## Getting started
+
+Follow [docs/setup.md](docs/setup.md): setting up, updating, and troubleshooting, in English. You need a Google account; an API key for the receipt AI is optional. The more detailed Japanese guide is [docs/08-setup-guide.md](docs/08-setup-guide.md).
+
 ## Concept (must-haves)
 
 - Easy to use, easy to read, understandable at a glance, and low effort
@@ -33,14 +37,14 @@ Download a release and read its notes on the [Releases](https://github.com/Quara
 | Receipt image storage | Google Drive folder (`Finance/receipts`) |
 | Server | Google Apps Script (bound to a separate app spreadsheet that is shared with nobody) |
 | Screens | Apps Script web app (HtmlService / responsive) |
-| Receipt AI categorization | Anthropic Claude API (Vision) |
+| Receipt AI categorization | An image-capable model from the provider you choose: Anthropic, Google Gemini, OpenAI, xAI, OpenRouter, or an OpenAI-compatible URL |
 | Sign-in | Google account (web app access control) |
 
-## Language rules
+## Languages
 
-- App UI text, category names, and recorded data: **Thai**
-- Places where something other than Thai is needed (code identifiers, comments, documentation): **English**
-- Development discussions and design documents: **Japanese**
+- App screens: **English**, **Thai** and **Japanese**. The owner chooses one for everyone in Settings → General → Language. A new install starts in English
+- Names you type (accounts, categories, shops) are not translated. Accounts and categories have a Thai and an English name
+- Code identifiers and comments: English. Design documents (`docs/01`–`docs/25`): Japanese. README and the setup guide: English, with Japanese and Thai READMEs
 
 ## Add to your phone's home screen
 
@@ -97,6 +101,7 @@ Edit files that contain Japanese or Thai only in ways that read and write UTF-8 
 
 | File | Contents |
 |---|---|
+| [docs/setup.md](docs/setup.md) | Setup, updating and troubleshooting (English) |
 | [docs/01-requirements.md](docs/01-requirements.md) (Japanese only) | Confirmed specification, scope, and out of scope |
 | [docs/02-architecture.md](docs/02-architecture.md) (Japanese only) | System architecture and data flow |
 | [docs/03-data-model.md](docs/03-data-model.md) (Japanese only) | Spreadsheet schema and initial data |
