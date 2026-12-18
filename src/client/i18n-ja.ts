@@ -269,6 +269,7 @@ var I18N_JA: I18nDictionary = {
   'settings.aiKeyPaste': '新しい API key を貼り付け',
   'settings.aiRefreshModels': 'モデルの一覧を更新',
   'common.close': '閉じる',
+  'common.uncategorized': 'カテゴリなし',
   'receipt.prevPhoto': '前の写真',
   'receipt.nextPhoto': '次の写真',
   'nav.main': 'メインメニュー',

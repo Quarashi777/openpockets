@@ -69,7 +69,7 @@ function buildCategoryChartData(rows: Dashboard["byCategory"], showBusiness: boo
   rows.forEach(function (item) {
     const amount = Number(item.amount);
     if (String(item.nameTh).replace(/\s+/g, '') === OTHER_CATEGORY_LABEL) { other += amount; return; }
-    const label = (showBusiness ? localName(item.businessNameTh, item.businessNameEn) + ' · ' : '') + localName(item.nameTh, item.nameEn);
+    const label = (showBusiness ? localName(item.businessNameTh, item.businessNameEn) + ' · ' : '') + categoryName(item.nameTh, item.nameEn);
     if (byLabel[label]) byLabel[label].amount += amount;
     else { byLabel[label] = { label: label, amount: amount }; groups.push(byLabel[label]); }
   });

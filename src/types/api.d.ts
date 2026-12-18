@@ -144,6 +144,7 @@ interface ProfitLossParams {
 
 interface ProfitLossRow {
   categoryId: string;
+  /** '' (with categoryId '' and empty names) is the uncategorized row: amounts outside the master, one per column (#96). */
   businessId: string;
   nameTh: string;
   nameEn?: string;

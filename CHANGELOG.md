@@ -8,6 +8,9 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+- Summary (and the per-business cards): amounts whose category is not in the master or belongs to another business are now shown as one "Uncategorized" row (Thai ไม่ระบุหมวดหมู่, Japanese カテゴリなし) at the end of income and of expenses, so each column adds up to its total. Months without such amounts show no extra row. The home category chart shows the same label for a category without a name
+
 ## [0.5.0] - 2026-12-17
 
 **Existing installs keep the Thai screens.** An install without a `language` row in the `settings` sheet shows Thai, as before. To change the language, the owner opens Settings (gear) → ทั่วไป (General) → ภาษา (Language), chooses English, ไทย or 日本語 and presses บันทึก (Save). It applies to everyone. No `runEnsureSchema` is needed.
