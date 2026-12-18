@@ -178,23 +178,96 @@ function startOpenPockets(payload: StartPayload): ApiResponse<{ created: boolean
     const currency = String(payload && payload.currency || '');
     const language = String(payload && payload.language || '');
     if (!Object.prototype.hasOwnProperty.call(GENERAL_CURRENCIES, currency) || APP_LANGUAGES.indexOf(language) < 0) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
-    const created = withMasterLock_(function () {
+    // Start makes or finishes only the runner's own data, so the runner's own lock is enough to keep two presses (two tabs)
+    // from making two; other users' Start does not wait for it (the master lock is shared by everyone).
+    const created = withUserLock_(function () {
       return prepareOwnData_({ currency: currency, language: language }, function (users) { requireUser_(users); return false; });
     });
     return { created: created };
   });
 }
 
-// What the welcome screen shows: the currencies, and how many "OpenPockets data" spreadsheets someone else shared with
-// this user (the M6 confirmation screen will offer to join one; for now the screen only says one was found).
-function getWelcome(): ApiResponse<{ currencies: { code: string; symbol: string; name: string }[]; sharedCount: number }> {
+// A household for the screens: who owns it and when it was made, never anything read from inside it but the users check.
+function householdSummaries_(): HouseholdSummary[] {
+  const current = String(PropertiesService.getUserProperties().getProperty('DATA_SPREADSHEET_ID') || '').trim();
+  return householdCandidates_().map((item) => ({ id: item.id, ownerEmail: item.ownerEmail, createdAt: item.createdAt, mine: item.mine, current: item.id === current }));
+}
+
+// What the welcome screen shows: the currencies, the signed-in email (to give to a household's owner) and the households
+// shared with this user that list them. Joining one is always the user's own choice (joinHousehold): one that someone
+// shares and lists the user in could be a trap, so none is connected on its own (docs/design/hosted-app.md 4).
+function getWelcome(): ApiResponse<WelcomeData> {
   return apiCall_(function () {
-    return { currencies: generalCurrencyOptions_(), sharedCount: dataSpreadsheetCandidates_().sharedCount };
+    return { currencies: generalCurrencyOptions_(), email: signedInEmail_(), households: householdSummaries_().filter((item) => !item.mine) };
   });
+}
+
+// Connects the signed-in user to a household they chose on the welcome screen or in My account. Only a candidate
+// (an "OpenPockets data" in their Drive that lists them as an active user) can be chosen; any other id is refused.
+function joinHousehold(payload: IdPayload): ApiResponse<{ id: string }> {
+  return apiCall_(function () {
+    const id = String(payload && payload.id || '').trim();
+    const chosen = id ? householdCandidates_().filter((item) => item.id === id)[0] : null;
+    if (!chosen) throw appError_('NOT_FOUND', 'ไม่พบข้อมูลนี้');
+    PropertiesService.getUserProperties().setProperty('DATA_SPREADSHEET_ID', chosen.id);
+    dataSpreadsheetCache_ = chosen.spreadsheet;
+    return { id: chosen.id };
+  });
+}
+
+// My account (every user): the households to switch to, and the user's own key for the AI the owner chose. The key
+// itself never leaves the server; only whether there is one and its last four characters.
+function getMyAccount(): ApiResponse<MyAccount> {
+  return apiCall_(function () {
+    requireUser_();
+    const settings = readAll_('settings').reduce((result: SettingsMap, item) => { result[item.key] = item.value; return result; }, {});
+    const provider = aiSettingsFromRows_(settings).provider;
+    const summary = aiProviderSummaries_().filter((item) => item.id === provider)[0];
+    return { email: signedInEmail_(), households: householdSummaries_(), ai: summary ? { provider: summary.id, label: summary.label, registered: summary.registered, last4: summary.last4 } : null };
+  });
+}
+
+// A user's own key for the AI the owner chose (members cannot choose it). A key that plainly belongs to another provider is refused.
+function registerMyAiKey(payload: { key: string }): ApiResponse<AiKeyRegistration> {
+  return apiCall_(function () {
+    requireUser_();
+    const config = aiSettingsFromRows_(readAll_('settings').reduce((result: SettingsMap, item) => { result[item.key] = item.value; return result; }, {}));
+    const key = String(payload && payload.key || '').trim();
+    const detected = config.provider === 'custom' ? '' : aiDetectProvider_(key);
+    if (detected && detected !== config.provider) throw appError_('AI_KEY_OTHER_PROVIDER', 'API key นี้เป็นของผู้ให้บริการอื่น กรุณาใช้ API key ของผู้ให้บริการที่เจ้าของเลือก');
+    return aiRegisterKey_({ key: key, provider: config.provider, baseUrl: config.provider === 'custom' ? config.baseUrl : '' });
+  });
+}
+
+// A member taken off this household (inactive or no longer listed) keeps the stored id until here: forget it, so the
+// next screen is the welcome screen with the households they are still in. Only an id that opened and whose users sheet
+// has rows is forgotten; nothing is forgotten on a passing error.
+function forgetRemovedHousehold_(): boolean {
+  try { return forgetRemovedHouseholdNow_(); } catch (error) { return false; }
+}
+
+function forgetRemovedHouseholdNow_(): boolean {
+  const properties = PropertiesService.getUserProperties();
+  const id = String(properties.getProperty('DATA_SPREADSHEET_ID') || '').trim();
+  if (!id || !dataSpreadsheetCache_ || dataSpreadsheetCache_.getId() !== id) return false;
+  if (!dataSpreadsheetCache_.getSheetByName('users') || dataSpreadsheetCache_.getSheetByName('users')!.getLastRow() < 2) return false;
+  if (isActiveUserOf_(dataSpreadsheetCache_, signedInEmail_(), '')) return false;
+  properties.deleteProperty('DATA_SPREADSHEET_ID');
+  dataSpreadsheetCache_ = null;
+  return true;
 }
 
 function getBootstrap(params?: BootstrapParams): ApiResponse<Bootstrap> {
   return apiCall_(function () {
+    try { return bootstrapOf_(params); } catch (error) {
+      if (error && (error as AppError).code === 'UNAUTHORIZED' && forgetRemovedHousehold_()) throw appError_('SETUP_REQUIRED', 'ยังไม่ได้ตั้งค่าระบบ กรุณาให้เจ้าของรัน setupOpenPockets ในตัวแก้ไข Apps Script ก่อน');
+      throw error;
+    }
+  });
+}
+
+function bootstrapOf_(params?: BootstrapParams): Bootstrap {
+  {
     const wanted = params && params.dashboard;
     if (wanted) {
       // The first home data comes from the same batchGet, saving the client a second call (about 1.5-2 s) before the numbers show.
@@ -212,7 +285,7 @@ function getBootstrap(params?: BootstrapParams): ApiResponse<Bootstrap> {
     }
     // One batchGet for the four sheets: reading them one by one took about 3 s before the first screen.
     return bootstrapFromContext_(readDashboardBatch_(['users', 'businesses', 'categories', 'settings'], requireUser_));
-  });
+  }
 }
 
 function bootstrapFromContext_(context: DashboardContext): Bootstrap {
@@ -256,6 +329,12 @@ function createBusiness(payload: CreateBusinessPayload): ApiResponse<{ id: strin
     } catch (error) { if (folder) folder.setTrashed(true); throw error; }
     finally { lock.releaseLock(); }
   });
+}
+
+function withUserLock_<T>(operation: () => T): T {
+  const lock = LockService.getUserLock();
+  lock.waitLock(30000);
+  try { return operation(); } finally { lock.releaseLock(); }
 }
 
 function withMasterLock_<T>(operation: () => T): T {
@@ -342,10 +421,41 @@ function archiveCategory(payload: IdPayload): ApiResponse<{ id: string }> {
 
 function normalizeEmail_(value: unknown): string { return String(value || '').trim().toLowerCase(); }
 
-function createUser(payload: CreateUserPayload): ApiResponse<{ email: string }> {
-  return apiCall_(function(){requireOwner_();payload=payload||{} as CreateUserPayload;const email=normalizeEmail_(payload.email);const displayName=String(payload.displayName||'').trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!displayName||['owner','member'].indexOf(payload.role)<0)throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{if(readAll_('users').some((item)=>normalizeEmail_(item.email)===email))throw appError_('CONFLICT','ผู้ใช้นี้มีอยู่แล้ว');appendRow_('users',{email:email,displayName:displayName,role:payload.role,active:true,createdAt:Utilities.formatDate(new Date(),appTimezone_(),"yyyy-MM-dd'T'HH:mm:ssXXX")});return{email:email};}finally{lock.releaseLock();}});
+// A user added in Users gets edit access to the household's data spreadsheet and its receipts folder, so the same app
+// link opens it for them (docs/design/hosted-app.md 4). Only those two are shared, not the folder around them: an
+// install's data may sit in a folder (or My Drive) that holds other files. A bound install (its spreadsheet holds the
+// code too) is shared by hand as before. false when it was not shared; the user row stays either way.
+function shareHouseholdWith_(email: string): boolean {
+  try {
+    const data = dataSpreadsheet_();
+    const bound = boundSpreadsheet_();
+    if (bound && bound.getId() === data.getId()) return false;
+    DriveApp.getFileById(data.getId()).addEditor(email);
+    const folderRow = readAll_('settings').filter((item) => item.key === 'drive_root_folder_id')[0];
+    const folderId = folderRow ? String(folderRow.value || '').trim() : '';
+    if (folderId) DriveApp.getFolderById(folderId).addEditor(email);
+    return true;
+  } catch (error) {
+    console.error(logSafe_('shareHouseholdWith_ failed: ' + String(error && (error as Error).message || error)));
+    return false;
+  }
 }
 
-function updateUser(payload: UpdateUserPayload): ApiResponse<{ email: string }> {
-  return apiCall_(function(){requireOwner_();payload=payload||{} as UpdateUserPayload;const email=normalizeEmail_(payload.email);const patch=payload.patch||{};const keys=Object.keys(patch);if(!email||keys.length===0||keys.some((key)=>['role','active'].indexOf(key)<0)||(Object.prototype.hasOwnProperty.call(patch,'role')&&['owner','member'].indexOf(patch.role!)<0)||(Object.prototype.hasOwnProperty.call(patch,'active')&&typeof patch.active!=='boolean'))throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{const user=findById_('users',email);if(!user)throw appError_('NOT_FOUND','ไม่พบผู้ใช้นี้');const remainsOwner=(patch.role===undefined?user.role:patch.role)==='owner'&&(patch.active===undefined?isTrue_(user.active):patch.active);if(user.role==='owner'&&isTrue_(user.active)&&!remainsOwner){const activeOwners=readAll_('users').filter((item)=>item.role==='owner'&&isTrue_(item.active));if(activeOwners.length<=1)throw appError_('LAST_OWNER','ต้องมีเจ้าของที่ใช้งานอย่างน้อยหนึ่งคน');}updateRow_('users',email,patch);return{email:email};}finally{lock.releaseLock();}});
+// The link to send to a new user: this web app's own URL ('' outside a web app, as in the editor).
+function appUrl_(): string {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (error) { return ''; }
+}
+
+// Owners changed in Users: only the active owners may edit the master sheets (Issue #17), so the protection follows.
+// A failure leaves the user change in place and is logged; protectMasterSheets can be run by hand.
+function reprotectMasterSheets_(): void {
+  try { applyMasterSheetProtection_('users reprotectMasterSheets'); } catch (error) { console.error(logSafe_('reprotectMasterSheets_ failed: ' + String(error && (error as Error).message || error))); }
+}
+
+function createUser(payload: CreateUserPayload): ApiResponse<UserSaved> {
+  return apiCall_(function(){requireOwner_();payload=payload||{} as CreateUserPayload;const email=normalizeEmail_(payload.email);const displayName=String(payload.displayName||'').trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!displayName||['owner','member'].indexOf(payload.role)<0)throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{if(readAll_('users').some((item)=>normalizeEmail_(item.email)===email))throw appError_('CONFLICT','ผู้ใช้นี้มีอยู่แล้ว');appendRow_('users',{email:email,displayName:displayName,role:payload.role,active:true,createdAt:Utilities.formatDate(new Date(),appTimezone_(),"yyyy-MM-dd'T'HH:mm:ssXXX")});const shared=shareHouseholdWith_(email);if(payload.role==='owner')reprotectMasterSheets_();return{email:email,shared:shared,appUrl:appUrl_()};}finally{lock.releaseLock();}});
+}
+
+function updateUser(payload: UpdateUserPayload): ApiResponse<UserSaved> {
+  return apiCall_(function(){requireOwner_();payload=payload||{} as UpdateUserPayload;const email=normalizeEmail_(payload.email);const patch=payload.patch||{};const keys=Object.keys(patch);if(!email||keys.length===0||keys.some((key)=>['role','active'].indexOf(key)<0)||(Object.prototype.hasOwnProperty.call(patch,'role')&&['owner','member'].indexOf(patch.role!)<0)||(Object.prototype.hasOwnProperty.call(patch,'active')&&typeof patch.active!=='boolean'))throw appError_('VALIDATION_ERROR','ข้อมูลผู้ใช้ไม่ถูกต้อง');const lock=LockService.getScriptLock();lock.waitLock(30000);try{const user=findById_('users',email);if(!user)throw appError_('NOT_FOUND','ไม่พบผู้ใช้นี้');const remainsOwner=(patch.role===undefined?user.role:patch.role)==='owner'&&(patch.active===undefined?isTrue_(user.active):patch.active);if(user.role==='owner'&&isTrue_(user.active)&&!remainsOwner){const activeOwners=readAll_('users').filter((item)=>item.role==='owner'&&isTrue_(item.active));if(activeOwners.length<=1)throw appError_('LAST_OWNER','ต้องมีเจ้าของที่ใช้งานอย่างน้อยหนึ่งคน');}updateRow_('users',email,patch);if(user.role==='owner'||patch.role==='owner')reprotectMasterSheets_();return{email:email,unshareHint:patch.active===false};}finally{lock.releaseLock();}});
 }

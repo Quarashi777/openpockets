@@ -230,7 +230,7 @@ test('analyzeReceipt with Gemini rejects a MAX_TOKENS response', () => {
 test('AI key problems tell the owner to fix the key in settings and tell members to enter data and contact the owner', () => {
   for (const [options, code, owner, member] of [
     [{ status: 401 }, 'AI_AUTH', 'API key ของ AI ใช้ไม่ได้ กรุณาลงทะเบียน API key ใหม่ในการตั้งค่า', 'AI ใช้งานไม่ได้ชั่วคราว กรุณาแจ้งเจ้าของระบบ'],
-    [{ noKey: true }, 'AI_KEY_MISSING', 'ยังไม่ได้ลงทะเบียน API key กรุณาลงทะเบียนในการตั้งค่า AI', 'AI ยังไม่พร้อมใช้งาน กรุณากรอกข้อมูลเองและแจ้งเจ้าของระบบ']
+    [{ noKey: true }, 'AI_KEY_MISSING', 'ยังไม่ได้ลงทะเบียน API key ของคุณ กรุณาใส่ API key ของคุณเองใน บัญชีของฉัน', 'AI ยังไม่พร้อมใช้งาน กรุณากรอกข้อมูลเองและแจ้งเจ้าของระบบ']
   ] as [AnalysisOptions, string, string, string][]) {
     for (const [email, message] of [['owner@example.com', owner], ['member@example.com', member]] as [string, string][]) {
       const result = subject({ error: { type: 'authentication_error' } }, { ...options, email }).context.analyzeReceipt({ base64: 'abc', mimeType: 'image/jpeg', businessId: 'household' });
