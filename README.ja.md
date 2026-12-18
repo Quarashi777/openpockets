@@ -14,6 +14,10 @@
 
 リリースのダウンロードとリリースノートは [Releases](https://github.com/Quarashi777/openpockets/releases) のページにあります。変更の一覧は [CHANGELOG.md](CHANGELOG.md)（英語）です。1.0.0 より前は正式版の前で、互換性のない変更が入ることがあります。
 
+## 使い始める
+
+詳しい手順は [docs/08-setup-guide.md](docs/08-setup-guide.md)（日本語）にあります。英語の短い手順（セットアップ・更新・よくある問題）は [docs/setup.md](docs/setup.md) です。Google アカウントが要ります。レシート AI の API キーは任意です。
+
 ## コンセプト（絶対条件）
 
 - 使いやすく、見やすく、ぱっと見ですぐ理解できる、手間がかからない
@@ -33,14 +37,14 @@
 | レシート画像保管 | Google Drive フォルダ（`Finance/receipts`） |
 | サーバー | Google Apps Script（誰とも共有しない別のアプリ用スプレッドシートにバインド） |
 | 画面 | Apps Script Web アプリ（HtmlService / レスポンシブ） |
-| レシートAI分類 | Anthropic Claude API（Vision） |
+| レシートAI分類 | 選んだ接続先の画像を読めるモデル（Anthropic、Google Gemini、OpenAI、xAI、OpenRouter、OpenAI 互換の URL） |
 | ログイン | Googleアカウント（Web アプリのアクセス制御） |
 
-## 言語ルール
+## 言語
 
-- アプリのUI文言・カテゴリ名・記録データ：**タイ語**
-- タイ語以外が必要な箇所（コード内の識別子、コメント、ドキュメント）：**英語**
-- 開発時のやり取り・設計ドキュメント：**日本語**
+- アプリの画面：**英語**・**タイ語**・**日本語**。オーナーが 設定 → General（一般）→ Language（言語）で全員の言語を選ぶ。新しく使い始めると英語
+- 利用者が付けた名前（帳簿・カテゴリ・店）は翻訳されない。帳簿とカテゴリにはタイ語名と英語名がある
+- コードの識別子・コメント：英語。設計ドキュメント（`docs/01`〜`docs/25`）：日本語。README とセットアップ手順：英語（日本語・タイ語の README あり）
 
 ## スマホのホーム画面に追加する
 
@@ -104,6 +108,7 @@ GitHub Pages に、ロゴのアイコン付きの入口ページ（ランチャ�
 | [docs/05-apps-script-api.md](docs/05-apps-script-api.md) | サーバー関数のAPI仕様 |
 | [docs/06-receipt-ai.md](docs/06-receipt-ai.md) | レシートAI分類の仕様とプロンプト |
 | [docs/07-implementation-plan.md](docs/07-implementation-plan.md) | 実装手順と各ステップの検証条件 |
-| [docs/08-setup-guide.md](docs/08-setup-guide.md) | 初回セットアップ手順 |
+| [docs/08-setup-guide.md](docs/08-setup-guide.md) | 初回セットアップ・更新の手順 |
+| [docs/setup.md](docs/setup.md) | セットアップ・更新・よくある問題（英語） |
 | [docs/09-receipt-line-items-design.md](docs/09-receipt-line-items-design.md) | 商品明細、保存整合性、複数簿帳レシートの拡張設計 |
 | [docs/10-receipt-line-items-implementation-plan.md](docs/10-receipt-line-items-implementation-plan.md) | 商品明細・保存後導線の実装計画 |
