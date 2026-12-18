@@ -71,88 +71,126 @@ function runEnsureSchema(): ApiResponse<Record<string, never>> {
   });
 }
 
-// Connects the runner to a data spreadsheet in DATA_SPREADSHEET_ID (their user property), or makes one. Returns the new
-// receipts folder id, or '' when nothing was made: the property already opens, the runner already has their own
-// "OpenPockets data" in which they are an active owner (it is connected instead of making a second one: an install from
-// before the user properties, or a setup stopped part way), or the bound spreadsheet holds the app's sheets (before the split).
-// A spreadsheet shared by someone else is never connected here (docs/design/hosted-app.md 4).
-function createSplitLayout_(): string {
-  const properties = PropertiesService.getUserProperties();
-  const current = String(properties.getProperty('DATA_SPREADSHEET_ID') || '').trim();
-  if (current) {
-    try { dataSpreadsheetCache_ = SpreadsheetApp.openById(current); return ''; } catch (error) { properties.deleteProperty('DATA_SPREADSHEET_ID'); }
-  }
-  const bound = boundSpreadsheet_();
-  if (bound && (Object.keys(SHEET_SCHEMAS) as SheetName[]).some((name) => bound.getSheetByName(name))) return '';
-  const own = ownDataSpreadsheets_();
-  if (own.length > 1) throw new Error('More than one OpenPockets data spreadsheet of yours lists you as an owner; keep one (trash or rename the others) and run again');
-  if (own.length === 1) {
-    properties.setProperty('DATA_SPREADSHEET_ID', own[0].getId());
-    dataSpreadsheetCache_ = own[0];
-    return '';
-  }
-  const finance = DriveApp.getRootFolder().createFolder('Finance');
-  const receipts = finance.createFolder('receipts');
+// The default first sheet of a new data spreadsheet is renamed to this and removed once the app's sheets exist.
+const PLACEHOLDER_SHEET_NAME_ = '__openpockets_placeholder__';
+
+// The receipts folder createOwnDataSpreadsheet_ made in this execution ('' when none).
+let receiptsFolderMadeNow_ = '';
+
+// Makes Finance, Finance/receipts and "OpenPockets data" in the runner's My Drive and remembers the spreadsheet in their
+// DATA_SPREADSHEET_ID user property at once, so a run stopped part way comes back to it (findDataSpreadsheet_).
+function createOwnDataSpreadsheet_(): GoogleAppsScript.Spreadsheet.Spreadsheet {
   const data = SpreadsheetApp.create(DATA_SPREADSHEET_NAME_);
+  const first = data.getSheets()[0];
+  if (first) first.setName(PLACEHOLDER_SHEET_NAME_);
+  PropertiesService.getUserProperties().setProperty('DATA_SPREADSHEET_ID', data.getId());
+  const finance = DriveApp.getRootFolder().createFolder('Finance');
+  receiptsFolderMadeNow_ = finance.createFolder('receipts').getId();
   DriveApp.getFileById(data.getId()).moveTo(finance);
-  // Saved before the sheets are made, so a setup stopped part way comes back to this spreadsheet.
-  properties.setProperty('DATA_SPREADSHEET_ID', data.getId());
+  return data;
+}
+
+// drive_root_folder_id: the receipts folder next to the data spreadsheet (Finance/receipts), made if a run stopped before it.
+// Only for a spreadsheet the runner made with createOwnDataSpreadsheet_; an existing install keeps its setting.
+function ensureReceiptsFolderSetting_(data: GoogleAppsScript.Spreadsheet.Spreadsheet): void {
+  if (String((readAll_('settings').find((item) => item.key === 'drive_root_folder_id') || {} as Partial<SettingRow>).value || '').trim()) return;
+  const file = DriveApp.getFileById(data.getId());
+  const parents = file.getParents();
+  const root = DriveApp.getRootFolder();
+  let finance = parents.hasNext() ? parents.next() : root;
+  // Stopped before the move into Finance: make Finance now and move the spreadsheet in.
+  if (finance.getId() === root.getId()) { finance = root.createFolder('Finance'); file.moveTo(finance); }
+  const receipts = finance.getFoldersByName('receipts');
+  upsertSetting_('drive_root_folder_id', (receipts.hasNext() ? receipts.next() : finance.createFolder('receipts')).getId());
+}
+
+function removePlaceholderSheet_(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): void {
+  const placeholder = spreadsheet.getSheetByName(PLACEHOLDER_SHEET_NAME_);
+  if (placeholder && spreadsheet.getSheets().length > 1) spreadsheet.deleteSheet(placeholder);
+}
+
+// Whether the signed-in user is the Drive owner of the spreadsheet. A bound install's own spreadsheet counts as theirs
+// (an install from before the split keeps working as it did).
+function ownsInDrive_(spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet): boolean {
+  const bound = boundSpreadsheet_();
+  if (bound && bound.getId() === spreadsheet.getId()) return true;
+  try {
+    const owner = DriveApp.getFileById(spreadsheet.getId()).getOwner();
+    return !!owner && String(owner.getEmail() || '').trim().toLowerCase() === signedInEmail_();
+  } catch (error) { return false; }
+}
+
+// The setup both entry points share, under the master lock. The runner's data comes from findDataSpreadsheet_ (their own
+// only), else a new one is made. A first run (no users yet) makes the runner the owner, protects the master sheets and
+// writes the language and the currency chosen. Running it again changes nothing. Returns true when this run made the
+// first owner (new data, or data left without users by a run stopped part way).
+function prepareOwnData_(choices: { currency?: string; language?: string }, existingUsers: (users: UserRow[]) => boolean): boolean {
+  const existing = findDataSpreadsheet_();
+  const data = existing || createOwnDataSpreadsheet_();
+  const made = !existing || !hasAppSheets_(data) || data.getSheetByName(PLACEHOLDER_SHEET_NAME_) !== null;
   dataSpreadsheetCache_ = data;
-  return receipts.getId();
-}
-
-// The runner's own (Drive owner) "OpenPockets data" spreadsheets whose users sheet has them as an active owner.
-function ownDataSpreadsheets_(): GoogleAppsScript.Spreadsheet.Spreadsheet[] {
-  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-  const found: GoogleAppsScript.Spreadsheet.Spreadsheet[] = [];
-  if (!email) return found;
-  const files = DriveApp.getFilesByName(DATA_SPREADSHEET_NAME_);
-  while (files.hasNext()) {
-    const file = files.next();
-    if (file.isTrashed() || file.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
-    const owner = file.getOwner();
-    if (!owner || String(owner.getEmail() || '').trim().toLowerCase() !== email) continue;
-    try {
-      const spreadsheet = SpreadsheetApp.openById(file.getId());
-      const users = spreadsheet.getSheetByName('users');
-      if (!users || users.getLastRow() < 2) continue;
-      const values = users.getRange(1, 1, users.getLastRow(), users.getLastColumn()).getValues();
-      const headers = values[0].map(String);
-      const at = (name: string) => headers.indexOf(name);
-      if (values.slice(1).some((row) => String(row[at('email')]).trim().toLowerCase() === email && String(row[at('role')]) === 'owner' && isTrue_(row[at('active')]))) found.push(spreadsheet);
-    } catch (error) { /* unreadable: not a candidate */ }
+  const users = data.getSheetByName('users') ? readAll_('users') : [];
+  // Data without users becomes the runner's only if the runner owns it in Drive: an id that points at someone else's
+  // unfinished data (M6 stores ids of shared data) must not make the runner its owner.
+  if (!users.length && existing && !ownsInDrive_(data)) throw appError_('UNAUTHORIZED', 'ไม่มีสิทธิ์เข้าใช้งาน');
+  // With users already there the callback checks the runner and says whether to go on (setup brings the sheets up to date).
+  if (users.length && !existingUsers(users)) return false;
+  initializeSheets_();
+  removePlaceholderSheet_(data);
+  if (made && !users.length) {
+    if (receiptsFolderMadeNow_) upsertSetting_('drive_root_folder_id', receiptsFolderMadeNow_);
+    else ensureReceiptsFolderSetting_(data);
   }
-  return found;
+  if (!users.length && !readAll_('users').length) {
+    const email = signedInEmail_();
+    if (!email) throw new Error('Unable to identify active user');
+    appendRow_('users', { email: email, displayName: email, role: 'owner', active: true, createdAt: Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX") });
+  }
+  if (users.length) return false;
+  // A new install (no users before this run): only the first owner may edit the master sheets (Issue #17).
+  // Existing users run protectMasterSheets by hand once, so a second run here changes no protection.
+  applyMasterSheetProtection_('setupOpenPockets protectMasterSheets');
+  // A new install starts in the chosen language, English by default (docs/23 23.13). An install without the language row
+  // reads as Thai, as before.
+  if (!readAll_('settings').some((row) => row.key === 'language')) saveAppLanguage_(choices.language || 'en');
+  if (choices.currency) upsertSetting_('currency', choices.currency);
+  return true;
 }
 
-// First setup, run from the editor (names ending in _ are not listed in its run menu). A new install gets the split layout
-// (createSplitLayout_) and the sheets with the runner as the owner; running it again changes nothing. Being public it is
-// also callable from google.script.run, so once an users sheet has rows only an active owner may run it; an empty users
-// sheet takes the runner as the first owner.
+// First setup, run from the editor (names ending in _ are not listed in its run menu) for an install of your own. Same
+// as Start (startOpenPockets) without the choices. Being public it is also callable from google.script.run, so once an
+// users sheet has rows only an active owner may run it; an empty users sheet takes the runner as the first owner.
 function setupOpenPockets(): ApiResponse<Record<string, never>> {
   const result = apiCall_(function () {
-    withMasterLock_(function () {
-      const receiptsFolderId = createSplitLayout_();
-      const users = dataSpreadsheet_().getSheetByName('users') ? readAll_('users') : [];
-      if (users.length) requireOwner_();
-      initializeSheets_();
-      if (receiptsFolderId) upsertSetting_('drive_root_folder_id', receiptsFolderId);
-      if (!readAll_('users').length) {
-        const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-        if (!email) throw new Error('Unable to identify active user');
-        appendRow_('users', { email: email, displayName: email, role: 'owner', active: true, createdAt: Utilities.formatDate(new Date(), appTimezone_(), "yyyy-MM-dd'T'HH:mm:ssXXX") });
-      }
-      // A new install (no users before this run): only the first owner may edit the master sheets (Issue #17).
-      // Existing users run protectMasterSheets by hand once, so a second run here changes no protection.
-      if (!users.length) applyMasterSheetProtection_('setupOpenPockets protectMasterSheets');
-      // A new install starts in English (docs/23 23.13). An install without the language row reads as Thai, as before.
-      if (!users.length && !readAll_('settings').some((row) => row.key === 'language')) saveAppLanguage_('en');
-    });
+    withMasterLock_(function () { prepareOwnData_({}, function (users) { requireOwner_(users); return true; }); });
     return {};
   });
   // The editor shows this in its execution log.
   console.log(JSON.stringify(result));
   return result;
+}
+
+// The welcome screen's Start (docs/design/hosted-app.md 5): makes the signed-in user's own data with the currency and
+// the language chosen, or does nothing when they already have data (a second press, another tab). The lock and the
+// check inside it keep two presses from making two. Nobody's data but the runner's own is ever made or connected.
+function startOpenPockets(payload: StartPayload): ApiResponse<{ created: boolean }> {
+  return apiCall_(function () {
+    const currency = String(payload && payload.currency || '');
+    const language = String(payload && payload.language || '');
+    if (!Object.prototype.hasOwnProperty.call(GENERAL_CURRENCIES, currency) || APP_LANGUAGES.indexOf(language) < 0) throw appError_('VALIDATION_ERROR', 'ค่าที่เลือกไม่ถูกต้อง');
+    const created = withMasterLock_(function () {
+      return prepareOwnData_({ currency: currency, language: language }, function (users) { requireUser_(users); return false; });
+    });
+    return { created: created };
+  });
+}
+
+// What the welcome screen shows: the currencies, and how many "OpenPockets data" spreadsheets someone else shared with
+// this user (the M6 confirmation screen will offer to join one; for now the screen only says one was found).
+function getWelcome(): ApiResponse<{ currencies: { code: string; symbol: string; name: string }[]; sharedCount: number }> {
+  return apiCall_(function () {
+    return { currencies: generalCurrencyOptions_(), sharedCount: dataSpreadsheetCandidates_().sharedCount };
+  });
 }
 
 function getBootstrap(params?: BootstrapParams): ApiResponse<Bootstrap> {

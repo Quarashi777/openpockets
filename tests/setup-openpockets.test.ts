@@ -8,7 +8,8 @@ const dist = (name: string) => path.resolve(import.meta.dirname, '..', 'dist', n
 
 interface FakeFolder { id: string; name: string; parent: string }
 
-// The bound spreadsheet holds the code; a new install makes the data spreadsheet (with Sheets' default Sheet1) in Finance.
+// The bound spreadsheet holds the code; a new install makes the data spreadsheet in Finance. Sheets' default Sheet1 of the
+// new spreadsheet is removed once the app's sheets exist (P9-M5).
 function subject(options: { properties?: Record<string, string>; files?: unknown[] } = {}) {
   const bound = new FakeSpreadsheet();
   let data: FakeSpreadsheet | null = null;
@@ -29,7 +30,7 @@ function subject(options: { properties?: Record<string, string>; files?: unknown
       openById: (id: string) => { if (data && id === 'data-id') return data; throw new Error('not found ' + id); } },
     Sheets: createSheetsService(bound),
     PropertiesService: { getUserProperties: () => ({ getProperty: (key: string) => properties[key] || null, setProperty: (key: string, value: string) => { properties[key] = value; } }) },
-    DriveApp: { getFilesByName: () => { const files = [...ownFiles]; return { hasNext: () => files.length > 0, next: () => files.shift()! }; }, getRootFolder: () => ({ createFolder: (name: string) => folder(name + '-id', name, 'root') }), getFileById: (id: string) => ({ moveTo: () => { moves.push(id); } }) }, Date, Session: { getActiveUser: () => ({ getEmail: () => email }) },
+    DriveApp: { getFilesByName: () => { const files = [...ownFiles]; return { hasNext: () => files.length > 0, next: () => files.shift()! }; }, getRootFolder: () => ({ createFolder: (name: string) => folder(name + '-id', name, 'root') }), getFileById: (id: string) => ({ moveTo: () => { moves.push(id); }, getOwner: () => ({ getEmail: () => 'owner@example.com' }) }) }, Date, Session: { getActiveUser: () => ({ getEmail: () => email }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: { getUuid: () => 'uuid', formatDate: () => '2026-09-10T12:00:00+07:00' },
     console: { log: (text: string) => logs.push(String(text)), warn() {}, error: (text: unknown) => logs.push('error ' + String(text)) }
@@ -43,7 +44,7 @@ test('setupOpenPockets is listed in the editor (no trailing _) and the first run
   const s = subject();
   assert.equal(typeof s.context.setupOpenPockets, 'function');
   assert.equal(s.context.setupOpenPockets().ok, true);
-  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts', 'savings']);
+  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts', 'savings']);
   assert.deepEqual(s.spreadsheet.getSheetByName('users')!.values.slice(1).map((row) => row.slice(0, 4)), [['owner@example.com', 'owner@example.com', 'owner', true]]);
   assert.match(s.logs.join(' '), /"ok":true/);
 });
@@ -74,14 +75,17 @@ test('once an active owner exists, a member or a stranger cannot run it', () => 
   assert.ok(s.spreadsheet.getSheetByName('receipts'));
 });
 
-test('an empty users sheet takes the runner as the first owner', () => {
+test('an empty users sheet takes the runner as the first owner only when the runner owns the spreadsheet in Drive', () => {
   const s = subject();
   s.context.setupOpenPockets();
   const users = s.spreadsheet.getSheetByName('users')!;
   users.values.splice(1);
   s.as('first@example.com');
+  assert.equal(s.context.setupOpenPockets().ok, false);
+  assert.deepEqual(users.values.slice(1), []);
+  s.as('owner@example.com');
   assert.equal(s.context.setupOpenPockets().ok, true);
-  assert.deepEqual(users.values.slice(1).map((row) => row.slice(0, 4)), [['first@example.com', 'first@example.com', 'owner', true]]);
+  assert.deepEqual(users.values.slice(1).map((row) => row.slice(0, 4)), [['owner@example.com', 'owner@example.com', 'owner', true]]);
 });
 
 test('a users sheet with rows but no active owner lets nobody run it', () => {
@@ -99,13 +103,13 @@ test('a users sheet with rows but no active owner lets nobody run it', () => {
   }
 });
 
-test('a new spreadsheet with only its default Sheet1: the first run makes the sheets and the runner owner, and Sheet1 stays', () => {
+test('a new spreadsheet with only its default Sheet1: the first run makes the sheets and the runner owner, and the new data spreadsheet keeps no Sheet1 (P9-M5)', () => {
   const s = subject();
   s.spreadsheet.insertSheet('Sheet1');
   // Like Sheets, a missing sheet is null here (getSheetData_ turns it into "Sheet not found").
   assert.equal(s.spreadsheet.getSheetByName('users'), null);
   assert.equal(s.context.setupOpenPockets().ok, true);
-  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['Sheet1', 'transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts', 'savings']);
+  assert.deepEqual(s.spreadsheet.sheets.map((sheet) => sheet.name), ['transactions', 'businesses', 'categories', 'users', 'settings', 'receipt_items', 'receipts', 'savings']);
   assert.deepEqual(s.spreadsheet.getSheetByName('users')!.values.slice(1).map((row) => row.slice(0, 4)), [['owner@example.com', 'owner@example.com', 'owner', true]]);
   assert.doesNotMatch(s.logs.join(' '), /error/);
 });

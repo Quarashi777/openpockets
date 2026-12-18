@@ -300,6 +300,12 @@ interface UpdateUserPayload {
   patch: { role?: UserRole; active?: boolean };
 }
 
+/** The welcome screen's choices for Start. */
+interface StartPayload {
+  currency: string;
+  language: string;
+}
+
 interface GeneralSettingsPayload {
   weekStart: WeekStart;
   timezone: string;
@@ -529,6 +535,8 @@ interface ClientApi {
   createUser: (payload: CreateUserPayload) => ApiResponse<{ email: string }>;
   updateUser: (payload: UpdateUserPayload) => ApiResponse<{ email: string }>;
   updateGeneralSettings: (payload: GeneralSettingsPayload) => ApiResponse<GeneralSettings>;
+  startOpenPockets: (payload: StartPayload) => ApiResponse<{ created: boolean }>;
+  getWelcome: () => ApiResponse<{ currencies: { code: string; symbol: string; name: string }[]; sharedCount: number }>;
   listAiModels: (payload: ListAiModelsPayload) => ApiResponse<{ models: AiModel[] }>;
   registerAiKey: (payload: RegisterAiKeyPayload) => ApiResponse<AiKeyRegistration>;
   updateAiSettings: (payload: ReceiptModelTarget) => ApiResponse<AiConnectionTest>;

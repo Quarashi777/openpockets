@@ -413,5 +413,15 @@ var I18N_JA: I18nDictionary = {
   'server.customUrlProvider': '独自の URL',
   'settings.language': '言語',
   'settings.languageOwner': '全員のアプリの言語が変わります',
-  'savings.spendBadge': '支出に使用'
+  'savings.spendBadge': '支出に使用',
+  'welcome.title': 'OpenPockets へようこそ',
+  'welcome.intro': '「始める」を押すと、あなたの Google ドライブにデータを作ります（Finance フォルダ、その中の receipts フォルダと OpenPockets data スプレッドシート）。メンバーを足すまでは、見られるのはあなただけです。',
+  'welcome.sharedFound': 'OpenPockets のデータがあなたに共有されています。それに入る機能は後の更新で入ります。今は自分のデータを始められます。',
+  'welcome.currency': '通貨',
+  'welcome.language': '言語',
+  'welcome.currencyNote': '通貨は今選んでください。最初の記録のあとは変えられません。',
+  'welcome.start': '始める',
+  'welcome.starting': 'データを作っています…数秒かかります。',
+  'welcome.failed': 'データを作れませんでした。もう一度試してください。',
+  'server.dataTemporary': 'いまデータを開けませんでした。もう一度試してください。'
 };

@@ -15,7 +15,12 @@ const EMPTY_PROPERTIES = { getUserProperties: () => ({ getProperty: () => null }
 
 // The context is typed as the globals the scripts define together with the mocks passed in.
 function loadAppsScript<Globals = AppServer, Mocks extends object = {}>(files: string[], globals: Mocks = {} as Mocks): Globals & Mocks {
-  const context = vm.createContext({ PropertiesService: EMPTY_PROPERTIES, ...globals });
+  // Drive search finds no OpenPockets data unless a test says otherwise (findDataSpreadsheet_ looks when no id is stored).
+  const noFiles = () => ({ hasNext: () => false, next: () => { throw new Error('no file'); } });
+  const drive = (globals as { DriveApp?: Record<string, unknown> }).DriveApp;
+  if (drive && !('getFilesByName' in drive)) drive.getFilesByName = noFiles;
+  const DriveApp = drive || { getFilesByName: noFiles };
+  const context = vm.createContext({ PropertiesService: EMPTY_PROPERTIES, ...globals, DriveApp });
 
   for (const file of files) {
     vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });

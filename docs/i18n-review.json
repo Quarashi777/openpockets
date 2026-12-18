@@ -413,6 +413,16 @@
     "server.customUrlProvider": { "reviewed": false },
     "settings.language": { "reviewed": false },
     "settings.languageOwner": { "reviewed": false },
-    "savings.spendBadge": { "reviewed": false }
+    "savings.spendBadge": { "reviewed": false },
+    "welcome.title": { "reviewed": false },
+    "welcome.intro": { "reviewed": false },
+    "welcome.sharedFound": { "reviewed": false },
+    "welcome.currency": { "reviewed": false },
+    "welcome.language": { "reviewed": false },
+    "welcome.currencyNote": { "reviewed": false },
+    "welcome.start": { "reviewed": false },
+    "welcome.starting": { "reviewed": false },
+    "welcome.failed": { "reviewed": false },
+    "server.dataTemporary": { "reviewed": false }
   }
 }

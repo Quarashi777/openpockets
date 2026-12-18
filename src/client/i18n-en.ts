@@ -413,5 +413,15 @@ var I18N_EN: I18nDictionary = {
   'server.customUrlProvider': 'Custom URL',
   'settings.language': 'Language',
   'settings.languageOwner': 'Changes the app language for everyone',
-  'savings.spendBadge': 'for an expense'
+  'savings.spendBadge': 'for an expense',
+  'welcome.title': 'Welcome to OpenPockets',
+  'welcome.intro': 'Start makes your own data in your Google Drive: a Finance folder with a receipts folder and the OpenPockets data spreadsheet. Only you can see it until you add members.',
+  'welcome.sharedFound': 'Someone has shared OpenPockets data with you. Joining it comes in a later update; for now you can start your own.',
+  'welcome.currency': 'Currency',
+  'welcome.language': 'Language',
+  'welcome.currencyNote': 'Choose the currency now: it cannot be changed after the first transaction.',
+  'welcome.start': 'Start',
+  'welcome.starting': 'Making your data… this takes a few seconds.',
+  'welcome.failed': 'Could not make your data. Please try again.',
+  'server.dataTemporary': 'Could not open your data just now. Please try again.'
 };

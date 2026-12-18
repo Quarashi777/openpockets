@@ -413,5 +413,15 @@ var I18N_TH: I18nDictionary = {
   'server.customUrlProvider': 'URL ที่กำหนดเอง',
   'settings.language': 'ภาษา',
   'settings.languageOwner': 'เปลี่ยนภาษาของแอปสำหรับทุกคน',
-  'savings.spendBadge': 'ใช้จ่าย'
+  'savings.spendBadge': 'ใช้จ่าย',
+  'welcome.title': 'ยินดีต้อนรับสู่ OpenPockets',
+  'welcome.intro': 'เมื่อกด “เริ่มต้น” ระบบจะสร้างข้อมูลของคุณใน Google Drive ของคุณ: โฟลเดอร์ Finance ที่มีโฟลเดอร์ receipts และสเปรดชีต OpenPockets data มีเพียงคุณที่เห็นได้จนกว่าจะเพิ่มสมาชิก',
+  'welcome.sharedFound': 'มีคนแชร์ข้อมูล OpenPockets ให้คุณ การเข้าร่วมจะมาในการอัปเดตครั้งถัดไป ตอนนี้คุณเริ่มข้อมูลของคุณเองได้',
+  'welcome.currency': 'สกุลเงิน',
+  'welcome.language': 'ภาษา',
+  'welcome.currencyNote': 'เลือกสกุลเงินตอนนี้ เพราะเปลี่ยนไม่ได้หลังจากมีรายการแรกแล้ว',
+  'welcome.start': 'เริ่มต้น',
+  'welcome.starting': 'กำลังสร้างข้อมูล… ใช้เวลาสักครู่',
+  'welcome.failed': 'สร้างข้อมูลไม่สำเร็จ กรุณาลองใหม่',
+  'server.dataTemporary': 'เปิดข้อมูลไม่ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง'
 };
