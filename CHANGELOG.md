@@ -8,6 +8,8 @@ Before 1.0.0, minor versions may include breaking changes.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-18
+
 ### Fixed
 - Summary (and the per-business cards): amounts whose category is not in the master or belongs to another business are now shown as one "Uncategorized" row (Thai ไม่ระบุหมวดหมู่, Japanese カテゴリなし) at the end of income and of expenses, so each column adds up to its total. Months without such amounts show no extra row. The home category chart shows the same label for a category without a name
 
